@@ -63,6 +63,21 @@ window.JLGame = function (o) {
     const sg = new T.GridHelper(9, 9, LIME, LIME); sg.position.set(20.8, .035, 0); sg.material.transparent = true; sg.material.opacity = .55; sc.add(sg); }
   wall(0, 7, 9, .5); wall(0, -7, 9, .5);
 
+  /* window chrome on the walls, taskbar, pixel clouds, a pile of error windows */
+  const ttl = (txt, x, z, ry, w) => { const m = new T.Mesh(new T.PlaneGeometry(w, .58), new T.MeshBasicMaterial({ map: ctex(2048, Math.round(2048 * .58 / w), (c, cv2) => { const H = cv2.height, k = H / 64; c.fillStyle = '#000660'; c.fillRect(0, 0, 2048, H); c.fillStyle = '#fff'; c.font = '900 ' + Math.round(38 * k) + 'px Archivo, sans-serif'; c.textBaseline = 'middle'; c.fillText('▣ ' + txt, 20 * k, H / 2 + 2);
+      ['_', '□', '×'].forEach((b, q) => { const bx = 2048 - (3 - q) * 62 * k - 8 * k, bw = 54 * k, by = 8 * k, bh = H - 16 * k; c.fillStyle = '#D6D6CB'; c.fillRect(bx, by, bw, bh); c.fillStyle = '#fff'; c.fillRect(bx, by, bw, 3 * k); c.fillRect(bx, by, 3 * k, bh); c.fillStyle = '#77776e'; c.fillRect(bx, by + bh - 3 * k, bw, 3 * k); c.fillRect(bx + bw - 3 * k, by, 3 * k, bh); c.fillStyle = '#10110E'; c.textAlign = 'center'; c.font = '900 ' + Math.round(34 * k) + 'px Archivo, sans-serif'; c.fillText(b, bx + bw / 2, H / 2 + 2); c.textAlign = 'left'; }); }) }));
+    m.position.set(x + Math.sin(ry) * .05, WH - .35, z + Math.cos(ry) * .05); m.rotation.y = ry; sc.add(m); };
+  ttl('C:\\JILROCK\\GALLERY\\NORTH', 0, -HZ, 0, 14); ttl('C:\\JILROCK\\GALLERY\\SOUTH', 0, HZ, Math.PI, 14); ttl('C:\\JILROCK\\WORKS\\2019-2026', -HX, 9, Math.PI / 2, 14); ttl('C:\\JILROCK\\WORKS\\CLIENTS', -HX, -9, Math.PI / 2, 14); ttl('C:\\JILROCK\\WORKS\\AI', HX, -12.5, -Math.PI / 2, 14); ttl('C:\\JILROCK\\WORKS\\CGI', HX, 12.5, -Math.PI / 2, 14);
+  [[7.25, 0], [6.75, Math.PI], [-6.75, 0], [-7.25, Math.PI]].forEach((a, k) => ttl(['FEATURED_01.DIR', 'FEATURED_02.DIR', 'FEATURED_03.DIR', 'FEATURED_04.DIR'][k], 0, a[0], a[1], 8.6));
+  [7, -7].forEach(z => [-4.62, 4.62].forEach(x => { const sb = new T.Mesh(new T.PlaneGeometry(.5, WH - .9), new T.MeshBasicMaterial({ map: ctex(64, 512, c => { c.fillStyle = '#c4c4b9'; c.fillRect(0, 0, 64, 512); for (let y = 0; y < 512; y += 4) { c.fillStyle = (y / 4) % 2 ? '#d6d6cb' : '#b9b9ae'; c.fillRect(0, y, 64, 2); } [[0, '▲'], [448, '▼']].forEach(b => { c.fillStyle = '#D6D6CB'; c.fillRect(2, b[0] + 2, 60, 60); c.strokeStyle = '#10110E'; c.lineWidth = 3; c.strokeRect(2, b[0] + 2, 60, 60); c.fillStyle = '#10110E'; c.font = '700 34px Archivo'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(b[1], 32, b[0] + 34); }); c.fillStyle = '#D6D6CB'; c.fillRect(4, 150, 56, 120); c.strokeRect(4, 150, 56, 120); }) })); sb.position.set(x, (WH - .9) / 2 + .1, z); sb.rotation.y = x > 0 ? Math.PI / 2 : -Math.PI / 2; sc.add(sb); }));
+  block(0, HZ - .22, 27, .44, .9, 0xD6D6CB, 1, 0); { const now2 = new Date(), tb = new T.Mesh(new T.PlaneGeometry(27, .9), new T.MeshBasicMaterial({ map: ctex(2048, 68, c => { c.fillStyle = '#D6D6CB'; c.fillRect(0, 0, 2048, 68); c.fillStyle = '#fff'; c.fillRect(0, 0, 2048, 4); const b2 = (x, w, t, on2) => { c.fillStyle = on2 ? '#e9e9df' : '#D6D6CB'; c.fillRect(x, 10, w, 48); c.fillStyle = on2 ? '#77776e' : '#fff'; c.fillRect(x, 10, w, 3); c.fillRect(x, 10, 3, 48); c.fillStyle = on2 ? '#fff' : '#77776e'; c.fillRect(x, 55, w, 3); c.fillRect(x + w - 3, 10, 3, 48); c.fillStyle = '#10110E'; c.font = '900 28px Archivo, sans-serif'; c.textBaseline = 'middle'; c.fillText(t, x + 12, 36); };
+      b2(10, 150, '▣ START', 0); b2(180, 250, '▣ GALLERY.EXE', 1); b2(440, 250, '♪ J-PLAYER.EXE', 0); b2(700, 270, '▣ TEXTURE_JUMP', 0); b2(980, 250, '☺ JILROCK.EXE', 0); b2(1880, 158, String(now2.getHours()).padStart(2, '0') + ':' + String(now2.getMinutes()).padStart(2, '0'), 1); }) })); tb.position.set(0, .45, HZ - .445); tb.rotation.y = Math.PI; sc.add(tb); }
+  { const cl = ctex(64, 32, c => { c.clearRect(0, 0, 64, 32); c.fillStyle = '#fff'; [[8, 16, 48, 10], [16, 10, 20, 8], [30, 6, 18, 12], [4, 20, 56, 6]].forEach(r => c.fillRect(r[0], r[1], r[2], r[3])); c.fillStyle = '#cfd6ff'; c.fillRect(8, 24, 48, 3); }); cl.magFilter = T.NearestFilter; cl.minFilter = T.NearestFilter;
+    for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2 + (k % 3) * .2, r = 62 + (k * 37 % 30), sp2 = new T.Sprite(new T.SpriteMaterial({ map: cl, transparent: true, opacity: .92, fog: false, depthWrite: false })); const w = 16 + (k * 13 % 12); sp2.scale.set(w, w / 2, 1); sp2.position.set(Math.sin(a) * r, 18 + (k * 29 % 26), Math.cos(a) * r); sc.add(sp2); } }
+  { const et = ctex(512, 360, c => { c.fillStyle = '#D6D6CB'; c.fillRect(0, 0, 512, 360); c.fillStyle = '#000660'; c.fillRect(6, 6, 500, 50); c.fillStyle = '#fff'; c.font = '900 28px Archivo, sans-serif'; c.textBaseline = 'middle'; c.fillText('⚠ ERROR', 18, 32); c.fillStyle = '#FF4D1F'; c.beginPath(); c.arc(80, 170, 42, 0, 7); c.fill(); c.fillStyle = '#fff'; c.font = '900 60px Archivo'; c.textAlign = 'center'; c.fillText('×', 80, 172); c.fillStyle = '#10110E'; c.textAlign = 'left'; c.font = '700 26px Archivo, sans-serif'; c.fillText('Too many windows.', 150, 150); c.fillText('Close some? No.', 150, 190); c.fillStyle = '#D6D6CB'; c.fillRect(186, 270, 140, 56); c.strokeStyle = '#10110E'; c.lineWidth = 3; c.strokeRect(186, 270, 140, 56); c.fillStyle = '#10110E'; c.textAlign = 'center'; c.fillText('OK', 256, 299); c.strokeRect(2, 2, 508, 356); });
+    for (let k = 0; k < 7; k++) { const g = new T.BoxGeometry(2.4, 1.7, .06), m = new T.Mesh(g, [lam(0xD6D6CB), lam(0xD6D6CB), lam(0xD6D6CB), lam(0xD6D6CB), new T.MeshBasicMaterial({ map: et }), lam(0xD6D6CB)]); m.position.set(10.2 + k * .42, 1.2 + k * .36, -20.6 + k * .16); m.add(new T.LineSegments(new T.EdgesGeometry(g), new T.LineBasicMaterial({ color: INK }))); sc.add(m); } }
+  [[11.6, 19.72, 1.2], [10.75, 19.72, 0], [12.45, 19.72, 0]].forEach((q, k) => { if (!k) return; const m = new T.Mesh(new T.BoxGeometry(.8, .16, .8), lam(0x3D4FB5)); m.position.set(q[0], .53, q[1]); sc.add(m); });
+
   /* #1: unloaded floor hole in back-left corner (x: -15..-10.5, z: -20.5..-16) */
   const HOLE = { x0: -15, x1: -10.5, z0: -20.5, z1: -16 };
   {
@@ -97,7 +112,7 @@ window.JLGame = function (o) {
     g => { part(g, new T.BoxGeometry(1.35, 1.05, .95), 'miss'); part(g, new T.BoxGeometry(.72, .16, .62), 'miss', 0, -.62); }
   ];
   [[-9.5, -14, 0], [9.5, -14, 1], [-9.5, 0, 2], [9.5, 0, 3], [-9.5, 14, 6], [9.5, 14, 5]].forEach(p => {
-    block(p[0], p[1], 1.1, 1.1, .8, 0xD6D6CB, 1, 0);
+    block(p[0], p[1], 1.1, 1.1, .8, 0xD6D6CB, 1, 0); { const nm = ['MY_FILES', 'RECYCLE_BIN', 'FLOPPY_A', 'MY_COMPUTER', 'CURSOR.CUR', 'WAIT.ANI', 'MISSING.TEX'][p[2]], sg2 = p[0] > 0 ? -1 : 1, pl = new T.Mesh(new T.PlaneGeometry(.96, .26), new T.MeshBasicMaterial({ map: ctex(384, 104, c => { c.fillStyle = '#10110E'; c.fillRect(0, 0, 384, 104); c.fillStyle = '#fff'; c.fillRect(5, 5, 374, 94); c.fillStyle = '#10110E'; c.font = '900 44px Archivo, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(nm, 192, 54, 356); }) })); pl.position.set(p[0] + sg2 * .56, .52, p[1]); pl.rotation.y = sg2 * Math.PI / 2; sc.add(pl); }
     const g = new T.Group(); ICON[p[2]](g); g.position.set(p[0], 2.1, p[1]); sc.add(g);
     SPIN.push(g); PUSH.push({ g, bx: p[0], by: 2.1, bz: p[1], ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, sp: 0 });
   });
@@ -128,22 +143,28 @@ window.JLGame = function (o) {
   /* #3: giant Windows-style music player with live 3D equalizer + Web Audio synth */
   const PLX = -10.2, PLZ = 7.6, PLRY = .68;
   const mpGroup = new T.Group(); mpGroup.position.set(PLX, 0, PLZ); mpGroup.rotation.y = PLRY; sc.add(mpGroup);
-  COL.push([PLX - 1.7, PLX + 1.7, PLZ - 1.1, PLZ + 1.1]);
+  COL.push([PLX - 2.3, PLX + 2.3, PLZ - 1.7, PLZ + 1.7]);
   const mpBody = new T.Mesh(new T.BoxGeometry(3.4, 2.4, .8), lam(0xD6D6CB)); mpBody.position.set(0, 1.7, 0); mpBody.add(new T.LineSegments(new T.EdgesGeometry(mpBody.geometry), edge)); mpGroup.add(mpBody); SOLID.push(mpBody);
   const mpStand = new T.Mesh(new T.BoxGeometry(2.6, .5, .6), lam(0x8a8a80)); mpStand.position.set(0, .25, 0); mpGroup.add(mpStand);
-  const mpBar = new T.Mesh(new T.BoxGeometry(3.32, .36, .06), bas(0x000660)); mpBar.position.set(0, 2.68, .41); mpGroup.add(mpBar);
-  const mpLbl = new T.Mesh(new T.PlaneGeometry(3.2, .34), new T.MeshBasicMaterial({ map: ctex(512, 54, c => { c.fillStyle = '#000660'; c.fillRect(0, 0, 512, 54); c.fillStyle = '#C8FF16'; c.font = '900 28px Archivo,sans-serif'; c.textBaseline = 'middle'; c.fillText('♪ J-PLAYER.EXE', 14, 28); c.fillStyle = '#EEEEE4'; c.fillRect(466, 10, 34, 34); c.fillStyle = '#10110E'; c.font = '700 24px monospace'; c.fillText('×', 476, 29); }) }));
-  mpLbl.position.set(0, 2.68, .45); mpGroup.add(mpLbl);
-  const mpScr = new T.Mesh(new T.BoxGeometry(3.0, 1.15, .06), bas(INK)); mpScr.position.set(0, 1.85, .4); mpGroup.add(mpScr);
-  const EQ = [];
-  for (let k = 0; k < 10; k++) {
-    const b = new T.Mesh(new T.BoxGeometry(.2, .9, .08), bas(k > 7 ? 0xFF4D1F : LIME));
-    b.position.set(-1.18 + k * .26, 1.38, .46); b.scale.y = .15; mpGroup.add(b); EQ.push(b);
-  }
-  [-1.05, -.35, .35, 1.05].forEach((bx, k) => {
-    const bt = new T.Mesh(new T.BoxGeometry(.55, .38, .12), lam(k === 1 ? LIME : IVORY));
-    bt.position.set(bx, .92, .44); bt.add(new T.LineSegments(new T.EdgesGeometry(bt.geometry), edge)); mpGroup.add(bt);
-  });
+  /* face of the player: one drawn panel plus live parts in front of it */
+  const bev = (c, x, y, w, h, up) => { c.fillStyle = '#D6D6CB'; c.fillRect(x, y, w, h); c.fillStyle = up ? '#fff' : '#77776e'; c.fillRect(x, y, w, 4); c.fillRect(x, y, 4, h); c.fillStyle = up ? '#77776e' : '#fff'; c.fillRect(x, y + h - 4, w, 4); c.fillRect(x + w - 4, y, 4, h); c.strokeStyle = '#10110E'; c.lineWidth = 2; c.strokeRect(x - 1, y - 1, w + 2, h + 2); };
+  const mpFace = new T.Mesh(new T.PlaneGeometry(3.36, 2.36), new T.MeshBasicMaterial({ map: ctex(1024, 720, c => { c.fillStyle = '#D6D6CB'; c.fillRect(0, 0, 1024, 720); c.fillStyle = '#fff'; c.fillRect(0, 0, 1024, 5); c.fillRect(0, 0, 5, 720); c.fillStyle = '#77776e'; c.fillRect(0, 715, 1024, 5); c.fillRect(1019, 0, 5, 720);
+    c.fillStyle = '#000660'; c.fillRect(10, 10, 1004, 58); c.fillStyle = '#fff'; c.font = '900 34px Archivo, sans-serif'; c.textBaseline = 'middle'; c.fillText('♪ J-PLAYER.EXE', 26, 41); [['_', 852], ['□', 906], ['×', 960]].forEach(b => { bev(c, b[1], 18, 44, 42, 1); c.fillStyle = '#10110E'; c.font = '900 28px Archivo, sans-serif'; c.textAlign = 'center'; c.fillText(b[0], b[1] + 22, 38); c.textAlign = 'left'; });
+    c.fillStyle = '#10110E'; c.font = '700 24px Archivo, sans-serif'; ['File', 'Play', 'View', 'Help'].forEach((t, k) => c.fillText(t, 26 + k * 92, 92)); c.fillStyle = '#77776e'; c.fillRect(10, 110, 1004, 2); c.fillStyle = '#fff'; c.fillRect(10, 112, 1004, 2);
+    bev(c, 20, 124, 984, 116, 0); c.fillStyle = '#0B1408'; c.fillRect(26, 130, 972, 104); bev(c, 20, 252, 984, 232, 0); c.fillStyle = '#0B0C0A'; c.fillRect(26, 258, 972, 220); c.strokeStyle = 'rgba(200,255,22,.16)'; c.lineWidth = 1; for (let y = 280; y < 478; y += 22) { c.beginPath(); c.moveTo(26, y); c.lineTo(998, y); c.stroke(); }
+    bev(c, 20, 500, 984, 26, 0); c.fillStyle = '#10110E'; c.font = '700 20px JetBrains Mono, monospace'; c.fillText('00:00', 22, 548); c.textAlign = 'right'; c.fillText('LOOP', 1002, 548); c.textAlign = 'left';
+    ['⏮', '▶', '⏸', '⏹', '⏭'].forEach((t, k) => { bev(c, 20 + k * 112, 566, 100, 84, 1); c.fillStyle = k === 1 ? '#0a7a12' : '#10110E'; c.font = '900 40px Archivo, sans-serif'; c.textAlign = 'center'; c.fillText(t, 70 + k * 112, 610); c.textAlign = 'left'; });
+    c.fillStyle = '#10110E'; c.font = '700 20px Archivo, sans-serif'; c.fillText('VOL', 612, 588); bev(c, 612, 606, 392, 18, 0); bev(c, 880, 596, 26, 38, 1); bev(c, 10, 664, 700, 44, 0); bev(c, 716, 664, 298, 44, 0); c.fillStyle = '#10110E'; c.font = '700 22px Archivo, sans-serif'; c.fillText('Walk up and press PLAY', 22, 687); c.fillText('44 kHz · STEREO', 728, 687); }) }));
+  mpFace.position.set(0, 1.7, .41); mpGroup.add(mpFace);
+  const lcdC = document.createElement('canvas'); lcdC.width = 512; lcdC.height = 56; const lcdT = new T.CanvasTexture(lcdC); lcdT.encoding = T.sRGBEncoding; let lcdN = -1;
+  const lcd = sec => { if (sec === lcdN) return; lcdN = sec; const c = lcdC.getContext('2d'); c.fillStyle = '#0B1408'; c.fillRect(0, 0, 512, 56); c.fillStyle = '#C8FF16'; c.font = '700 30px JetBrains Mono, monospace'; c.textBaseline = 'middle'; const name = '  JILROCK_OS_THEME.MID  ***  NOW PLAYING  ***', o2 = musicOn ? sec % name.length : 0; c.fillText(musicOn ? (name + name).slice(o2, o2 + 19) : 'STOPPED', 12, 30); c.textAlign = 'right'; c.fillText((musicOn ? '▶ ' : '■ ') + String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'), 500, 30); c.textAlign = 'left'; lcdT.needsUpdate = true; };
+  const mpLcd = new T.Mesh(new T.PlaneGeometry(3.16, .33), new T.MeshBasicMaterial({ map: lcdT })); mpLcd.position.set(0, 2.283, .415); mpGroup.add(mpLcd);
+  const EQ = []; for (let k = 0; k < 14; k++) { const b = new T.Mesh(new T.BoxGeometry(.17, .68, .05), bas(k > 10 ? 0xFF4D1F : LIME)); b.position.set(-1.43 + k * .22, 1.38, .44); b.scale.y = .15; mpGroup.add(b); EQ.push(b); }
+  const mpKnob = new T.Mesh(new T.BoxGeometry(.1, .16, .06), lam(0xD6D6CB)); mpKnob.add(new T.LineSegments(new T.EdgesGeometry(mpKnob.geometry), edge)); mpKnob.position.set(-1.55, 1.2, .44); mpGroup.add(mpKnob);
+  const CONE = []; [-2.2, 2.2].forEach(x => { const sp2 = new T.Mesh(new T.BoxGeometry(.9, 2.6, .8), lam(0xD6D6CB)); sp2.position.set(x, 1.3, 0); sp2.add(new T.LineSegments(new T.EdgesGeometry(sp2.geometry), edge)); mpGroup.add(sp2); SOLID.push(sp2);
+    const gr = new T.Mesh(new T.PlaneGeometry(.74, 2.4), bas(0x23262e)); gr.position.set(x, 1.3, .405); mpGroup.add(gr);
+    [[1.95, .3], [1.1, .3], [.45, .16]].forEach(q => { const ring = new T.Mesh(new T.CylinderGeometry(q[1] + .04, q[1] + .04, .03, 20), lam(0x8a8a80)); ring.rotation.x = Math.PI / 2; ring.position.set(x, q[0], .42); mpGroup.add(ring); const cn = new T.Mesh(new T.ConeGeometry(q[1], .12, 20, 1, true), lam(0x3a3d46)); cn.rotation.x = -Math.PI / 2; cn.position.set(x, q[0], .43); mpGroup.add(cn); CONE.push(cn); }); });
+  let mpTime = 0;
 
   /* built-in Web Audio retro synth loop (works without external mp3; easily swappable) */
   let actx = null, musicOn = false, musicTimer = 0, step = 0;
@@ -360,9 +381,10 @@ window.JLGame = function (o) {
     for (let k = 0; k < EQ.length; k++) {
       const h = eqActive ? (.18 + Math.abs(Math.sin(tm * (5.5 + k * .7) + k * 1.3)) * .85) : .12;
       EQ[k].scale.y += (h - EQ[k].scale.y) * Math.min(1, dt * 14);
-      EQ[k].position.y = 1.32 + EQ[k].scale.y * .45;
+      EQ[k].position.y = 1.36 + EQ[k].scale.y * .34;
     }
 
+    if (musicOn) mpTime += dt; lcd(Math.floor(mpTime)); mpKnob.position.x = -1.55 + ((mpTime % 30) / 30) * 3.1; { const pu = eqActive ? 1 + Math.abs(Math.sin(tm * 9)) * .16 : 1; for (let k = 0; k < CONE.length; k++) CONE[k].scale.set(pu, 1, pu); }
     if (mixer) { const tw = { idle: Math.max(0, 1 - spd / 1.2), run: Math.max(0, Math.min(1, (spd - WALK) / (RUN - WALK - 1.2))) }; tw.walk = Math.max(0, 1 - tw.idle - tw.run);
       eW += ((emote ? 1 : 0) - eW) * Math.min(1, dt * 10); if (emote && spd > 1 && emote !== A.jump) { emote = null; }
       for (const k in w) { w[k] += (tw[k] - w[k]) * Math.min(1, dt * 10); A[k].setEffectiveWeight(w[k] * (1 - eW * .92) * (1 - aW * .88)); }
