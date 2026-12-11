@@ -17,7 +17,7 @@ window.JLGame = function (o) {
   const ctex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), c); const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = ANI; return t; };
 
   /* ---------- world ---------- */
-  const HX = 16, HZ = 22, WH = 6.2, COL = [], SOLID = [];
+  const HX = 16, HZ = 22, WH = 7, COL = [], SOLID = [];
   {
     const g1 = new T.GridHelper(240, 120, IVORY, IVORY); g1.material.transparent = true; g1.material.opacity = .16; g1.position.y = .01; sc.add(g1);
     const g2 = new T.GridHelper(240, 12, IVORY, IVORY); g2.material.transparent = true; g2.material.opacity = .4; g2.position.y = .012; sc.add(g2);
@@ -78,7 +78,7 @@ window.JLGame = function (o) {
     { const B = {}; g.traverse(b => { if (b.isBone) B[b.name] = b; }); g.updateMatrixWorld(true); const gi = new T.Matrix4().copy(g.matrixWorld).invert(), mm = new T.Matrix4();
       r[2].forEach(w => { const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(new Float32Array(w.p), 3));
         const l = new T.LineSegments(geo, new T.LineBasicMaterial({ color: new T.Color(w.c[0], w.c[1], w.c[2]), depthTest: false, transparent: true })); l.renderOrder = 9; l.frustumCulled = false;
-        const b = B[w.b]; if (!b) { g.add(l); return; } mm.copy(b.matrixWorld).invert().multiply(g.matrixWorld); l.applyMatrix4(mm); b.add(l); }); }
+        const b = B[w.b]; if (!b) { l.scale.setScalar(.5); g.add(l); return; } mm.copy(b.matrixWorld).invert().multiply(g.matrixWorld); l.applyMatrix4(mm); b.add(l); }); }
     mixer = new T.AnimationMixer(g);
     Object.keys(r[1]).forEach(k => { const c = r[1][k], clip = new T.AnimationClip(k, c.d, c.tr.map(t => /quaternion$/.test(t.n) ? new T.QuaternionKeyframeTrack(t.n, t.t, t.v) : new T.VectorKeyframeTrack(t.n, t.t, t.v))); A[k] = mixer.clipAction(clip); });
     ['idle', 'walk', 'run'].forEach(k => { A[k].play(); A[k].setEffectiveWeight(k === 'idle' ? 1 : 0); });
