@@ -215,7 +215,7 @@ window.JLGame = function (o) {
     ['idle', 'walk', 'run'].forEach(k => { A[k].play(); A[k].setEffectiveWeight(k === 'idle' ? 1 : 0); });
     ['jump', 'wave'].forEach(k => { if (A[k]) { A[k].setLoop(T.LoopOnce, 1); A[k].clampWhenFinished = true; } }); A.jump.timeScale = 1.5;
     mixer.addEventListener('finished', () => { emote = null; });
-    ready = true; hint.textContent = 'LEFT THUMB: MOVE  ·  RIGHT THUMB: LOOK'; hint.classList.add('tip'); jb.hidden = false; play('wave'); connect();
+    ready = true; hint.textContent = 'STICK: MOVE  ·  DRAG: LOOK'; hint.classList.add('tip'); jb.hidden = false; joy.hidden = false; play('wave'); connect();
   }).catch(() => { hint.textContent = 'COULD NOT LOAD'; });
   const play = k => { if (!ready || emote || !A[k]) return; emote = A[k]; emote.reset().setEffectiveWeight(1).play(); };
 
@@ -229,9 +229,9 @@ window.JLGame = function (o) {
     const mx = new T.AnimationMixer(g), a = {}; ['idle', 'walk', 'run'].forEach(k => { a[k] = mx.clipAction(CL[k]); a[k].play(); a[k].setEffectiveWeight(k === 'idle' ? 1 : 0); });
     OTH.set(q.id, { grp, mx, a, x: q.x, y: q.y, z: q.z, r: q.r, s: q.s || 0, cs: 0 }); };
   const dropOther = id => { const p = OTH.get(id); if (p) { sc.remove(p.grp); OTH.delete(id); } };
-  const connect = () => { if (!alive || !o.net || ws) return; try { const hm = /admin=([\w-]+)/.exec(location.hash); if (hm) localStorage.setItem('jl-admin', hm[1]); } catch (e) {}
+  const connect = () => { if (!alive || !o.net || ws) return;
     try { ws = new WebSocket(o.net); } catch (e) { ws = null; return; } const sock = ws;
-    sock.onopen = () => { let key; try { key = localStorage.getItem('jl-admin') || undefined; } catch (e) {} sock.send(JSON.stringify({ t: 'hi', key })); };
+    sock.onopen = () => { sock.send(JSON.stringify({ t: 'hi' })); };
     sock.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; }
       if (m.t === 'you') { if (body) body.color.copy(tint(m)); if (me._tag) me.remove(me._tag); me._tag = label(tag(m), m.admin); me.add(me._tag); me._nick = m.nick; m.all.forEach(addOther); }
       else if (m.t === 'in') addOther(m); else if (m.t === 'out') dropOther(m.id);
@@ -247,11 +247,11 @@ window.JLGame = function (o) {
     if (h.object === mpBody) setMusic(!musicOn); };
   on(cv, 'pointerdown', e => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) {} const r = cv.getBoundingClientRect(), left = e.pointerType !== 'mouse' && e.clientX - r.left < r.width * .5;
     const d = { x: e.clientX, y: e.clientY, t: performance.now(), far: 0 };
-    if (left && mvId === null) { mvId = e.pointerId; mo = d; joy.hidden = false; joy.style.left = e.clientX + 'px'; joy.style.top = e.clientY + 'px'; knob.style.transform = ''; }
+    if (left && mvId === null) { mvId = e.pointerId; mo = d; joy.classList.add('on'); joy.style.left = e.clientX + 'px'; joy.style.top = e.clientY + 'px'; knob.style.transform = ''; }
     else if (lkId === null) { lkId = e.pointerId; lk = d; lk.px = e.clientX; lk.py = e.clientY; } });
   on(cv, 'pointermove', e => { if (e.pointerId === mvId) { let dx = (e.clientX - mo.x) / 48, dy = (e.clientY - mo.y) / 48; const m = Math.hypot(dx, dy); mo.far = Math.max(mo.far, m * 48); if (m > 1) { dx /= m; dy /= m; } jx = dx; jy = dy; knob.style.transform = `translate(${dx * 30}px,${dy * 30}px)`; }
     else if (e.pointerId === lkId) { yaw -= (e.clientX - lk.px) * .0062; pitch = Math.max(-.12, Math.min(1.05, pitch + (e.clientY - lk.py) * .0045)); lk.px = e.clientX; lk.py = e.clientY; lk.far = Math.max(lk.far, Math.hypot(e.clientX - lk.x, e.clientY - lk.y)); } });
-  const up = e => { let d = null; if (e.pointerId === mvId) { d = mo; mvId = null; jx = jy = 0; joy.hidden = true; } else if (e.pointerId === lkId) { d = lk; lkId = null; } if (d && e.type === 'pointerup' && d.far < 9 && performance.now() - d.t < 350) tap(e); };
+  const up = e => { let d = null; if (e.pointerId === mvId) { d = mo; mvId = null; jx = jy = 0; joy.classList.remove('on'); joy.style.left = joy.style.top = ''; knob.style.transform = ''; } else if (e.pointerId === lkId) { d = lk; lkId = null; } if (d && e.type === 'pointerup' && d.far < 9 && performance.now() - d.t < 350) tap(e); };
   on(cv, 'pointerup', up); on(cv, 'pointercancel', up);
   on(window, 'keydown', e => { const k = e.key.toLowerCase(); keys[k] = 1; if (k === ' ') { e.preventDefault(); jump(); } if ((k === 'e' || k === 'enter') && (near === 'contact' || near === 'player')) btn.click(); });
   on(window, 'keyup', e => { keys[e.key.toLowerCase()] = 0; });
@@ -267,7 +267,7 @@ window.JLGame = function (o) {
     let mag = Math.min(1, Math.hypot(ix, iy)); if (mag < .12 || falling) mag = 0;
     if (mag && hint.classList.contains('tip') && !hint._t) hint._t = setTimeout(() => { hint.hidden = true; }, 1600);
     const want = !mag ? 0 : mag < .55 ? WALK : WALK + (RUN - WALK) * Math.min(1, (mag - .55) / .35); let dvx = 0, dvz = 0;
-    if (mag) { if (lkId === null) yaw -= ix / Math.max(mag, .3) * mag * .95 * dt;
+    if (mag) { 
       const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw), mx = (rx * ix - fx * iy), mz = (rz * ix - fz * iy);
       const l = Math.hypot(mx, mz) || 1; dvx = mx / l * want; dvz = mz / l * want; }
     { const ac = Math.min(1, dt * (air ? 4 : mag ? 11 : 15)); vx += (dvx - vx) * ac; vz += (dvz - vz) * ac; spd = Math.hypot(vx, vz); if (spd > .25) me.rotation.y = lerpA(me.rotation.y, Math.atan2(vx, vz), Math.min(1, dt * 14)); }
