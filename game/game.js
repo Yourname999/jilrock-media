@@ -49,7 +49,7 @@ window.JLGame = function (o) {
     const ax = (c, a, b) => { const l = new T.Mesh(new T.BoxGeometry(a ? 240 : .035, .02, b ? 240 : .035), bas(c)); l.position.y = .02; sc.add(l); }; ax(0xFF3352, 1, 0); ax(0x8BDC00, 0, 1); }
   const block = (x, z, w, d, h, c, solid, cap) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), lam(c)); m.position.set(x, h / 2, z); sc.add(m);
     if (cap) { const s = new T.Mesh(new T.BoxGeometry(w + .16, .16, d + .16), lam(0xffffff)); s.position.set(x, h + .08, z); sc.add(s); }
-    if (solid) { COL.push([x - w / 2, x + w / 2, z - d / 2, z + d / 2]); SOLID.push(m); } return m; };
+    if (solid) { COL.push([x - w / 2, x + w / 2, z - d / 2, z + d / 2, h]); SOLID.push(m); } return m; };
   const wall = (x, z, w, d, solid = 1) => { const m = block(x, z, w, d, WH, 0xD6D6CB, solid, 0); const b = new T.Mesh(new T.BoxGeometry(w + .06, .7, d + .06), bas(0x000660)); b.position.set(x, WH - .35, z); sc.add(b); const e = new T.Mesh(new T.BoxGeometry(w + .04, .12, d + .04), bas(INK)); e.position.set(x, .06, z); sc.add(e); return [m, b, e]; };
   wall(0, -HZ - .3, HX * 2 + 1.2, .6); wall(0, HZ + .3, HX * 2 + 1.2, .6); wall(-HX - .3, 0, .6, HZ * 2);
   /* #2: right wall split — middle section (z in -3..3) has NO collider and leads to secret room */
@@ -167,6 +167,23 @@ window.JLGame = function (o) {
     } else { if (musicTimer) { clearInterval(musicTimer); musicTimer = 0; } }
   };
 
+  /* ---------- texture jump route, wall of fame, sofa ---------- */
+  const BLINK = [];
+  const plat = (x, y, z, w, d, kind) => { const geo = new T.BoxGeometry(w, .3, d), m = new T.Mesh(geo, kind === 'miss' ? missMat : kind === 'wire' ? new T.MeshBasicMaterial({ color: LIME, wireframe: true }) : lam(0xD6D6CB)); m.position.set(x, y - .15, z);
+    m.add(new T.LineSegments(new T.EdgesGeometry(geo), kind === 'wire' ? new T.LineBasicMaterial({ color: LIME }) : edge)); sc.add(m); COL.push([x - w / 2, x + w / 2, z - d / 2, z + d / 2, y, y - .3]); if (kind === 'blink') BLINK.push(m); return m; };
+  [[-11.8, 1.6, -15.6, 1.4, 'ok'], [-13.6, 2.4, -17.6, 1.4, 'miss'], [-12.6, 3.2, -19.9, 1.3, 'ok'], [-10.2, 4, -20.6, 1.3, 'wire'], [-7.7, 4.8, -20.6, 1.2, 'ok'], [-5.2, 5.6, -20.4, 1.2, 'miss'], [-2.9, 6.3, -20.7, 1.2, 'ok'],
+    [-1, 7.3, -24.6, 1.3, 'miss'], [1.6, 7.7, -26.7, 1.2, 'wire'], [-.6, 8, -28.6, 1.2, 'blink']].forEach(p => plat(p[0], p[1], p[2], p[3], p[3], p[4]));
+  plat(0, 8.2, -31.6, 9, 3.4, 'ok'); plat(-1.5, 7, -22.7, 8, 2.4, 'ok');
+  const WF = { w: 16, h: 8, c: document.createElement('canvas'), tags: [] }; WF.c.width = 2048; WF.c.height = 1024; WF.t = new T.CanvasTexture(WF.c); WF.t.encoding = T.sRGBEncoding; WF.t.anisotropy = ANI;
+  const drawTags = tags => { if (tags) WF.tags = tags; const c = WF.c.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#10110E'; c.fillRect(0, 0, 2048, 1024); c.fillStyle = '#D6D6CB'; c.fillRect(10, 10, 2028, 1004); c.fillStyle = '#000660'; c.fillRect(10, 10, 2028, 150);
+    c.fillStyle = '#C8FF16'; c.font = '900 104px Archivo, sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillText('★ WALL OF FAME', 44, 90); c.fillStyle = '#fff'; c.font = '700 40px Archivo, sans-serif'; c.textAlign = 'right'; c.fillText(WF.tags.length + ' / 48 CLIMBED UP HERE', 2000, 92);
+    c.textAlign = 'center'; WF.tags.forEach(g => { const col = g.i % 8, row = Math.floor(g.i / 8) % 6, cx = 10 + (col + .5) * 253.5, cy = 170 + (row + .5) * 140, a = ((g.i * 37) % 13 - 6) * .02; let fs = 72; c.font = 'italic 900 ' + fs + 'px Archivo, sans-serif'; const tw = c.measureText(g.s).width; if (tw > 236) fs = Math.floor(fs * 236 / tw);
+      c.save(); c.translate(cx, cy); c.rotate(a); c.font = 'italic 900 ' + fs + 'px Archivo, sans-serif'; c.lineJoin = 'round'; c.lineWidth = Math.max(6, fs * .16); c.strokeStyle = '#10110E'; c.strokeText(g.s, 0, 0); c.fillStyle = 'hsl(' + g.h + ',95%,58%)'; c.fillText(g.s, 0, 0); c.restore(); }); WF.t.needsUpdate = true; };
+  drawTags([]);
+  { const back = new T.Mesh(new T.BoxGeometry(WF.w + .6, WF.h + .6, .5), lam(0xD6D6CB)); back.position.set(0, 12.7, -34.3); sc.add(back); const m = new T.Mesh(new T.PlaneGeometry(WF.w, WF.h), new T.MeshBasicMaterial({ map: WF.t })); m.position.set(0, 12.7, -34.03); sc.add(m);
+    const term = new T.Mesh(new T.BoxGeometry(1.2, 1.1, .6), lam(0xD6D6CB)); term.position.set(0, 8.75, -32.8); term.add(new T.LineSegments(new T.EdgesGeometry(term.geometry), edge)); sc.add(term); const scr = new T.Mesh(new T.PlaneGeometry(1, .7), bas(LIME)); scr.position.set(0, 8.85, -32.49); sc.add(scr); }
+  block(11.6, 19.75, 2.8, 1, .45, 0x2B3A8F, 1, 0); block(11.6, 20.45, 2.8, .4, 1.15, 0x2B3A8F, 1, 0); block(10.05, 19.85, .3, 1.2, .75, 0x24317a, 1, 0); block(13.15, 19.85, .3, 1.2, .75, 0x24317a, 1, 0);
+
   /* ---------- film windows on the walls ---------- */
   const PW = 2.6, PH = 5.06, PY = 3.05, SL = [];
   [[7.26, 0], [6.74, Math.PI], [-6.74, 0], [-7.26, Math.PI]].forEach(a => [-2.2, 2.2].forEach(x => SL.push([a[1] ? -x : x, a[0], a[1]])));
@@ -186,6 +203,7 @@ window.JLGame = function (o) {
   const contact = sign('CONTACT ↗', '✉ CONTACT', 8, 4, 0, 3.2, -HZ + .03, 0, '#C8FF16');
   sign('JILROCK', '▣ GALLERY.EXE', 10, 4, 0, 3.2, HZ - .03, Math.PI, '#EEEEE4');
   sign('YOU FOUND IT', '★ SECRET_ROOM.TMP', 7.2, 3.6, 24.95, 3.2, 0, -Math.PI / 2, '#C8FF16');
+  sign('JUMP ↑', '▣ TEXTURE_JUMP.EXE', 3.6, 1.8, -HX + .02, 2.2, -11, Math.PI / 2, '#C8FF16');
 
   /* ---------- snow, footprints ---------- */
   const SN = 1700, sp = new Float32Array(SN * 3), sv = new Float32Array(SN); for (let k = 0; k < SN; k++) { sp[k * 3] = (Math.random() - .5) * 44; sp[k * 3 + 1] = Math.random() * 20; sp[k * 3 + 2] = (Math.random() - .5) * 44; sv[k] = .9 + Math.random() * 1.3; }
@@ -198,7 +216,7 @@ window.JLGame = function (o) {
   const me = new T.Group(); me.position.set(0, 0, 17); me.rotation.y = Math.PI; sc.add(me);
   let mixer = null, A = {}, ready = false, emote = null, eW = 0, vx = 0, vz = 0, air = false, jvy = 0, aW = 0, proto = null, CL = {}, body = null;
   let falling = false, fallVy = 0, errShown = false, respT = 0;
-  const respawn = () => { clearTimeout(respT); falling = false; fallVy = 0; errShown = false; errBox.style.display = 'none'; me.position.set(0, 0, 17); me.rotation.y = Math.PI; yaw = 0; pitch = .2; };
+  const respawn = () => { clearTimeout(respT); falling = false; fallVy = 0; air = false; jvy = 0; vx = vz = 0; errShown = false; errBox.style.display = 'none'; me.position.set(0, 0, 17); me.rotation.y = Math.PI; yaw = 0; pitch = .2; };
   errBox.querySelector('.gresp').onclick = respawn;
   const WALK = 1.6, RUN = 5.6, RUNCLIP = 6.46, WALKCLIP = 1.5;
   Promise.all([new Promise((ok, no) => new T.GLTFLoader().load(o.base + 'xbot.glb', ok, e => { if (e.total) hint.textContent = 'LOADING ' + Math.round(e.loaded / e.total * 100) + '%'; }, no)), fetch(o.base + 'anims.json').then(r => r.json()), fetch(o.base + 'rig.json').then(r => r.json())]).then(r => { if (!alive) return;
@@ -215,7 +233,7 @@ window.JLGame = function (o) {
     ['idle', 'walk', 'run'].forEach(k => { A[k].play(); A[k].setEffectiveWeight(k === 'idle' ? 1 : 0); });
     ['jump', 'wave'].forEach(k => { if (A[k]) { A[k].setLoop(T.LoopOnce, 1); A[k].clampWhenFinished = true; } }); A.jump.timeScale = 1.5;
     mixer.addEventListener('finished', () => { emote = null; });
-    ready = true; hint.textContent = 'STICK: MOVE  ·  DRAG: LOOK'; hint.classList.add('tip'); jb.hidden = false; joy.hidden = false; play('wave'); connect();
+    ready = true; hint.textContent = 'STICK: MOVE  ·  DRAG: LOOK'; hint.classList.add('tip'); jb.hidden = false; joy.hidden = false; play('wave'); connect(); { let hb = null; g.traverse(b => { if (b.isBone && b.name === 'mixamorigHips') hb = b; }); loadNpc(hb ? hb.position.y : 104); }
   }).catch(() => { hint.textContent = 'COULD NOT LOAD'; });
   const play = k => { if (!ready || emote || !A[k]) return; emote = A[k]; emote.reset().setEffectiveWeight(1).play(); };
 
@@ -233,10 +251,31 @@ window.JLGame = function (o) {
     try { ws = new WebSocket(o.net); } catch (e) { ws = null; return; } const sock = ws;
     sock.onopen = () => { sock.send(JSON.stringify({ t: 'hi' })); };
     sock.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; }
-      if (m.t === 'you') { if (body) body.color.copy(tint(m)); if (me._tag) me.remove(me._tag); me._tag = label(tag(m), m.admin); me.add(me._tag); me._nick = m.nick; m.all.forEach(addOther); }
+      if (m.t === 'you') { if (m.npc) npcT = m.npc; if (m.tags) drawTags(m.tags); if (body) body.color.copy(tint(m)); if (me._tag) me.remove(me._tag); me._tag = label(tag(m), m.admin); me.add(me._tag); me._nick = m.nick; m.all.forEach(addOther); }
+      else if (m.t === 'n') npcT = m; else if (m.t === 'say') { if (NPC) NPC.bub.say(m.text); } else if (m.t === 'tags') drawTags(m.tags); else if (m.t === 'tagr') note(m.ok ? '✓ ' + m.why + ' IS ON THE WALL' : '✕ ' + m.why);
       else if (m.t === 'in') addOther(m); else if (m.t === 'out') dropOther(m.id);
       else if (m.t === 'p') { const p = OTH.get(m.id); if (p) { p.x = m.x; p.y = m.y; p.z = m.z; p.r = m.r; p.s = m.s; } } };
     sock.onclose = () => { if (ws === sock) ws = null; [...OTH.keys()].forEach(dropOther); if (alive) setTimeout(connect, 4000); }; };
+
+  /* ---------- resident character, speech, dialogs ---------- */
+  let NPC = null, npcT = { x: 0, z: 15, r: 0, s: 0, a: 'idle' }, noteT = 0;
+  const note = t => { hint.hidden = false; hint.classList.add('tip'); hint.textContent = t; clearTimeout(noteT); clearTimeout(hint._t); hint._t = 1; noteT = setTimeout(() => { hint.hidden = true; }, 2600); };
+  const bubble = () => { const c = document.createElement('canvas'); c.width = 512; c.height = 256; const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; const s = new T.Sprite(new T.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(3.4, 1.7, 1); s.position.y = 3.25; s.renderOrder = 11; s.visible = false;
+    s.say = txt => { const x = c.getContext('2d'); x.clearRect(0, 0, 512, 256); let fs = txt.length > 110 ? 24 : txt.length > 60 ? 28 : 34, lines; for (;;) { x.font = '700 ' + fs + 'px Archivo, sans-serif'; lines = []; let l = ''; txt.split(' ').forEach(w => { const n = l ? l + ' ' + w : w; if (x.measureText(n).width > 470 && l) { lines.push(l); l = w; } else l = n; }); if (l) lines.push(l); if (lines.length * fs * 1.2 < 214 || fs < 17) break; fs -= 2; }
+      const h = lines.length * fs * 1.2 + 30, y0 = 244 - h; let w = 0; lines.forEach(q => { w = Math.max(w, x.measureText(q).width); }); w = Math.min(500, w + 36); x.fillStyle = '#10110E'; x.fillRect(256 - w / 2 - 4, y0 - 4, w + 8, h + 8); x.fillStyle = '#ffffe1'; x.fillRect(256 - w / 2, y0, w, h); x.fillStyle = '#10110E'; x.textAlign = 'center'; x.textBaseline = 'middle'; lines.forEach((q, k) => x.fillText(q, 256, y0 + 15 + fs * .6 + k * fs * 1.2)); t.needsUpdate = true; s.visible = true; s.until = performance.now() + 3500 + txt.length * 70; }; return s; };
+  const loadNpc = HY => new T.GLTFLoader().load(o.base + 'npc.glb', gl => { if (!alive) return; const g = gl.scene, grp = new T.Group(); let hips = null; g.traverse(m => { if (m.isMesh) { m.frustumCulled = false; m.material = new T.MeshBasicMaterial({ map: m.material.map, skinning: true }); } if (m.isBone && m.name === 'mixamorigHips') hips = m; });
+    const f = hips ? hips.position.y / HY : .01, mx = new T.AnimationMixer(g), a = {}; ['idle', 'walk', 'sit'].forEach(k => { const c = CL[k].clone(); c.tracks.forEach(t => { if (/position$/.test(t.name)) { t.values = t.values.map(v => v * f); } }); a[k] = mx.clipAction(c); a[k].play(); a[k].setEffectiveWeight(k === 'idle' ? 1 : 0); });
+    const bub = bubble(); grp.add(g); grp.add(label('RESIDENT.EXE')); grp.add(bub); grp.position.set(npcT.x, 0, npcT.z); grp.rotation.y = npcT.r; sc.add(grp); NPC = { grp, mx, a, bub, w: { idle: 1, walk: 0, sit: 0 } }; });
+  const dlg = document.createElement('div'); Object.assign(dlg.style, { position: 'absolute', inset: 0, zIndex: 26, display: 'none', alignItems: 'flex-start', justifyContent: 'center', background: 'rgba(0,6,96,.35)', padding: '86px 16px 0' });
+  dlg.innerHTML = '<div style="width:100%;max-width:330px;background:#D6D6CB;color:#10110E;border:2px solid #fff;outline:1.5px solid #10110E;box-shadow:5px 5px 0 #10110E"><div class="dt" style="background:#000660;color:#fff;padding:7px 10px;font:800 14px Archivo,sans-serif"></div><div style="padding:12px"><input class="di" autocomplete="off" autocapitalize="off" style="width:100%;box-sizing:border-box;height:46px;padding:0 10px;border:2px solid;border-color:#8a8a80 #fff #fff #8a8a80;outline:1px solid #10110E;background:#fff;color:#10110E;font:700 16px Archivo,sans-serif;-webkit-user-select:text;user-select:text"><div style="display:flex;gap:8px;margin-top:10px"><button class="dok" style="flex:1;height:44px;border:2px solid #10110E;background:#C8FF16;color:#10110E;font:900 15px Archivo,sans-serif;box-shadow:3px 3px 0 #10110E">OK</button><button class="dno" style="flex:1;height:44px;border:1.5px solid #10110E;background:#D6D6CB;color:#10110E;font:700 14px Archivo,sans-serif;box-shadow:inset 1.5px 1.5px 0 #fff,inset -1.5px -1.5px 0 #8a8a80">Cancel</button></div></div></div>';
+  box.appendChild(dlg); const di = dlg.querySelector('.di'); let dcb = null;
+  const closeDlg = () => { dlg.style.display = 'none'; di.blur(); dcb = null; };
+  const openDlg = (title, ph, max, cb) => { dlg.querySelector('.dt').textContent = title; di.value = ''; di.placeholder = ph; di.maxLength = max; dcb = cb; dlg.style.display = 'flex'; jx = jy = 0; for (const k in keys) keys[k] = 0; setTimeout(() => di.focus(), 30); };
+  dlg.querySelector('.dno').onclick = closeDlg; dlg.querySelector('.dok').onclick = () => { const v = di.value.trim(), cb = dcb; closeDlg(); if (v && cb) cb(v); };
+  di.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') dlg.querySelector('.dok').click(); else if (e.key === 'Escape') closeDlg(); }); di.addEventListener('keyup', e => e.stopPropagation());
+  const send = m => { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(m)); return true; } note('NO CONNECTION'); return false; };
+  const talk = () => openDlg('💬 Say something', 'Type here', 120, v => { if (send({ t: 'ask', q: v }) && NPC) NPC.bub.say('...'); });
+  const writeTag = () => openDlg('✎ Your tag on the wall', 'One word, up to 14 letters', 14, v => { let tok = ''; try { tok = localStorage.getItem('jl-tok') || ''; if (!tok) { tok = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('jl-tok', tok); } } catch (e) { tok = 'x' + Math.random().toString(36).slice(2) + Date.now().toString(36); } send({ t: 'tag', text: v, tok }); });
 
   /* ---------- input ---------- */
   let jx = 0, jy = 0, yaw = 0, pitch = .2, mvId = null, lkId = null, mo = null, lk = null; const keys = {};
@@ -253,14 +292,14 @@ window.JLGame = function (o) {
     else if (e.pointerId === lkId) { yaw -= (e.clientX - lk.px) * .0062; pitch = Math.max(-.12, Math.min(1.05, pitch + (e.clientY - lk.py) * .0045)); lk.px = e.clientX; lk.py = e.clientY; lk.far = Math.max(lk.far, Math.hypot(e.clientX - lk.x, e.clientY - lk.y)); } });
   const up = e => { let d = null; if (e.pointerId === mvId) { d = mo; mvId = null; jx = jy = 0; joy.classList.remove('on'); joy.style.left = joy.style.top = ''; knob.style.transform = ''; } else if (e.pointerId === lkId) { d = lk; lkId = null; } if (d && e.type === 'pointerup' && d.far < 9 && performance.now() - d.t < 350) tap(e); };
   on(cv, 'pointerup', up); on(cv, 'pointercancel', up);
-  on(window, 'keydown', e => { const k = e.key.toLowerCase(); keys[k] = 1; if (k === ' ') { e.preventDefault(); jump(); } if ((k === 'e' || k === 'enter') && (near === 'contact' || near === 'player')) btn.click(); });
+  on(window, 'keydown', e => { if (dcb) return; const k = e.key.toLowerCase(); keys[k] = 1; if (k === ' ') { e.preventDefault(); jump(); } if ((k === 'e' || k === 'enter') && (near === 'contact' || near === 'player')) btn.click(); });
   on(window, 'keyup', e => { keys[e.key.toLowerCase()] = 0; });
   const jump = () => { if (!ready || falling || air) return; air = true; jvy = 6.6; emote = null; };
   jb.onclick = jump; on(jb, 'pointerdown', e => { e.preventDefault(); jump(); });
 
   /* ---------- loop ---------- */
   let near = null, last = performance.now(), spd = 0, dist = 5.8, tm = 0, w = { idle: 1, walk: 0, run: 0 };
-  btn.onclick = () => { if (near === 'contact') o.onContact(); else if (near === 'player') { setMusic(!musicOn); btn.textContent = musicOn ? '■ STOP MUSIC' : '♪ PLAY MUSIC'; } };
+  btn.onclick = () => { if (near === 'npc') talk(); else if (near === 'tag') writeTag(); else if (near === 'contact') o.onContact(); else if (near === 'player') { setMusic(!musicOn); btn.textContent = musicOn ? '■ STOP MUSIC' : '♪ PLAY MUSIC'; } };
   const tgt = new T.Vector3(), dir = new T.Vector3(), lerpA = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
   const loop = now => { if (!alive) return; requestAnimationFrame(loop); const dt = Math.min(.05, (now - last) / 1000); last = now; tm += dt; if (document.hidden) return;
     let ix = jx + ((keys.d || keys.arrowright) ? 1 : 0) - ((keys.a || keys.arrowleft) ? 1 : 0), iy = jy + ((keys.s || keys.arrowdown) ? 1 : 0) - ((keys.w || keys.arrowup) ? 1 : 0);
@@ -271,15 +310,18 @@ window.JLGame = function (o) {
       const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw), mx = (rx * ix - fx * iy), mz = (rz * ix - fz * iy);
       const l = Math.hypot(mx, mz) || 1; dvx = mx / l * want; dvz = mz / l * want; }
     { const ac = Math.min(1, dt * (air ? 4 : mag ? 11 : 15)); vx += (dvx - vx) * ac; vz += (dvz - vz) * ac; spd = Math.hypot(vx, vz); if (spd > .25) me.rotation.y = lerpA(me.rotation.y, Math.atan2(vx, vz), Math.min(1, dt * 14)); }
-    if (air) { jvy -= 19 * dt; me.position.y += jvy * dt; if (me.position.y <= 0 && !falling) { me.position.y = 0; air = false; } }
+    if (!falling) { const X = me.position.x, Z = me.position.z; let gy = 0; for (let k = 0; k < COL.length; k++) { const c = COL[k]; if (c[4] != null && c[4] > gy && c[4] <= me.position.y + .45 && X > c[0] - .2 && X < c[1] + .2 && Z > c[2] - .2 && Z < c[3] + .2) gy = c[4]; }
+      if (air) { jvy -= 19 * dt; me.position.y += jvy * dt; if (jvy <= 0 && me.position.y <= gy) { me.position.y = gy; air = false; } }
+      else if (me.position.y > gy + .05) { air = true; jvy = 0; } else me.position.y = gy;
+      if (!air && me.position.y < .05 && (Math.abs(Z) > HZ + .7 || X < -HX - .7 || X > (Math.abs(Z) < 5.7 ? 25.7 : HX + .7))) { falling = true; fallVy = -1.5; } }
     if (!falling && spd > .02) { const px = me.position.x, pz = me.position.z; let x = px + vx * dt, z = pz + vz * dt; const R = .42;
-      for (let k = 0; k < COL.length; k++) { const c = COL[k], cx = Math.max(c[0], Math.min(c[1], x)), cz = Math.max(c[2], Math.min(c[3], z)), dx = x - cx, dz = z - cz, d2 = dx * dx + dz * dz;
+      for (let k = 0; k < COL.length; k++) { const c = COL[k]; if (c[4] != null && (me.position.y >= c[4] - .35 || (c[5] != null && me.position.y + 1.7 <= c[5]))) continue; const cx = Math.max(c[0], Math.min(c[1], x)), cz = Math.max(c[2], Math.min(c[3], z)), dx = x - cx, dz = z - cz, d2 = dx * dx + dz * dz;
         if (d2 < R * R) { if (d2 > 1e-6) { const d = Math.sqrt(d2); x = cx + dx / d * R; z = cz + dz / d * R; } else { x = px; z = pz; } } }
-      const maxX = Math.abs(z) < 4.5 ? 24.4 : HX - R;
-      x = Math.max(-HX + R, Math.min(maxX, x)); z = Math.max(-HZ + R, Math.min(HZ - R, z));
+      const maxX = Math.abs(z) < 4.5 ? 24.4 : HX - R, inn = me.position.y < WH - .9 && Math.abs(pz) <= HZ - R + .02 && px >= -HX + R - .02 && px <= (Math.abs(pz) < 4.5 ? 24.4 : HX - R) + .02;
+      if (inn) { x = Math.max(-HX + R, Math.min(maxX, x)); z = Math.max(-HZ + R, Math.min(HZ - R, z)); } else { x = Math.max(-70, Math.min(70, x)); z = Math.max(-70, Math.min(70, z)); }
       const st = Math.hypot(x - px, z - pz); me.position.x = x; me.position.z = z;
       /* #1: check if player stepped into unloaded floor hole */
-      if (x > HOLE.x0 + .3 && x < HOLE.x1 - .3 && z > HOLE.z0 + .3 && z < HOLE.z1 - .3) { falling = true; fallVy = -1.5; air = false; }
+      if (me.position.y < .1 && x > HOLE.x0 + .3 && x < HOLE.x1 - .3 && z > HOLE.z0 + .3 && z < HOLE.z1 - .3) { falling = true; fallVy = -1.5; air = false; }
       fpd += st; if (fpd > (spd > 3 ? 1.05 : .6)) { fpd = 0; fps = -fps; const f = FP[fpi++ % FP.length], a = me.rotation.y; f.position.x = x + Math.cos(a) * .14 * fps; f.position.z = z - Math.sin(a) * .14 * fps; f.rotation.z = a; } }
     if (falling) {
       fallVy -= 20 * dt; me.position.y += fallVy * dt;
@@ -318,6 +360,9 @@ window.JLGame = function (o) {
     OTH.forEach(p => { const k = Math.min(1, dt * 10), g = p.grp; g.position.x += (p.x - g.position.x) * k; g.position.y += (p.y - g.position.y) * k; g.position.z += (p.z - g.position.z) * k; g.rotation.y = lerpA(g.rotation.y, p.r, k); p.cs += (p.s - p.cs) * k;
       const wi = Math.max(0, 1 - p.cs / 1.2), wr = Math.max(0, Math.min(1, (p.cs - WALK) / (RUN - WALK - 1.2))); p.a.idle.setEffectiveWeight(wi); p.a.run.setEffectiveWeight(wr); p.a.walk.setEffectiveWeight(Math.max(0, 1 - wi - wr));
       p.a.walk.setEffectiveTimeScale(Math.max(.6, p.cs / WALKCLIP)); p.a.run.setEffectiveTimeScale(Math.max(.7, p.cs / RUNCLIP)); p.mx.update(dt); });
+    if (NPC) { const k = Math.min(1, dt * 6), g = NPC.grp, t = npcT; g.position.x += (t.x - g.position.x) * k; g.position.z += (t.z - g.position.z) * k; g.rotation.y = lerpA(g.rotation.y, t.r, k);
+      const tw = { sit: 0, walk: t.s > .1 ? 1 : 0 }; tw.idle = 1 - tw.sit - tw.walk; for (const q in tw) { NPC.w[q] += (tw[q] - NPC.w[q]) * Math.min(1, dt * 5); NPC.a[q].setEffectiveWeight(NPC.w[q]); } NPC.mx.update(dt); if (NPC.bub.visible && now > NPC.bub.until) NPC.bub.visible = false; }
+    for (let k = 0; k < BLINK.length; k++) BLINK[k].visible = Math.sin(tm * 3.2) > -.45;
     /* #2: fade fake wall when player enters secret room so camera is never blocked */
     const inSec = me.position.x > HX - .3 && Math.abs(me.position.z) < 4.5;
     FAKE.forEach(m => { m.visible = !inSec; });
@@ -331,15 +376,17 @@ window.JLGame = function (o) {
     sg.attributes.position.needsUpdate = true;
     /* nearest window / contact / player */
     let best = null, bd = 9; for (let k = 0; k < P.length; k++) { const d = Math.hypot(P[k].fx - me.position.x, P[k].fz - me.position.z); if (d < bd) { bd = d; best = P[k]; } }
-    const nn = dPlayer < 5.5 ? 'player' : best || (me.position.z < -HZ + 5.5 && Math.abs(me.position.x) < 5 ? 'contact' : null);
+    const dNpc = NPC ? Math.hypot(me.position.x - NPC.grp.position.x, me.position.z - NPC.grp.position.z) : 99;
+    const nn = me.position.y > 7.9 && me.position.z < -29.8 ? 'tag' : dNpc < 4.5 && me.position.y < 2 ? 'npc' : dPlayer < 5.5 ? 'player' : best || (me.position.z < -HZ + 5.5 && Math.abs(me.position.x) < 5 ? 'contact' : null);
     if (nn !== near) { if (near && typeof near === 'object') near.paint(near.img); if (gv) { gv.pause(); gv.removeAttribute('src'); gv.load(); gv = null; } near = nn;
       if (near && typeof near === 'object') { gv = document.createElement('video'); gv.muted = true; gv.loop = true; gv.playsInline = true; gv.setAttribute('playsinline', ''); gv.crossOrigin = 'anonymous'; gv.src = CDN + 'prev/' + near.w.k + '.mp4'; gv.play().catch(() => {}); }
       if (near === 'contact') { btn.hidden = false; btn.textContent = 'OPEN CONTACT ↗'; }
       else if (near === 'player') { btn.hidden = false; btn.textContent = musicOn ? '■ STOP MUSIC' : '♪ PLAY MUSIC'; }
+      else if (near === 'npc') { btn.hidden = false; btn.textContent = '💬 TALK'; } else if (near === 'tag') { btn.hidden = false; btn.textContent = '✎ WRITE ON THE WALL'; }
       else btn.hidden = true; }
     if (gv && near && typeof near === 'object' && gv.readyState > 1) near.paint(gv);
     rd.render(sc, cam); };
   requestAnimationFrame(loop);
-  if (o.debug) o.debug({ me, cam, P, state: () => ({ nick: me._nick, others: [...OTH.values()].map(p => [+p.grp.position.x.toFixed(1), +p.grp.position.z.toFixed(1)]), air, x: me.position.x, y: me.position.y, z: me.position.z, spd, yaw, ready, wireOn, musicOn, falling, near: near && (near.w ? near.w.t : near), w }), set: (a, b) => { jx = a; jy = b; }, look: (a, b) => { yaw = a; if (b != null) pitch = b; }, setWire, setMusic, respawn, kick: () => { PUSH.forEach(p => { p.vx = 4; p.vz = -3; p.vy = 2; p.sp = 8; }); } });
-  return () => { alive = false; if (ws) try { ws.close(); } catch (e) {} clearTimeout(respT); setMusic(false); if (actx) try { actx.close(); } catch (e) {} wbtn.remove(); errBox.remove(); offs.forEach(f => f()); if (gv) gv.pause(); sc.traverse(m => { if (m.geometry) m.geometry.dispose(); if (m.material) { if (m.material.map) m.material.map.dispose(); m.material.dispose(); } }); rd.dispose(); try { rd.forceContextLoss(); } catch (e) {} };
+  if (o.debug) o.debug({ me, cam, P, state: () => ({ npc: NPC && [+NPC.grp.position.x.toFixed(1), +NPC.grp.position.z.toFixed(1), npcT.a], tags: WF.tags.map(g => g.s), nick: me._nick, others: [...OTH.values()].map(p => [+p.grp.position.x.toFixed(1), +p.grp.position.z.toFixed(1)]), air, x: me.position.x, y: me.position.y, z: me.position.z, spd, yaw, ready, wireOn, musicOn, falling, near: near && (near.w ? near.w.t : near), w }), set: (a, b) => { jx = a; jy = b; }, npcAct: (a2, sp) => { npcT = { x: npcT.x, z: npcT.z, r: npcT.r, s: sp || 0, a: a2 }; }, look: (a, b) => { yaw = a; if (b != null) pitch = b; }, setWire, setMusic, respawn, kick: () => { PUSH.forEach(p => { p.vx = 4; p.vz = -3; p.vy = 2; p.sp = 8; }); } });
+  return () => { alive = false; dlg.remove(); clearTimeout(noteT); if (ws) try { ws.close(); } catch (e) {} clearTimeout(respT); setMusic(false); if (actx) try { actx.close(); } catch (e) {} wbtn.remove(); errBox.remove(); offs.forEach(f => f()); if (gv) gv.pause(); sc.traverse(m => { if (m.geometry) m.geometry.dispose(); if (m.material) { if (m.material.map) m.material.map.dispose(); m.material.dispose(); } }); rd.dispose(); try { rd.forceContextLoss(); } catch (e) {} };
 };
