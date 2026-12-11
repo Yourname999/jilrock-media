@@ -16,6 +16,7 @@ window.JLGame = function (o) {
   const lam = c => new T.MeshLambertMaterial({ color: c }), bas = c => new T.MeshBasicMaterial({ color: c });
   const ctex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), c); const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = ANI; return t; };
 
+  const rbox = (w, h, d, r, c) => { const sh = new T.Shape(), x = w / 2 - r, y = h / 2 - r; sh.moveTo(-x, -y); sh.lineTo(x, -y); sh.lineTo(x, y); sh.lineTo(-x, y); sh.lineTo(-x, -y); const g = new T.ExtrudeGeometry(sh, { depth: d - 2 * r, bevelEnabled: true, bevelSize: r, bevelThickness: r, bevelSegments: 6, curveSegments: 4 }); g.translate(0, 0, -(d - 2 * r) / 2); return new T.Mesh(g, typeof c === 'number' ? lam(c) : c); };
   /* ---------- UI: Wireframe button (#8) + Error modal (#1) ---------- */
   let wireOn = false;
   const gt = q('.gt'), gx = q('.gx');
@@ -23,7 +24,6 @@ window.JLGame = function (o) {
   wbtn.textContent = 'WIRE';
   wbtn.setAttribute('aria-label', 'Toggle wireframe');
   Object.assign(wbtn.style, { height: '34px', padding: '0 10px', marginRight: '6px', border: '1.5px solid #10110E', background: '#EEEEE4', boxShadow: 'inset -1.5px -1.5px 0 #b5b5aa', font: '700 11px "JetBrains Mono",monospace', color: '#10110E', cursor: 'pointer' });
-  if (gt && gx) gt.insertBefore(wbtn, gx);
   const setWire = v => {
     wireOn = !!v;
     wbtn.style.background = wireOn ? '#C8FF16' : '#EEEEE4';
@@ -72,11 +72,8 @@ window.JLGame = function (o) {
   [7, -7].forEach(z => [-4.62, 4.62].forEach(x => { const sb = new T.Mesh(new T.PlaneGeometry(.5, WH - .9), new T.MeshBasicMaterial({ map: ctex(64, 512, c => { c.fillStyle = '#c4c4b9'; c.fillRect(0, 0, 64, 512); for (let y = 0; y < 512; y += 4) { c.fillStyle = (y / 4) % 2 ? '#d6d6cb' : '#b9b9ae'; c.fillRect(0, y, 64, 2); } [[0, '▲'], [448, '▼']].forEach(b => { c.fillStyle = '#D6D6CB'; c.fillRect(2, b[0] + 2, 60, 60); c.strokeStyle = '#10110E'; c.lineWidth = 3; c.strokeRect(2, b[0] + 2, 60, 60); c.fillStyle = '#10110E'; c.font = '700 34px Archivo'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(b[1], 32, b[0] + 34); }); c.fillStyle = '#D6D6CB'; c.fillRect(4, 150, 56, 120); c.strokeRect(4, 150, 56, 120); }) })); sb.position.set(x, (WH - .9) / 2 + .1, z); sb.rotation.y = x > 0 ? Math.PI / 2 : -Math.PI / 2; sc.add(sb); }));
   block(0, HZ - .22, 27, .44, .9, 0xD6D6CB, 1, 0); { const now2 = new Date(), tb = new T.Mesh(new T.PlaneGeometry(27, .9), new T.MeshBasicMaterial({ map: ctex(2048, 68, c => { c.fillStyle = '#D6D6CB'; c.fillRect(0, 0, 2048, 68); c.fillStyle = '#fff'; c.fillRect(0, 0, 2048, 4); const b2 = (x, w, t, on2) => { c.fillStyle = on2 ? '#e9e9df' : '#D6D6CB'; c.fillRect(x, 10, w, 48); c.fillStyle = on2 ? '#77776e' : '#fff'; c.fillRect(x, 10, w, 3); c.fillRect(x, 10, 3, 48); c.fillStyle = on2 ? '#fff' : '#77776e'; c.fillRect(x, 55, w, 3); c.fillRect(x + w - 3, 10, 3, 48); c.fillStyle = '#10110E'; c.font = '900 28px Archivo, sans-serif'; c.textBaseline = 'middle'; c.fillText(t, x + 12, 36); };
       b2(10, 150, '▣ START', 0); b2(180, 250, '▣ GALLERY.EXE', 1); b2(440, 250, '♪ J-PLAYER.EXE', 0); b2(700, 270, '▣ TEXTURE_JUMP', 0); b2(980, 250, '☺ JILROCK.EXE', 0); b2(1880, 158, String(now2.getHours()).padStart(2, '0') + ':' + String(now2.getMinutes()).padStart(2, '0'), 1); }) })); tb.position.set(0, .45, HZ - .445); tb.rotation.y = Math.PI; sc.add(tb); }
-  { const cl = ctex(64, 32, c => { c.clearRect(0, 0, 64, 32); c.fillStyle = '#fff'; [[8, 16, 48, 10], [16, 10, 20, 8], [30, 6, 18, 12], [4, 20, 56, 6]].forEach(r => c.fillRect(r[0], r[1], r[2], r[3])); c.fillStyle = '#cfd6ff'; c.fillRect(8, 24, 48, 3); }); cl.magFilter = T.NearestFilter; cl.minFilter = T.NearestFilter;
-    for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2 + (k % 3) * .2, r = 62 + (k * 37 % 30), sp2 = new T.Sprite(new T.SpriteMaterial({ map: cl, transparent: true, opacity: .92, fog: false, depthWrite: false })); const w = 16 + (k * 13 % 12); sp2.scale.set(w, w / 2, 1); sp2.position.set(Math.sin(a) * r, 18 + (k * 29 % 26), Math.cos(a) * r); sc.add(sp2); } }
   { const et = ctex(512, 360, c => { c.fillStyle = '#D6D6CB'; c.fillRect(0, 0, 512, 360); c.fillStyle = '#000660'; c.fillRect(6, 6, 500, 50); c.fillStyle = '#fff'; c.font = '900 28px Archivo, sans-serif'; c.textBaseline = 'middle'; c.fillText('⚠ ERROR', 18, 32); c.fillStyle = '#FF4D1F'; c.beginPath(); c.arc(80, 170, 42, 0, 7); c.fill(); c.fillStyle = '#fff'; c.font = '900 60px Archivo'; c.textAlign = 'center'; c.fillText('×', 80, 172); c.fillStyle = '#10110E'; c.textAlign = 'left'; c.font = '700 26px Archivo, sans-serif'; c.fillText('Too many windows.', 150, 150); c.fillText('Close some? No.', 150, 190); c.fillStyle = '#D6D6CB'; c.fillRect(186, 270, 140, 56); c.strokeStyle = '#10110E'; c.lineWidth = 3; c.strokeRect(186, 270, 140, 56); c.fillStyle = '#10110E'; c.textAlign = 'center'; c.fillText('OK', 256, 299); c.strokeRect(2, 2, 508, 356); });
     for (let k = 0; k < 7; k++) { const g = new T.BoxGeometry(2.4, 1.7, .06), m = new T.Mesh(g, [lam(0xD6D6CB), lam(0xD6D6CB), lam(0xD6D6CB), lam(0xD6D6CB), new T.MeshBasicMaterial({ map: et }), lam(0xD6D6CB)]); m.position.set(10.2 + k * .42, 1.2 + k * .36, -20.6 + k * .16); m.add(new T.LineSegments(new T.EdgesGeometry(g), new T.LineBasicMaterial({ color: INK }))); sc.add(m); } }
-  [[11.6, 19.72, 1.2], [10.75, 19.72, 0], [12.45, 19.72, 0]].forEach((q, k) => { if (!k) return; const m = new T.Mesh(new T.BoxGeometry(.8, .16, .8), lam(0x3D4FB5)); m.position.set(q[0], .53, q[1]); sc.add(m); });
 
   /* #1: unloaded floor hole in back-left corner (x: -15..-10.5, z: -20.5..-16) */
   const HOLE = { x0: -15, x1: -10.5, z0: -20.5, z1: -16 };
@@ -161,9 +158,14 @@ window.JLGame = function (o) {
   const mpLcd = new T.Mesh(new T.PlaneGeometry(3.16, .33), new T.MeshBasicMaterial({ map: lcdT })); mpLcd.position.set(0, 2.283, .415); mpGroup.add(mpLcd);
   const EQ = []; for (let k = 0; k < 14; k++) { const b = new T.Mesh(new T.BoxGeometry(.17, .68, .05), bas(k > 10 ? 0xFF4D1F : LIME)); b.position.set(-1.43 + k * .22, 1.38, .44); b.scale.y = .15; mpGroup.add(b); EQ.push(b); }
   const mpKnob = new T.Mesh(new T.BoxGeometry(.1, .16, .06), lam(0xD6D6CB)); mpKnob.add(new T.LineSegments(new T.EdgesGeometry(mpKnob.geometry), edge)); mpKnob.position.set(-1.55, 1.2, .44); mpGroup.add(mpKnob);
-  const CONE = []; [-2.2, 2.2].forEach(x => { const sp2 = new T.Mesh(new T.BoxGeometry(.9, 2.6, .8), lam(0xD6D6CB)); sp2.position.set(x, 1.3, 0); sp2.add(new T.LineSegments(new T.EdgesGeometry(sp2.geometry), edge)); mpGroup.add(sp2); SOLID.push(sp2);
-    const gr = new T.Mesh(new T.PlaneGeometry(.74, 2.4), bas(0x23262e)); gr.position.set(x, 1.3, .405); mpGroup.add(gr);
-    [[1.95, .3], [1.1, .3], [.45, .16]].forEach(q => { const ring = new T.Mesh(new T.CylinderGeometry(q[1] + .04, q[1] + .04, .03, 20), lam(0x8a8a80)); ring.rotation.x = Math.PI / 2; ring.position.set(x, q[0], .42); mpGroup.add(ring); const cn = new T.Mesh(new T.ConeGeometry(q[1], .12, 20, 1, true), lam(0x3a3d46)); cn.rotation.x = -Math.PI / 2; cn.position.set(x, q[0], .43); mpGroup.add(cn); CONE.push(cn); }); });
+  const CONE = []; [-2.2, 2.2].forEach(x => { const cab = rbox(.92, 2.6, .8, .07, 0xD6D6CB); cab.position.set(x, 1.3, 0); mpGroup.add(cab); SOLID.push(cab);
+    const gr = rbox(.78, 2.44, .04, .015, 0x23262e); gr.position.set(x, 1.3, .4); mpGroup.add(gr);
+    [[2.02, .3], [1.2, .3], [.5, .15]].forEach(q => { const r = q[1], sur = new T.Mesh(new T.TorusGeometry(r, .035, 12, 40), lam(0x15161a)); sur.position.set(x, q[0], .43); mpGroup.add(sur); const rim = new T.Mesh(new T.TorusGeometry(r + .05, .02, 10, 40), lam(0xb9b9ae)); rim.position.set(x, q[0], .425); mpGroup.add(rim);
+      const pts = []; for (let k = 0; k <= 10; k++) { const t = k / 10; pts.push(new T.Vector2(.05 + (r - .05) * t, -.12 * Math.pow(1 - t, 1.6))); } const cn = new T.Mesh(new T.LatheGeometry(pts, 32), new T.MeshLambertMaterial({ color: 0x3a3d46, side: T.DoubleSide })); cn.rotation.x = Math.PI / 2; cn.position.set(x, q[0], .44); mpGroup.add(cn); CONE.push(cn);
+      const cap = new T.Mesh(new T.SphereGeometry(.07 + r * .12, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), lam(0x101114)); cap.rotation.x = Math.PI / 2; cap.position.set(x, q[0], .33); mpGroup.add(cap);
+      for (let k = 0; k < 4; k++) { const s2 = new T.Mesh(new T.CylinderGeometry(.018, .018, .02, 8), lam(0x8a8a80)); s2.rotation.x = Math.PI / 2; const a = k * Math.PI / 2 + Math.PI / 4; s2.position.set(x + Math.cos(a) * (r + .09), q[0] + Math.sin(a) * (r + .09), .425); mpGroup.add(s2); } });
+    const port = new T.Mesh(new T.CylinderGeometry(.09, .09, .1, 20, 1, true), new T.MeshLambertMaterial({ color: 0x101114, side: T.DoubleSide })); port.rotation.x = Math.PI / 2; port.position.set(x, .16, .38); mpGroup.add(port);
+    [-.3, .3].forEach(fx => { const ft = new T.Mesh(new T.CylinderGeometry(.07, .09, .06, 14), lam(INK)); ft.position.set(x + fx, .0, .2); mpGroup.add(ft); }); });
   let mpTime = 0;
 
   /* built-in Web Audio retro synth loop (works without external mp3; easily swappable) */
@@ -192,18 +194,33 @@ window.JLGame = function (o) {
   const BLINK = [];
   const plat = (x, y, z, w, d, kind) => { const geo = new T.BoxGeometry(w, .3, d), m = new T.Mesh(geo, kind === 'miss' ? missMat : kind === 'wire' ? new T.MeshBasicMaterial({ color: LIME, wireframe: true }) : lam(0xD6D6CB)); m.position.set(x, y - .15, z);
     m.add(new T.LineSegments(new T.EdgesGeometry(geo), kind === 'wire' ? new T.LineBasicMaterial({ color: LIME }) : edge)); sc.add(m); COL.push([x - w / 2, x + w / 2, z - d / 2, z + d / 2, y, y - .3]); if (kind === 'blink') BLINK.push(m); return m; };
-  [[-11.8, 1.6, -15.6, 1.4, 'ok'], [-13.6, 2.4, -17.6, 1.4, 'miss'], [-12.6, 3.2, -19.9, 1.3, 'ok'], [-10.2, 4, -20.6, 1.3, 'wire'], [-7.7, 4.8, -20.6, 1.2, 'ok'], [-5.2, 5.6, -20.4, 1.2, 'miss'], [-2.9, 6.3, -20.7, 1.2, 'ok'],
-    [-1, 7.3, -24.6, 1.3, 'miss'], [1.6, 7.7, -26.7, 1.2, 'wire'], [-.6, 8, -28.6, 1.2, 'blink']].forEach(p => plat(p[0], p[1], p[2], p[3], p[3], p[4]));
-  plat(0, 8.2, -31.6, 9, 3.4, 'ok'); plat(-1.5, 7, -22.7, 8, 2.4, 'ok');
+  /* long route: around the whole yard, up over the walls, across the middle, then out behind the map */
+  const INVIS = [], MOVE = [], CKP = [], WPAD = [6.5, -13]; let ckpt = null, ROUTE_N = 0;
+  { const WP = [[-9.5, .8, -14], [-13.2, 2.2, -18.2], [-11, 3, -20], [13, 5.2, -20], [14, 7.4, -17], [14, 9.2, 19.5], [-13, 11, 19.5], [-14, 12.4, -9], [-6, 13.2, -3], [0, 14, 0], [8, 14.6, 6], [11, 15.2, -6], [6, 15.6, -19], [2, 15.4, -24.5], [0, 15, -28.4]];
+    let sd = 11; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647, seg = [], KIND = ['ok', 'ok', 'miss', 'ok', 'wire', 'ok', 'blink', 'ok', 'inv', 'ok', 'move', 'ok', 'miss']; let tot = 0;
+    for (let k = 1; k < WP.length; k++) { const l = Math.hypot(WP[k][0] - WP[k - 1][0], WP[k][2] - WP[k - 1][2]); seg.push(l); tot += l; }
+    let dist = 2.6, n = 0; while (dist < tot - .5) { const f = dist / tot; let a = dist, k = 0; while (k < seg.length - 1 && a > seg[k]) { a -= seg[k]; k++; } const t = a / seg[k], A0 = WP[k], B0 = WP[k + 1], x = A0[0] + (B0[0] - A0[0]) * t, y = +(.8 + 14.1 * f + Math.sin(n * 1.7) * .2).toFixed(2), z = A0[2] + (B0[2] - A0[2]) * t, size = 1.35 - f * .5 + rnd() * .1;
+      const ck = n === 22 || n === 44; let kind = n < 6 ? 'ok' : KIND[n % KIND.length]; if (ck) kind = 'ok';
+      if (ck) { const m = plat(x, y, z, 2.3, 2.3, 'ok'); m.material = lam(LIME); CKP.push({ x, y, z, ry: Math.atan2(B0[0] - A0[0], B0[2] - A0[2]) + Math.PI }); }
+      else if (kind === 'move') { const m = plat(x, y, z, size, size, 'ok'), ax = Math.abs(B0[0] - A0[0]) > Math.abs(B0[2] - A0[2]) ? 'z' : 'x'; m.material = lam(0xFFD84A); MOVE.push({ m, c: COL[COL.length - 1], ax, b: ax === 'x' ? x : z, amp: 1.2, sp: .9 }); }
+      else { const m = plat(x, y, z, size, size, kind === 'inv' ? 'wire' : kind); if (kind === 'inv') INVIS.push({ m, x, y, z }); }
+      n++; dist += 2.55 + f * .4 + rnd() * .1; } ROUTE_N = n; }
+  plat(0, 15, -31.6, 9, 3.4, 'ok');
+  { const wp = new T.Mesh(new T.BoxGeometry(1.6, .08, 1.6), new T.MeshBasicMaterial({ map: ctex(256, 256, c => { c.fillStyle = '#10110E'; c.fillRect(0, 0, 256, 256); c.strokeStyle = '#C8FF16'; c.lineWidth = 6; for (let k = 0; k <= 4; k++) { c.beginPath(); c.moveTo(k * 64, 0); c.lineTo(k * 64, 256); c.moveTo(0, k * 64); c.lineTo(256, k * 64); c.stroke(); } c.fillStyle = '#C8FF16'; c.font = '900 80px Archivo, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('WIRE', 128, 134); }) })); wp.position.set(WPAD[0], .04, WPAD[1]); sc.add(wp); }
   const WF = { w: 16, h: 8, c: document.createElement('canvas'), tags: [] }; WF.c.width = 2048; WF.c.height = 1024; WF.t = new T.CanvasTexture(WF.c); WF.t.encoding = T.sRGBEncoding; WF.t.anisotropy = ANI;
-  const drawTags = tags => { if (tags) WF.tags = tags; const c = WF.c.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#10110E'; c.fillRect(0, 0, 2048, 1024); c.fillStyle = '#D6D6CB'; c.fillRect(10, 10, 2028, 1004); c.fillStyle = '#000660'; c.fillRect(10, 10, 2028, 150);
+  const IMG = {}; const drawTags = tags => { if (tags) WF.tags = tags; const c = WF.c.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#10110E'; c.fillRect(0, 0, 2048, 1024); c.fillStyle = '#D6D6CB'; c.fillRect(10, 10, 2028, 1004); c.fillStyle = '#000660'; c.fillRect(10, 10, 2028, 150);
     c.fillStyle = '#C8FF16'; c.font = '900 104px Archivo, sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillText('★ WALL OF FAME', 44, 90); c.fillStyle = '#fff'; c.font = '700 40px Archivo, sans-serif'; c.textAlign = 'right'; c.fillText(WF.tags.length + ' / 48 CLIMBED UP HERE', 2000, 92);
-    c.textAlign = 'center'; WF.tags.forEach(g => { const col = g.i % 8, row = Math.floor(g.i / 8) % 6, cx = 10 + (col + .5) * 253.5, cy = 170 + (row + .5) * 140, a = ((g.i * 37) % 13 - 6) * .02; let fs = 72; c.font = 'italic 900 ' + fs + 'px Archivo, sans-serif'; const tw = c.measureText(g.s).width; if (tw > 236) fs = Math.floor(fs * 236 / tw);
+    c.textAlign = 'center'; WF.tags.forEach(g => { const col = g.i % 8, row = Math.floor(g.i / 8) % 6, cx = 10 + (col + .5) * 253.5, cy = 170 + (row + .5) * 140, a = ((g.i * 37) % 13 - 6) * .02; c.fillStyle = 'rgba(16,17,14,.35)'; c.font = '700 18px Archivo, sans-serif'; c.fillText('#' + g.i, cx - 108, cy - 56);
+      if (g.v) { const key = g.i + '_' + g.v; let im = IMG[key]; if (!im && o.net) { im = IMG[key] = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => drawTags(); im.src = o.net.replace(/^ws/, 'http') + 'img?i=' + g.i + '&v=' + g.v; } if (im && im.complete && im.naturalWidth) c.drawImage(im, cx - 122, cy - 67, 244, 135); return; } let fs = 72; c.font = 'italic 900 ' + fs + 'px Archivo, sans-serif'; const tw = c.measureText(g.s).width; if (tw > 236) fs = Math.floor(fs * 236 / tw);
       c.save(); c.translate(cx, cy); c.rotate(a); c.font = 'italic 900 ' + fs + 'px Archivo, sans-serif'; c.lineJoin = 'round'; c.lineWidth = Math.max(6, fs * .16); c.strokeStyle = '#10110E'; c.strokeText(g.s, 0, 0); c.fillStyle = 'hsl(' + g.h + ',95%,58%)'; c.fillText(g.s, 0, 0); c.restore(); }); WF.t.needsUpdate = true; };
   drawTags([]);
-  { const back = new T.Mesh(new T.BoxGeometry(WF.w + .6, WF.h + .6, .5), lam(0xD6D6CB)); back.position.set(0, 12.7, -34.3); sc.add(back); const m = new T.Mesh(new T.PlaneGeometry(WF.w, WF.h), new T.MeshBasicMaterial({ map: WF.t })); m.position.set(0, 12.7, -34.03); sc.add(m);
-    const term = new T.Mesh(new T.BoxGeometry(1.2, 1.1, .6), lam(0xD6D6CB)); term.position.set(0, 8.75, -32.8); term.add(new T.LineSegments(new T.EdgesGeometry(term.geometry), edge)); sc.add(term); const scr = new T.Mesh(new T.PlaneGeometry(1, .7), bas(LIME)); scr.position.set(0, 8.85, -32.49); sc.add(scr); }
-  block(11.6, 19.75, 2.8, 1, .45, 0x2B3A8F, 1, 0); block(11.6, 20.45, 2.8, .4, 1.15, 0x2B3A8F, 1, 0); block(10.05, 19.85, .3, 1.2, .75, 0x24317a, 1, 0); block(13.15, 19.85, .3, 1.2, .75, 0x24317a, 1, 0);
+  { const back = new T.Mesh(new T.BoxGeometry(WF.w + .6, WF.h + .6, .5), lam(0xD6D6CB)); back.position.set(0, 19.6, -34.3); sc.add(back); const m = new T.Mesh(new T.PlaneGeometry(WF.w, WF.h), new T.MeshBasicMaterial({ map: WF.t })); m.position.set(0, 19.6, -34.03); sc.add(m);
+    const term = new T.Mesh(new T.BoxGeometry(1.2, 1.1, .6), lam(0xD6D6CB)); term.position.set(0, 15.55, -32.8); term.add(new T.LineSegments(new T.EdgesGeometry(term.geometry), edge)); sc.add(term); const scr = new T.Mesh(new T.PlaneGeometry(1, .7), bas(LIME)); scr.position.set(0, 15.65, -32.49); sc.add(scr); }
+  /* sofa: rounded parts instead of bare boxes */
+  { const sf = new T.Group(), A = 0x2B3A8F, Bc = 0x3D4FB5; const add = (m, x, y, z, rx) => { m.position.set(x, y, z); if (rx) m.rotation.x = rx; sf.add(m); return m; };
+    add(rbox(3, .34, 1.1, .1, A), 0, .33, 0); [-.7, .7].forEach(x => { add(rbox(1.36, .26, .92, .11, Bc), x, .6, -.04); add(rbox(1.36, .78, .3, .13, Bc), x, 1.0, .42, -.22); }); [-1.62, 1.62].forEach(x => add(rbox(.36, .7, 1.16, .15, A), x, .55, 0)); add(rbox(3.1, 1.0, .26, .12, A), 0, .75, .56);
+    [[-1.35, -.42], [1.35, -.42], [-1.35, .46], [1.35, .46]].forEach(q => { const l = new T.Mesh(new T.CylinderGeometry(.05, .035, .16, 12), lam(INK)); l.position.set(q[0], .08, q[1]); sf.add(l); }); [-.7, .7].forEach(x => { const b = new T.Mesh(new T.SphereGeometry(.03, 10, 8), lam(0x1d2760)); b.position.set(x, 1.05, .28); sf.add(b); });
+    sf.position.set(11.6, 0, 19.8); sc.add(sf); COL.push([10.1, 13.1, 19.25, 20.35, .46], [10.1, 13.1, 20.2, 20.6, 1.25], [9.8, 10.2, 19.25, 20.4, .9], [13, 13.4, 19.25, 20.4, .9]); }
 
   /* ---------- film windows on the walls ---------- */
   const PW = 2.6, PH = 5.06, PY = 3.05, SL = [];
@@ -225,6 +242,7 @@ window.JLGame = function (o) {
   sign('JILROCK', '▣ GALLERY.EXE', 10, 4, 0, 3.2, HZ - .03, Math.PI, '#EEEEE4');
   sign('YOU FOUND IT', '★ SECRET_ROOM.TMP', 7.2, 3.6, 24.95, 3.2, 0, -Math.PI / 2, '#C8FF16');
   sign('JUMP ↑', '▣ TEXTURE_JUMP.EXE', 3.6, 1.8, -HX + .02, 2.2, -11, Math.PI / 2, '#C8FF16');
+  CKP.forEach(q => { const fl = sign('SAVE', '▣ CHECKPOINT', 1.6, .8, q.x, q.y + 1.5, q.z, q.ry, '#C8FF16'); fl.material.side = T.DoubleSide; });
 
   /* ---------- snow, footprints ---------- */
   const SN = 1700, sp = new Float32Array(SN * 3), sv = new Float32Array(SN); for (let k = 0; k < SN; k++) { sp[k * 3] = (Math.random() - .5) * 44; sp[k * 3 + 1] = Math.random() * 20; sp[k * 3 + 2] = (Math.random() - .5) * 44; sv[k] = .9 + Math.random() * 1.3; }
@@ -239,7 +257,8 @@ window.JLGame = function (o) {
   let falling = false, fallVy = 0, errShown = false, respT = 0;
   const respawn = () => { clearTimeout(respT); falling = false; fallVy = 0; air = false; jvy = 0; vx = vz = 0; errShown = false; errBox.style.display = 'none'; me.position.set(0, 0, 17); me.rotation.y = Math.PI; yaw = 0; pitch = .2; };
   errBox.querySelector('.gresp').onclick = respawn;
-  const WALK = 1.6, RUN = 5.6, RUNCLIP = 6.46, WALKCLIP = 1.5;
+  const WALK = 1.6, RUN = 5.0, RUNCLIP = 4.3, WALKCLIP = 1.6, CPH = { walk: 0, run: 0 }; let gph = 0;
+  const gait = (a, wk, rn, sp, ph, dt) => { const wr = rn / Math.max(.001, rn + wk), dw = a.walk.getClip().duration, dr = a.run.getClip().duration, cyc = (1 - wr) * dw / Math.max(.55, sp / WALKCLIP) + wr * dr / Math.max(.7, sp / RUNCLIP); ph = (ph + dt / cyc) % 1; a.walk.timeScale = 0; a.run.timeScale = 0; a.walk.time = ((ph + CPH.walk) % 1) * dw; a.run.time = ((ph + CPH.run) % 1) * dr; return ph; };
   Promise.all([new Promise((ok, no) => new T.GLTFLoader().load(o.base + 'xbot.glb', ok, e => { if (e.total) hint.textContent = 'LOADING ' + Math.round(e.loaded / e.total * 100) + '%'; }, no)), fetch(o.base + 'anims.json').then(r => r.json()), fetch(o.base + 'rig.json').then(r => r.json())]).then(r => { if (!alive) return;
     const g = r[0].scene, joints = body = new T.MeshLambertMaterial({ color: 0x7d7d7d, skinning: true });
     g.traverse(m => { if (m.isMesh) { m.frustumCulled = false; m.material = /joint/i.test(m.material.name || m.name) ? joints : body; if (wireOn) m.material.wireframe = true; } }); if (T.SkeletonUtils) proto = T.SkeletonUtils.clone(g); me.add(g);
@@ -248,9 +267,8 @@ window.JLGame = function (o) {
         const l = new T.LineSegments(geo, new T.LineBasicMaterial({ color: new T.Color(w.c[0], w.c[1], w.c[2]), depthTest: false, transparent: true })); l.renderOrder = 9; l.frustumCulled = false;
         const b = B[w.b]; if (!b) { l.scale.setScalar(.5); g.add(l); return; } mm.copy(b.matrixWorld).invert().multiply(g.matrixWorld); l.applyMatrix4(mm); b.add(l); }); }
     mixer = new T.AnimationMixer(g);
-    Object.keys(r[1]).forEach(k => { const c = r[1][k], clip = new T.AnimationClip(k, c.d, c.tr.map(t => /quaternion$/.test(t.n) ? new T.QuaternionKeyframeTrack(t.n, t.t, t.v) : new T.VectorKeyframeTrack(t.n, t.t, t.v))); A[k] = mixer.clipAction(clip); CL[k] = clip; });
-    { const ac = CL.jump.clone(); ac.name = 'air'; let ta = .9; ac.tracks = ac.tracks.filter(t => { if (!/position$/.test(t.name)) return true; let mx = -1e9; for (let i = 1; i < t.values.length; i += 3) if (t.values[i] > mx) { mx = t.values[i]; ta = t.times[(i - 1) / 3]; } return false; });
-      CL.air = ac; CL.airT = Math.max(0, ta - .22); A.air = mixer.clipAction(ac); A.air.play(); A.air.time = Math.max(0, ta - .22); A.air.timeScale = 0; A.air.setEffectiveWeight(0); }
+    Object.keys(r[1]).forEach(k => { const c = r[1][k], clip = new T.AnimationClip(k, c.d, c.tr.map(t => /quaternion$/.test(t.n) ? new T.QuaternionKeyframeTrack(t.n, t.t, t.v) : new T.VectorKeyframeTrack(t.n, t.t, t.v))); A[k] = mixer.clipAction(clip); CL[k] = clip; if (k in CPH) CPH[k] = c.ph || 0; });
+    { const ac = CL.run.clone(); ac.name = 'air'; ac.tracks = ac.tracks.filter(t => !/position$/.test(t.name)); CL.air = ac; CL.airT = (CPH.run % 1) * CL.run.duration; A.air = mixer.clipAction(ac); A.air.play(); A.air.time = CL.airT; A.air.timeScale = 0; A.air.setEffectiveWeight(0); }
     ['idle', 'walk', 'run'].forEach(k => { A[k].play(); A[k].setEffectiveWeight(k === 'idle' ? 1 : 0); });
     ['jump', 'wave'].forEach(k => { if (A[k]) { A[k].setLoop(T.LoopOnce, 1); A[k].clampWhenFinished = true; } }); A.jump.timeScale = 1.5;
     mixer.addEventListener('finished', () => { emote = null; });
@@ -262,20 +280,20 @@ window.JLGame = function (o) {
   const OTH = new Map(); let ws = null, netT = 0;
   const label = (txt, col) => { const t = ctex(512, 64, x => { x.font = '700 32px Archivo, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = 6; x.strokeStyle = 'rgba(16,17,14,.85)'; x.strokeText(txt, 256, 34, 500); x.fillStyle = col || '#fff'; x.fillText(txt, 256, 34, 500); });
     const s = new T.Sprite(new T.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(2, .25, 1); s.position.y = 1.98; s.renderOrder = 10; return s; };
-  const ncol = q => 'hsl(' + q.hue + ',95%,78%)';
+  const ncol = q => q.admin ? '#5CFF3B' : '#fff';
   const tint = q => q.admin ? new T.Color(LIME) : new T.Color().setHSL(q.hue / 360, .7, .55), tag = q => (q.admin ? '★ ' : '') + q.nick;
   const addOther = q => { if (!proto || OTH.has(q.id) || OTH.size >= 30) return; const g = T.SkeletonUtils.clone(proto), grp = new T.Group(), mat = new T.MeshLambertMaterial({ color: tint(q), skinning: true, wireframe: !!wireOn });
     g.traverse(m => { if (m.isMesh) { m.material = mat; m.frustumCulled = false; } }); const bub = bubble(); grp.add(g); grp.add(label(q.nick, ncol(q))); grp.add(bub); grp.position.set(q.x, q.y, q.z); grp.rotation.y = q.r; sc.add(grp);
     const mx = new T.AnimationMixer(g), a = {}; ['idle', 'walk', 'run'].forEach(k => { a[k] = mx.clipAction(CL[k]); a[k].play(); a[k].setEffectiveWeight(k === 'idle' ? 1 : 0); });
     if (CL.air) { a.air = mx.clipAction(CL.air); a.air.play(); a.air.time = CL.airT; a.air.timeScale = 0; a.air.setEffectiveWeight(0); }
-    OTH.set(q.id, { grp, mx, a, bub, nick: q.nick, hue: q.hue, air: 0, aw: 0, x: q.x, y: q.y, z: q.z, r: q.r, s: q.s || 0, cs: 0 }); };
+    OTH.set(q.id, { grp, mx, a, bub, nick: q.nick, hue: q.hue, admin: q.admin, air: 0, aw: 0, x: q.x, y: q.y, z: q.z, r: q.r, s: q.s || 0, cs: 0 }); };
   const dropOther = id => { const p = OTH.get(id); if (p) { sc.remove(p.grp); OTH.delete(id); } };
   const connect = () => { if (!alive || !o.net || ws) return;
     try { ws = new WebSocket(o.net); } catch (e) { ws = null; return; } const sock = ws;
-    sock.onopen = () => { sock.send(JSON.stringify({ t: 'hi' })); };
+    sock.onopen = () => { let key; try { const hm = /admin=([\w-]+)/.exec(location.hash); if (hm) localStorage.setItem('jl-admin', hm[1]); key = localStorage.getItem('jl-admin') || undefined; } catch (e) {} sock.send(JSON.stringify({ t: 'hi', key })); };
     sock.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; }
-      if (m.t === 'you') { if (m.npc) npcT = m.npc; if (m.tags) drawTags(m.tags); if (body) body.color.copy(tint(m)); if (me._tag) me.remove(me._tag); me._tag = label(m.nick, '#C8FF16'); me.add(me._tag); me._nick = m.nick; me._id = m.id; me._hue = m.hue; if (!me._bub) { me._bub = bubble(); me.add(me._bub); } m.all.forEach(addOther); }
-      else if (m.t === 'n') npcT = m; else if (m.t === 'c') { if (m.npc) { line('JILROCK.EXE', '#FFD84A', m.m); if (NPC) NPC.bub.say(m.m); } else { line(m.nick, m.id === me._id ? '#C8FF16' : ncol(m), m.m); const sp = m.id === me._id ? me._bub : (OTH.get(m.id) || {}).bub; if (sp) sp.say(m.m); } } else if (m.t === 'tags') drawTags(m.tags); else if (m.t === 'tagr') note(m.ok ? '✓ ' + m.why + ' IS ON THE WALL' : '✕ ' + m.why);
+      if (m.t === 'you') { if (m.npc) npcT = m.npc; if (m.tags) drawTags(m.tags); if (body) body.color.copy(tint(m)); if (me._tag) me.remove(me._tag); me._tag = label(m.nick, ncol(m)); me._admin = m.admin; me.add(me._tag); me._nick = m.nick; me._id = m.id; me._hue = m.hue; if (!me._bub) { me._bub = bubble(); me.add(me._bub); } m.all.forEach(addOther); }
+      else if (m.t === 'n') npcT = m; else if (m.t === 'c') { if (m.npc) { line('JILROCK.EXE', '#FFD84A', m.m); if (NPC) NPC.bub.say(m.m); } else { line(m.nick, m.admin ? '#5CFF3B' : m.id === me._id ? '#C8FF16' : 'hsl(' + m.hue + ',95%,78%)', m.m); const sp = m.id === me._id ? me._bub : (OTH.get(m.id) || {}).bub; if (sp) sp.say(m.m); } } else if (m.t === 'tags') drawTags(m.tags); else if (m.t === 'tagr') note(m.ok ? '✓ ' + m.why + ' IS ON THE WALL' : '✕ ' + m.why);
       else if (m.t === 'in') addOther(m); else if (m.t === 'out') dropOther(m.id);
       else if (m.t === 'p') { const p = OTH.get(m.id); if (p) { p.x = m.x; p.y = m.y; p.z = m.z; p.r = m.r; p.s = m.s; p.air = m.a ? 1 : 0; } } };
     sock.onclose = () => { if (ws === sock) ws = null; [...OTH.keys()].forEach(dropOther); if (alive) setTimeout(connect, 4000); }; };
@@ -297,6 +315,20 @@ window.JLGame = function (o) {
   dlg.querySelector('.dno').onclick = closeDlg; dlg.querySelector('.dok').onclick = () => { const v = di.value.trim(), cb = dcb; closeDlg(); if (v && cb) cb(v); };
   di.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') dlg.querySelector('.dok').click(); else if (e.key === 'Escape') closeDlg(); }); di.addEventListener('keyup', e => e.stopPropagation());
   const send = m => { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(m)); return true; } note('NO CONNECTION'); return false; };
+  const pad = document.createElement('div'); Object.assign(pad.style, { position: 'absolute', inset: 0, zIndex: 28, display: 'none', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,6,96,.45)', padding: '12px' });
+  pad.innerHTML = '<div style="width:100%;max-width:340px;background:#D6D6CB;color:#10110E;border:2px solid #fff;outline:1.5px solid #10110E;box-shadow:5px 5px 0 #10110E"><div style="background:#000660;color:#fff;padding:7px 10px;font:800 14px Archivo,sans-serif">✎ PAINT.EXE · your spot on the wall</div><div style="padding:10px"><canvas class="pc" width="288" height="160" style="display:block;width:100%;background:#D6D6CB;border:2px solid;border-color:#8a8a80 #fff #fff #8a8a80;outline:1px solid #10110E;touch-action:none"></canvas><div class="pp" style="display:flex;gap:6px;margin-top:8px"></div><div style="display:flex;gap:8px;margin-top:10px"><button class="pk" style="flex:1.3;height:44px;border:2px solid #10110E;background:#C8FF16;color:#10110E;font:900 15px Archivo,sans-serif;box-shadow:3px 3px 0 #10110E">PUT ON THE WALL</button><button class="px" style="flex:.7;height:44px;border:1.5px solid #10110E;background:#D6D6CB;color:#10110E;font:700 14px Archivo,sans-serif">Clear</button><button class="pn" style="flex:.7;height:44px;border:1.5px solid #10110E;background:#D6D6CB;color:#10110E;font:700 14px Archivo,sans-serif">Cancel</button></div></div></div>'; box.appendChild(pad);
+  const pc = pad.querySelector('.pc'), pcx = pc.getContext('2d'); let pcol = '#10110E', pdown = null, pused = false;
+  ['#10110E', '#ffffff', '#FF4D1F', '#182BFF', '#C8FF16', '#FF00FF', '#FFD84A'].forEach((c, k) => { const b = document.createElement('button'); b.style.cssText = 'flex:1;height:34px;border:2px solid #10110E;background:' + c + (k ? '' : ';outline:3px solid #C8FF16'); b.onclick = () => { pcol = c; [...pad.querySelectorAll('.pp button')].forEach(q => { q.style.outline = q === b ? '3px solid #C8FF16' : 'none'; }); }; pad.querySelector('.pp').appendChild(b); });
+  const ppos = e => { const r = pc.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 288, (e.clientY - r.top) / r.height * 160]; };
+  pc.addEventListener('pointerdown', e => { e.preventDefault(); try { pc.setPointerCapture(e.pointerId); } catch (x) {} pdown = ppos(e); pcx.fillStyle = pcol; pcx.beginPath(); pcx.arc(pdown[0], pdown[1], 3, 0, 7); pcx.fill(); pused = true; });
+  pc.addEventListener('pointermove', e => { if (!pdown) return; const q = ppos(e); pcx.strokeStyle = pcol; pcx.lineWidth = 6; pcx.lineCap = 'round'; pcx.lineJoin = 'round'; pcx.beginPath(); pcx.moveTo(pdown[0], pdown[1]); pcx.lineTo(q[0], q[1]); pcx.stroke(); pdown = q; });
+  ['pointerup', 'pointercancel'].forEach(ev => pc.addEventListener(ev, () => { pdown = null; }));
+  const closePad = () => { pad.style.display = 'none'; dcb = null; }, openPad = () => { pcx.clearRect(0, 0, 288, 160); pused = false; pad.style.display = 'flex'; dcb = 1; jx = jy = 0; for (const k in keys) keys[k] = 0; };
+  pad.querySelector('.pn').onclick = closePad; pad.querySelector('.px').onclick = () => { pcx.clearRect(0, 0, 288, 160); pused = false; };
+  pad.querySelector('.pk').onclick = () => { if (!pused) return note('DRAW SOMETHING FIRST'); let tok = ''; try { tok = localStorage.getItem('jl-tok') || ''; if (!tok) { tok = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('jl-tok', tok); } } catch (e) { tok = 'x' + Math.random().toString(36).slice(2) + Date.now().toString(36); } const d = pc.toDataURL('image/png'); if (d.length > 22000) return note('TOO DETAILED. CLEAR AND SIMPLIFY'); if (ws && ws.readyState === 1) ws.send('{"t":"draw","tok":' + JSON.stringify(tok) + ',"d":' + JSON.stringify(d) + '}'); else note('NO CONNECTION'); closePad(); };
+  const ckb = document.createElement('button'); ckb.textContent = '↺ SAVE'; ckb.hidden = true; Object.assign(ckb.style, { position: 'absolute', right: 'calc(27px + env(safe-area-inset-right))', bottom: 'calc(250px + env(safe-area-inset-bottom))', width: '56px', height: '56px', borderRadius: '50%', border: '2px solid #10110E', background: '#C8FF16', color: '#10110E', boxShadow: '3px 3px 0 rgba(16,17,14,.8)', font: '900 10px Archivo,sans-serif', zIndex: 4 }); box.appendChild(ckb);
+  ckb.onclick = () => { if (!ckpt) return; me.position.set(ckpt.x, ckpt.y, ckpt.z); vx = vz = 0; air = false; jvy = 0; };
+
   /* shared chat: log on the left, one button, a slim input bar at the top */
   const clog = document.createElement('div'); Object.assign(clog.style, { position: 'absolute', left: '10px', top: 'calc(52px + env(safe-area-inset-top))', width: '74%', zIndex: 3, pointerEvents: 'none', font: '700 13px/1.3 Archivo,sans-serif', color: '#fff', textShadow: '0 0 3px #10110E,0 1px 0 #10110E,1px 0 0 #10110E' }); box.appendChild(clog);
   const line = (nick, col, txt) => { const d = document.createElement('div'), b = document.createElement('b'); b.textContent = nick + ': '; b.style.color = col; d.appendChild(b); d.appendChild(document.createTextNode(txt)); d.style.cssText = 'margin-top:3px;transition:opacity .6s'; clog.appendChild(d); while (clog.children.length > 6) clog.firstChild.remove(); setTimeout(() => { d.style.opacity = 0; setTimeout(() => d.remove(), 700); }, 15000); };
@@ -333,7 +365,7 @@ window.JLGame = function (o) {
 
   /* ---------- loop ---------- */
   let near = null, last = performance.now(), spd = 0, dist = 5.8, tm = 0, w = { idle: 1, walk: 0, run: 0 };
-  btn.onclick = () => { if (near === 'npc') talk(); else if (near === 'tag') writeTag(); else if (near === 'contact') o.onContact(); else if (near === 'player') { setMusic(!musicOn); btn.textContent = musicOn ? '■ STOP MUSIC' : '♪ PLAY MUSIC'; } };
+  btn.onclick = () => { if (near === 'npc') talk(); else if (near === 'tag') openPad(); else if (near === 'contact') o.onContact(); else if (near === 'player') { setMusic(!musicOn); btn.textContent = musicOn ? '■ STOP MUSIC' : '♪ PLAY MUSIC'; } };
   const tgt = new T.Vector3(), dir = new T.Vector3(), lerpA = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
   const loop = now => { if (!alive) return; requestAnimationFrame(loop); const dt = Math.min(.05, (now - last) / 1000); last = now; tm += dt; if (document.hidden) return;
     let ix = jx + ((keys.d || keys.arrowright) ? 1 : 0) - ((keys.a || keys.arrowleft) ? 1 : 0), iy = jy + ((keys.s || keys.arrowdown) ? 1 : 0) - ((keys.w || keys.arrowup) ? 1 : 0);
@@ -384,21 +416,26 @@ window.JLGame = function (o) {
       EQ[k].position.y = 1.36 + EQ[k].scale.y * .34;
     }
 
-    if (musicOn) mpTime += dt; lcd(Math.floor(mpTime)); mpKnob.position.x = -1.55 + ((mpTime % 30) / 30) * 3.1; { const pu = eqActive ? 1 + Math.abs(Math.sin(tm * 9)) * .16 : 1; for (let k = 0; k < CONE.length; k++) CONE[k].scale.set(pu, 1, pu); }
+    if (musicOn) mpTime += dt; lcd(Math.floor(mpTime)); mpKnob.position.x = -1.55 + ((mpTime % 30) / 30) * 3.1; { const pu = eqActive ? 1 + Math.abs(Math.sin(tm * 9)) * .16 : 1; for (let k = 0; k < CONE.length; k++) CONE[k].scale.set(1, pu * pu, 1); }
     if (mixer) { const tw = { idle: Math.max(0, 1 - spd / 1.2), run: Math.max(0, Math.min(1, (spd - WALK) / (RUN - WALK - 1.2))) }; tw.walk = Math.max(0, 1 - tw.idle - tw.run);
       eW += ((emote ? 1 : 0) - eW) * Math.min(1, dt * 10); if (emote && spd > 1 && emote !== A.jump) { emote = null; }
       for (const k in w) { w[k] += (tw[k] - w[k]) * Math.min(1, dt * 10); A[k].setEffectiveWeight(w[k] * (1 - eW * .92) * (1 - aW * .88)); }
       aW += (((air || falling) ? 1 : 0) - aW) * Math.min(1, dt * 14); if (A.air) A.air.setEffectiveWeight(aW);
       ['jump', 'wave'].forEach(k => { if (A[k]) A[k].setEffectiveWeight(emote === A[k] ? eW : Math.min(A[k].getEffectiveWeight(), eW)); });
-      A.walk.setEffectiveTimeScale(Math.max(.6, spd / WALKCLIP)); A.run.setEffectiveTimeScale(Math.max(.7, spd / RUNCLIP)); mixer.update(dt); }
+      gph = gait(A, w.walk, w.run, spd, gph, dt); mixer.update(dt); }
     if (ws && ws.readyState === 1 && now - netT > 100) { netT = now; const f = v => Math.round(v * 100) / 100; ws.send(JSON.stringify({ t: 'p', x: f(me.position.x), y: f(me.position.y), z: f(me.position.z), r: f(me.rotation.y), s: f(spd), a: air || falling ? 1 : 0 })); }
     OTH.forEach(p => { const k = Math.min(1, dt * 10), g = p.grp; g.position.x += (p.x - g.position.x) * k; g.position.y += (p.y - g.position.y) * k; g.position.z += (p.z - g.position.z) * k; g.rotation.y = lerpA(g.rotation.y, p.r, k); p.cs += (p.s - p.cs) * k;
       const wi = Math.max(0, 1 - p.cs / 1.2), wr = Math.max(0, Math.min(1, (p.cs - WALK) / (RUN - WALK - 1.2))); p.aw += (p.air - p.aw) * Math.min(1, dt * 14); const gnd = 1 - p.aw * .88; p.a.idle.setEffectiveWeight(wi * gnd); p.a.run.setEffectiveWeight(wr * gnd); p.a.walk.setEffectiveWeight(Math.max(0, 1 - wi - wr) * gnd); if (p.a.air) p.a.air.setEffectiveWeight(p.aw); if (p.bub.visible && now > p.bub.until) p.bub.visible = false;
-      p.a.walk.setEffectiveTimeScale(Math.max(.6, p.cs / WALKCLIP)); p.a.run.setEffectiveTimeScale(Math.max(.7, p.cs / RUNCLIP)); p.mx.update(dt); });
+      p.ph = gait(p.a, Math.max(0, 1 - wi - wr), wr, p.cs, p.ph || 0, dt); p.mx.update(dt); });
     if (NPC) { const k = Math.min(1, dt * 6), g = NPC.grp, t = npcT; g.position.x += (t.x - g.position.x) * k; g.position.z += (t.z - g.position.z) * k; g.rotation.y = lerpA(g.rotation.y, t.r, k);
       const tw = { sit: t.a === 'sit' && t.s < .1 ? 1 : 0, walk: t.s > .1 ? 1 : 0 }; tw.idle = 1 - tw.sit - tw.walk; for (const q in tw) { NPC.w[q] += (tw[q] - NPC.w[q]) * Math.min(1, dt * 5); NPC.a[q].setEffectiveWeight(NPC.w[q]); } NPC.mx.update(dt); if (NPC.bub.visible && now > NPC.bub.until) NPC.bub.visible = false; }
     if (me._bub && me._bub.visible && now > me._bub.until) me._bub.visible = false;
-    for (let k = 0; k < BLINK.length; k++) BLINK[k].visible = Math.sin(tm * 3.2) > -.45;
+    for (let k = 0; k < BLINK.length; k++) BLINK[k].visible = Math.sin(tm * 3.2 + k) > -.45;
+    for (let k = 0; k < INVIS.length; k++) { const q = INVIS[k]; q.m.visible = Math.hypot(q.x - me.position.x, q.z - me.position.z, q.y - me.position.y) < 3.6; }
+    for (let k = 0; k < MOVE.length; k++) { const q = MOVE[k], v = q.b + Math.sin(tm * q.sp + k) * q.amp, dv = v - q.m.position[q.ax], c = q.c, on2 = !air && Math.abs(me.position.y - c[4]) < .06 && me.position.x > c[0] - .2 && me.position.x < c[1] + .2 && me.position.z > c[2] - .2 && me.position.z < c[3] + .2; q.m.position[q.ax] = v; if (q.ax === 'x') { c[0] += dv; c[1] += dv; } else { c[2] += dv; c[3] += dv; } if (on2) me.position[q.ax] += dv; }
+    { const onPad = me.position.y < .3 && Math.abs(me.position.x - WPAD[0]) < .8 && Math.abs(me.position.z - WPAD[1]) < .8; if (onPad && !WPAD.on) setWire(!wireOn); WPAD.on = onPad; }
+    for (let k = 0; k < CKP.length; k++) { const q = CKP[k]; if (ckpt !== q && !air && Math.abs(me.position.y - q.y) < .06 && Math.hypot(me.position.x - q.x, me.position.z - q.z) < 1.2) { ckpt = q; note('✓ CHECKPOINT SAVED'); } }
+    ckb.hidden = !(ckpt && !air && !falling && me.position.y < ckpt.y - 2.5);
     /* #2: fade fake wall when player enters secret room so camera is never blocked */
     const inSec = me.position.x > HX - .3 && Math.abs(me.position.z) < 4.5;
     FAKE.forEach(m => { m.visible = !inSec; });
@@ -413,16 +450,16 @@ window.JLGame = function (o) {
     /* nearest window / contact / player */
     let best = null, bd = 9; for (let k = 0; k < P.length; k++) { const d = Math.hypot(P[k].fx - me.position.x, P[k].fz - me.position.z); if (d < bd) { bd = d; best = P[k]; } }
     const dNpc = NPC ? Math.hypot(me.position.x - NPC.grp.position.x, me.position.z - NPC.grp.position.z) : 99;
-    const nn = me.position.y > 7.9 && me.position.z < -29.8 ? 'tag' : dNpc < 4.5 && me.position.y < 2 ? 'npc' : dPlayer < 5.5 ? 'player' : best || (me.position.z < -HZ + 5.5 && Math.abs(me.position.x) < 5 ? 'contact' : null);
+    const nn = me.position.y > 14.7 && me.position.z < -29.8 ? 'tag' : dNpc < 4.5 && me.position.y < 2 ? 'npc' : dPlayer < 5.5 ? 'player' : best || (me.position.z < -HZ + 5.5 && Math.abs(me.position.x) < 5 ? 'contact' : null);
     if (nn !== near) { if (near && typeof near === 'object') near.paint(near.img); if (gv) { gv.pause(); gv.removeAttribute('src'); gv.load(); gv = null; } near = nn;
       if (near && typeof near === 'object') { gv = document.createElement('video'); gv.muted = true; gv.loop = true; gv.playsInline = true; gv.setAttribute('playsinline', ''); gv.crossOrigin = 'anonymous'; gv.src = CDN + 'prev/' + near.w.k + '.mp4'; gv.play().catch(() => {}); }
       if (near === 'contact') { btn.hidden = false; btn.textContent = 'OPEN CONTACT ↗'; }
       else if (near === 'player') { btn.hidden = false; btn.textContent = musicOn ? '■ STOP MUSIC' : '♪ PLAY MUSIC'; }
-      else if (near === 'npc') { btn.hidden = false; btn.textContent = '💬 SAY HI'; } else if (near === 'tag') { btn.hidden = false; btn.textContent = '✎ WRITE ON THE WALL'; }
+      else if (near === 'npc') { btn.hidden = false; btn.textContent = '💬 SAY HI'; } else if (near === 'tag') { btn.hidden = false; btn.textContent = '✎ DRAW ON THE WALL'; }
       else btn.hidden = true; }
     if (gv && near && typeof near === 'object' && gv.readyState > 1) near.paint(gv);
     rd.render(sc, cam); };
   requestAnimationFrame(loop);
-  if (o.debug) o.debug({ me, cam, P, state: () => ({ chat: [...clog.children].map(d => d.textContent), oair: [...OTH.values()].map(p => p.air), npc: NPC && [+NPC.grp.position.x.toFixed(1), +NPC.grp.position.z.toFixed(1), npcT.a], tags: WF.tags.map(g => g.s), nick: me._nick, others: [...OTH.values()].map(p => [+p.grp.position.x.toFixed(1), +p.grp.position.z.toFixed(1)]), air, x: me.position.x, y: me.position.y, z: me.position.z, spd, yaw, ready, wireOn, musicOn, falling, near: near && (near.w ? near.w.t : near), w }), set: (a, b) => { jx = a; jy = b; }, npcAct: (a2, sp) => { npcT = { x: npcT.x, z: npcT.z, r: npcT.r, s: sp || 0, a: a2 }; }, look: (a, b) => { yaw = a; if (b != null) pitch = b; }, setWire, setMusic, respawn, kick: () => { PUSH.forEach(p => { p.vx = 4; p.vz = -3; p.vy = 2; p.sp = 8; }); } });
-  return () => { alive = false; dlg.remove(); clog.remove(); cbtn.remove(); cbar.remove(); clearTimeout(noteT); if (ws) try { ws.close(); } catch (e) {} clearTimeout(respT); setMusic(false); if (actx) try { actx.close(); } catch (e) {} wbtn.remove(); errBox.remove(); offs.forEach(f => f()); if (gv) gv.pause(); sc.traverse(m => { if (m.geometry) m.geometry.dispose(); if (m.material) { if (m.material.map) m.material.map.dispose(); m.material.dispose(); } }); rd.dispose(); try { rd.forceContextLoss(); } catch (e) {} };
+  if (o.debug) o.debug({ me, cam, P, state: () => ({ route: ROUTE_N, ckpt: ckpt && ckpt.y, chat: [...clog.children].map(d => d.textContent), oair: [...OTH.values()].map(p => p.air), npc: NPC && [+NPC.grp.position.x.toFixed(1), +NPC.grp.position.z.toFixed(1), npcT.a], tags: WF.tags.map(g => g.s), nick: me._nick, others: [...OTH.values()].map(p => [+p.grp.position.x.toFixed(1), +p.grp.position.z.toFixed(1)]), air, x: me.position.x, y: me.position.y, z: me.position.z, spd, yaw, ready, wireOn, musicOn, falling, near: near && (near.w ? near.w.t : near), w }), set: (a, b) => { jx = a; jy = b; }, plats: () => COL.filter(c => c[5] != null).map(c => c.slice()), tp: (x, y, z) => { me.position.set(x, y, z); vx = vz = 0; air = false; jvy = 0; falling = false; }, npcAct: (a2, sp) => { npcT = { x: npcT.x, z: npcT.z, r: npcT.r, s: sp || 0, a: a2 }; }, look: (a, b) => { yaw = a; if (b != null) pitch = b; }, setWire, setMusic, respawn, kick: () => { PUSH.forEach(p => { p.vx = 4; p.vz = -3; p.vy = 2; p.sp = 8; }); } });
+  return () => { alive = false; pad.remove(); ckb.remove(); dlg.remove(); clog.remove(); cbtn.remove(); cbar.remove(); clearTimeout(noteT); if (ws) try { ws.close(); } catch (e) {} clearTimeout(respT); setMusic(false); if (actx) try { actx.close(); } catch (e) {} wbtn.remove(); errBox.remove(); offs.forEach(f => f()); if (gv) gv.pause(); sc.traverse(m => { if (m.geometry) m.geometry.dispose(); if (m.material) { if (m.material.map) m.material.map.dispose(); m.material.dispose(); } }); rd.dispose(); try { rd.forceContextLoss(); } catch (e) {} };
 };
