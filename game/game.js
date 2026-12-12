@@ -160,7 +160,7 @@ window.JLGame = function (o) {
   /* #3: giant Windows-style music player with live 3D equalizer + Web Audio synth */
   const PLX = -10.2, PLZ = 7.6, PLRY = .68;
   const mpGroup = new T.Group(); mpGroup.position.set(PLX, 0, PLZ); mpGroup.rotation.y = PLRY; sc.add(mpGroup);
-  COL.push([PLX - 2.3, PLX + 2.3, PLZ - 1.7, PLZ + 1.7]);
+  for (let k = -5; k <= 5; k++) { const u = k * .5, cx = PLX + Math.cos(PLRY) * u, cz = PLZ - Math.sin(PLRY) * u; COL.push([cx - .46, cx + .46, cz - .46, cz + .46]); }
   const mpBody = new T.Mesh(new T.BoxGeometry(3.4, 2.4, .8), lam(0xD6D6CB)); mpBody.position.set(0, 1.7, 0); mpBody.add(new T.LineSegments(new T.EdgesGeometry(mpBody.geometry), edge)); mpGroup.add(mpBody); SOLID.push(mpBody);
   const mpStand = new T.Mesh(new T.BoxGeometry(2.6, .5, .6), lam(0x8a8a80)); mpStand.position.set(0, .25, 0); mpGroup.add(mpStand);
   /* face of the player: one drawn panel plus live parts in front of it */
@@ -273,7 +273,7 @@ window.JLGame = function (o) {
   const contact = sign('CONTACT ↗', '✉ CONTACT', 8, 4, 0, 3.2, -HZ + .03, 0, '#C8FF16');
   sign('JILROCK', '▣ GALLERY.EXE', 10, 4, 0, 3.2, HZ - .03, Math.PI, '#EEEEE4');
   sign('YOU FOUND IT', '★ SECRET_ROOM.TMP', 7.2, 3.6, 24.95, 3.2, 0, -Math.PI / 2, '#C8FF16');
-  sign('JUMP ↑', '▣ TEXTURE_JUMP.EXE', 2.8, 1.4, -HX + .02, 2.2, -10.5, Math.PI / 2, '#C8FF16');
+  sign('JUMP ↑', '▣ TEXTURE_JUMP.EXE', 3.2, 1.6, -HX + .02, 2.6, -17.6, Math.PI / 2, '#C8FF16');
 
   /* ---------- snow, footprints ---------- */
   const SN = 1700, sp = new Float32Array(SN * 3), sv = new Float32Array(SN); for (let k = 0; k < SN; k++) { sp[k * 3] = (Math.random() - .5) * 44; sp[k * 3 + 1] = Math.random() * 20; sp[k * 3 + 2] = (Math.random() - .5) * 44; sv[k] = .9 + Math.random() * 1.3; }
