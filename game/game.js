@@ -7,7 +7,7 @@ window.JLGame = function (o) {
   const INK = 0x10110E, IVORY = 0xEEEEE4, LIME = 0xC8FF16;
   const isMob = innerWidth < 760 || 'ontouchstart' in window;
   const rd = new T.WebGLRenderer({ canvas: cv, antialias: !isMob, powerPreference: isMob ? 'low-power' : 'default' });
-  rd.setPixelRatio(Math.min(isMob ? 1.15 : 1.5, devicePixelRatio || 1)); rd.outputEncoding = T.sRGBEncoding;
+  rd.setPixelRatio(Math.min(isMob ? 2 : 1.5, devicePixelRatio || 1)); rd.outputEncoding = T.sRGBEncoding;
   const ANI = Math.min(isMob ? 4 : 8, rd.capabilities.getMaxAnisotropy());
   const sc = new T.Scene(), sky = new T.Color(o.blue || '#182BFF'); sc.background = sky; sc.fog = new T.Fog(sky, 22, 105);
   const cam = new T.PerspectiveCamera(60, 1, .2, 200);
@@ -584,7 +584,7 @@ window.JLGame = function (o) {
   let idleAt = 0, skipF = false, oclT = 0; const minFrame = isMob ? 27 : 0;
   const boing = () => { try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume().catch(() => {}); const t0 = actx.currentTime, o2 = actx.createOscillator(), g = actx.createGain(); o2.type = 'triangle'; o2.frequency.setValueAtTime(220, t0); o2.frequency.exponentialRampToValueAtTime(660, t0 + .16); g.gain.setValueAtTime(.08, t0); g.gain.exponentialRampToValueAtTime(.001, t0 + .2); o2.connect(g); g.connect(actx.destination); o2.start(t0); o2.stop(t0 + .22); } catch (e) {} };
   const loop = now => { if (!alive) return; requestAnimationFrame(loop); if (document.hidden) { last = now; return; }
-    { let act = CF.life > 0 || jx || jy || mvId !== null || lkId !== null || air || falling || chatOn; if (!act) for (const k in keys) if (keys[k]) { act = 1; break; } if (act) idleAt = now; if (now - idleAt > 1500) { if (now - last < 62) return; } else if (minFrame && now - last < minFrame) return; }
+    { let act = CF.life > 0 || jx || jy || mvId !== null || lkId !== null || air || falling || chatOn; if (!act) for (const k in keys) if (keys[k]) { act = 1; break; } if (act) idleAt = now; if (now - idleAt > 1500) { if (now - last < 30) return; } else if (minFrame && now - last < minFrame) return; }
     const dt = Math.min(.05, (now - last) / 1000); last = now; tm += dt; if (document.hidden) return;
     let ix = jx + ((keys.d || keys.arrowright) ? 1 : 0) - ((keys.a || keys.arrowleft) ? 1 : 0), iy = jy + ((keys.s || keys.arrowdown) ? 1 : 0) - ((keys.w || keys.arrowup) ? 1 : 0);
     let mag = Math.min(1, Math.hypot(ix, iy)); if (mag < .12 || falling) mag = 0;
