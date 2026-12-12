@@ -6,8 +6,8 @@ window.JLGame = function (o) {
   const on = (el, ev, fn, opt) => { el.addEventListener(ev, fn, opt); offs.push(() => el.removeEventListener(ev, fn, opt)); };
   const INK = 0x10110E, IVORY = 0xEEEEE4, LIME = 0xC8FF16;
   const isMob = innerWidth < 760 || 'ontouchstart' in window, DESK = !isMob && matchMedia('(pointer:fine)').matches, KE = DESK ? '[E] ' : '';
-  let locked = false, noLock = false, lookAt = 0;
-  const rd = new T.WebGLRenderer({ canvas: cv, antialias: !isMob, powerPreference: isMob ? 'low-power' : 'default' });
+  let locked = false, noLock = false, lookAt = 0, FLF = ''; const LS = DESK ? .72 : 1, BS = DESK ? .6 : 1;
+  const rd = new T.WebGLRenderer({ canvas: cv, antialias: !isMob, powerPreference: isMob ? 'low-power' : 'high-performance' });
   rd.setPixelRatio(Math.min(isMob ? 2 : 1.5, devicePixelRatio || 1)); rd.outputEncoding = T.sRGBEncoding;
   const ANI = Math.min(isMob ? 4 : 8, rd.capabilities.getMaxAnisotropy());
   const sc = new T.Scene(), sky = new T.Color(o.blue || '#182BFF'); sc.background = sky; sc.fog = new T.Fog(sky, 22, 105);
@@ -440,8 +440,8 @@ window.JLGame = function (o) {
 
   /* ---------- other people ---------- */
   const OTH = new Map(); let ws = null, netT = 0;
-  const label = (txt, col) => { const t = ctex(512, 64, x => { x.font = '700 32px Archivo, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = 6; x.strokeStyle = 'rgba(16,17,14,.85)'; x.strokeText(txt, 256, 34, 500); x.fillStyle = col || '#fff'; x.fillText(txt, 256, 34, 500); });
-    const s = new T.Sprite(new T.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(2, .25, 1); s.position.y = 1.98; s.renderOrder = 10; return s; };
+  const label = (txt, col) => { const t = ctex(512, 64, x => { x.font = '700 32px ' + FLF + 'Archivo, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = 6; x.strokeStyle = 'rgba(16,17,14,.85)'; x.strokeText(txt, 256, 34, 500); x.fillStyle = col || '#fff'; x.fillText(txt, 256, 34, 500); });
+    const s = new T.Sprite(new T.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(2 * LS, .25 * LS, 1); s.position.y = 1.98; s.renderOrder = 10; return s; };
   const ncol = q => '#fff', flag = cc => /^[A-Z]{2}$/.test(cc || '') ? ' ' + String.fromCodePoint(127397 + cc.charCodeAt(0), 127397 + cc.charCodeAt(1)) : '', nk = q => q.nick + (q.st ? ' ★' : '') + flag(q.cc);
   const isGh = id => typeof id === 'string' && id.slice(0, 2) === 'gh', onl = () => { let n = 1; OTH.forEach((v, id) => { if (!isGh(id)) n++; }); hudO.textContent = ws && ws.readyState === 1 ? '● ' + n + ' online' : ''; };
   const tint = q => q.admin ? new T.Color(LIME) : new T.Color().setHSL(q.hue / 360, .7, .55), tag = q => (q.admin ? '★ ' : '') + q.nick;
@@ -464,7 +464,7 @@ window.JLGame = function (o) {
   /* ---------- resident character, speech, dialogs ---------- */
   let NPC = null, npcT = { x: 0, z: 15, r: 0, s: 0, a: 'idle' }, noteT = 0;
   const note = t => { hint.hidden = false; hint.classList.add('tip'); hint.textContent = t; clearTimeout(noteT); clearTimeout(hint._t); hint._t = 1; noteT = setTimeout(() => { hint.hidden = true; }, 2600); };
-  const bubble = () => { const c = document.createElement('canvas'); c.width = 512; c.height = 256; const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; const s = new T.Sprite(new T.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(3.2, 1.6, 1); s.position.y = 2.95; s.renderOrder = 11; s.visible = false;
+  const bubble = () => { const c = document.createElement('canvas'); c.width = 512; c.height = 256; const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; const s = new T.Sprite(new T.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(3.2 * BS, 1.6 * BS, 1); s.position.y = DESK ? 2.66 : 2.95; s.renderOrder = 11; s.visible = false;
     s.say = txt => { const x = c.getContext('2d'); x.clearRect(0, 0, 512, 256); let fs = txt.length > 110 ? 24 : txt.length > 60 ? 28 : 34, lines; for (;;) { x.font = '700 ' + fs + 'px Archivo, sans-serif'; lines = []; let l = ''; txt.split(' ').forEach(w => { const n = l ? l + ' ' + w : w; if (x.measureText(n).width > 470 && l) { lines.push(l); l = w; } else l = n; }); if (l) lines.push(l); if (lines.length * fs * 1.2 < 214 || fs < 17) break; fs -= 2; }
       const h = lines.length * fs * 1.2 + 30, y0 = 244 - h; let w = 0; lines.forEach(q => { w = Math.max(w, x.measureText(q).width); }); w = Math.min(500, w + 36); x.fillStyle = '#10110E'; x.fillRect(256 - w / 2 - 4, y0 - 4, w + 8, h + 8); x.fillStyle = '#ffffe1'; x.fillRect(256 - w / 2, y0, w, h); x.fillStyle = '#10110E'; x.textAlign = 'center'; x.textBaseline = 'middle'; lines.forEach((q, k) => x.fillText(q, 256, y0 + 15 + fs * .6 + k * fs * 1.2)); t.needsUpdate = true; s.visible = true; s.until = performance.now() + 3500 + txt.length * 70; }; return s; };
   /* JILROCK.EXE: owner's own low-poly model (Shift05.glb, 17 bones) with its own Idle/Walk/Dialogue + Mixamo sit retargeted (src/conv3.html) */
@@ -562,18 +562,22 @@ window.JLGame = function (o) {
   on(cv, 'pointerup', up); on(cv, 'pointercancel', up); on(cv, 'lostpointercapture', up); on(window, 'pointerup', up); on(window, 'pointercancel', up);
   const relAll = () => { if (mvId !== null) { mvId = null; jx = jy = 0; joy.classList.remove('on'); joy.style.left = joy.style.top = ''; knob.style.transform = ''; } lkId = null; };
   const tchk = e => { if (![...e.touches].some(t => t.target === cv)) relAll(); }; on(window, 'touchend', tchk, { passive: true }); on(window, 'touchcancel', tchk, { passive: true }); on(window, 'blur', relAll); on(document, 'visibilitychange', relAll);
+  if (DESK) { btn.style.bottom = 'auto'; btn.style.top = '64%'; }
+  { let okF = true; try { const c = document.createElement('canvas'); c.width = c.height = 24; const x = c.getContext('2d', { willReadFrequently: true }); x.font = '18px sans-serif'; x.fillStyle = '#000'; x.textBaseline = 'top'; x.fillText(String.fromCodePoint(127468, 127466), 0, 2); const p = x.getImageData(0, 0, 24, 24).data; okF = false; for (let k = 0; k < p.length; k += 4) if (p[k + 3] > 80 && (Math.abs(p[k] - p[k + 1]) > 40 || Math.abs(p[k + 1] - p[k + 2]) > 40)) { okF = true; break; } } catch (e) {}
+    if ((!okF || window.JL_FLAGS) && window.FontFace) new FontFace('JLFlags', 'url(' + o.base + 'flags.woff2)', { unicodeRange: 'U+1F1E6-1F1FF' }).load().then(f => { if (!alive) return; document.fonts.add(f); FLF = 'JLFlags, '; for (const el of [clog, chist, hud]) el.style.fontFamily = 'JLFlags, Archivo, sans-serif';
+      if (me._q) { me.remove(me._tag); me._tag = label(nk(me._q), '#fff'); me.add(me._tag); } OTH.forEach(p => { if (p.q && p.tag) { p.grp.remove(p.tag); p.tag = label(nk(p.q), '#fff'); p.grp.add(p.tag); } }); }).catch(() => {}); }
   const kk = e => /^Key[A-Z]$/.test(e.code || '') ? e.code.slice(3).toLowerCase() : (e.key || '').toLowerCase();
   const lkHint = document.createElement('div'); lkHint.textContent = 'CLICK TO LOOK AROUND. ESC FREES THE MOUSE'; lkHint.style.cssText = 'position:absolute;left:50%;top:64px;transform:translateX(-50%);z-index:4;display:none;padding:6px 12px;background:#ffffe1;color:#10110E;border:1.5px solid #10110E;font:700 12px Archivo,sans-serif;white-space:nowrap;pointer-events:none'; box.appendChild(lkHint);
   on(box, 'contextmenu', e => e.preventDefault());
   const lkShow = () => { lkHint.style.display = DESK && !noLock && !locked && ready && !npill ? 'block' : 'none'; };
   if (DESK) { on(document, 'pointerlockchange', () => { locked = document.pointerLockElement === cv; lkId = null; if (!locked && chatOn) closeChat(); lkShow(); });
     on(document, 'pointerlockerror', () => { noLock = true; lkShow(); });
-    on(document, 'mousemove', e => { if (!locked) return; yaw -= e.movementX * .0024; pitch = Math.max(-.12, Math.min(1.05, pitch + e.movementY * .0018)); lookAt = performance.now(); });
+    on(cv, 'mousemove', e => { if (!locked) return; const mx = Math.max(-160, Math.min(160, e.movementX || 0)), my = Math.max(-160, Math.min(160, e.movementY || 0)); yaw -= mx * .0024; pitch = Math.max(-.12, Math.min(1.05, pitch + my * .0018)); lookAt = performance.now(); });
     on(window, 'blur', () => { for (const k in keys) keys[k] = 0; }); }
   on(window, 'keydown', e => { if (dcb || chatOn || npill || e.metaKey || e.ctrlKey || e.altKey) return; const k = kk(e);
     if (errShown && (k === 'enter' || k === ' ' || k === 'e')) { e.preventDefault(); respawn(); return; }
     if (k === 't' || k === 'enter') { e.preventDefault(); openChat(); return; } keys[k] = 1; if (k === ' ') { e.preventDefault(); jump(); }
-    if (k === 'e' && near && !e.repeat) btn.click(); if (k === 'q' && !btn2.hidden) btn2.click(); });
+    if (k === 'e' && near) { e.preventDefault(); if (!e.repeat) btn.click(); } if (k === 'q' && !btn2.hidden) btn2.click(); });
   on(window, 'keyup', e => { keys[kk(e)] = 0; if (e.key === 'Shift') keys.shift = 0; });
   const jump = () => { if (!ready || falling || air) return; air = true; jvy = 6.6; emote = null; AST.runw = spd > 2.6 ? 1 : 0; };
   jb.onclick = jump; on(jb, 'pointerdown', e => { e.preventDefault(); jump(); });
@@ -582,7 +586,7 @@ window.JLGame = function (o) {
   const OCC = new Set(), v3 = new T.Vector3(), v3b = new T.Vector3();
   let near = null, last = performance.now(), spd = 0, dist = 5.8, tm = 0, w = { idle: 1, walk: 0, run: 0 };
   btn.onclick = () => { if (near === 'npc') { send({ t: 'talk' }); npcSent = false; openChat(1); } else if (near === 'tag') openPad(); else if (near === 'contact') o.onContact(); else if (near === 'player') { if (musicOn) nextTrack(); else setMusic(true); } };
-  const btn2 = btn.cloneNode(false); btn2.textContent = (DESK ? '[Q] ' : '') + '■ STOP'; btn2.hidden = true; btn2.style.bottom = 'calc(108px + env(safe-area-inset-bottom))'; btn.parentNode.appendChild(btn2); btn2.onclick = () => setMusic(false);
+  const btn2 = btn.cloneNode(false); btn2.textContent = (DESK ? '[Q] ' : '') + '■ STOP'; btn2.hidden = true; btn2.style.bottom = 'calc(108px + env(safe-area-inset-bottom))'; if (DESK) { btn2.style.bottom = 'auto'; btn2.style.top = 'calc(64% + 46px)'; } btn.parentNode.appendChild(btn2); btn2.onclick = () => setMusic(false);
   const tgt = new T.Vector3(), dir = new T.Vector3(), lerpA = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
   let secDone = false; const CF = { n: 90, life: 0 }; { const g = new T.BufferGeometry(); CF.p = new Float32Array(CF.n * 3); CF.v = new Float32Array(CF.n * 3); const col = new Float32Array(CF.n * 3), PAL = [[.78, 1, .09], [1, .85, .29], [1, 1, 1], [1, .3, .12]]; for (let k = 0; k < CF.n; k++) { const c = PAL[k % 4]; col[k * 3] = c[0]; col[k * 3 + 1] = c[1]; col[k * 3 + 2] = c[2]; } g.setAttribute('position', new T.BufferAttribute(CF.p, 3)); g.setAttribute('color', new T.BufferAttribute(col, 3)); CF.m = new T.Points(g, new T.PointsMaterial({ size: Math.round(5 * rd.getPixelRatio()), sizeAttenuation: false, vertexColors: true })); CF.m.frustumCulled = false; CF.m.visible = false; sc.add(CF.m); }
   const chime = () => { try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume().catch(() => {}); const t0 = actx.currentTime + .03; [523.3, 659.3, 784, 1046.5, 1318.5].forEach((f, k) => { const o2 = actx.createOscillator(), g = actx.createGain(); o2.type = 'square'; o2.frequency.value = f; g.gain.setValueAtTime(.05, t0 + k * .09); g.gain.exponentialRampToValueAtTime(.001, t0 + k * .09 + (k === 4 ? .7 : .16)); o2.connect(g); g.connect(actx.destination); o2.start(t0 + k * .09); o2.stop(t0 + k * .09 + .75); }); } catch (e) {} };
@@ -598,7 +602,7 @@ window.JLGame = function (o) {
   let idleAt = 0, skipF = false, oclT = 0; const minFrame = isMob ? 27 : 0;
   const boing = () => { try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume().catch(() => {}); const t0 = actx.currentTime, o2 = actx.createOscillator(), g = actx.createGain(); o2.type = 'triangle'; o2.frequency.setValueAtTime(220, t0); o2.frequency.exponentialRampToValueAtTime(660, t0 + .16); g.gain.setValueAtTime(.08, t0); g.gain.exponentialRampToValueAtTime(.001, t0 + .2); o2.connect(g); g.connect(actx.destination); o2.start(t0); o2.stop(t0 + .22); } catch (e) {} };
   const loop = now => { if (!alive) return; requestAnimationFrame(loop); if (document.hidden) { last = now; return; }
-    { let act = now - lookAt < 400 || CF.life > 0 || jx || jy || mvId !== null || lkId !== null || air || falling || chatOn; if (!act) for (const k in keys) if (keys[k]) { act = 1; break; } if (act) idleAt = now; if (now - idleAt > 1500) { if (now - last < 30) return; } else if (minFrame && now - last < minFrame) return; }
+    { let act = now - lookAt < 400 || CF.life > 0 || jx || jy || mvId !== null || lkId !== null || air || falling || chatOn; if (!act) for (const k in keys) if (keys[k]) { act = 1; break; } if (act) idleAt = now; if (!DESK && now - idleAt > 1500) { if (now - last < 30) return; } else if (minFrame && now - last < minFrame) return; }
     const dt = Math.min(.05, (now - last) / 1000); last = now; tm += dt; if (document.hidden) return;
     let ix = jx + ((keys.d || keys.arrowright) ? 1 : 0) - ((keys.a || keys.arrowleft) ? 1 : 0), iy = jy + ((keys.s || keys.arrowdown) ? 1 : 0) - ((keys.w || keys.arrowup) ? 1 : 0);
     let mag = Math.min(1, Math.hypot(ix, iy)); if (mag < .12 || falling) mag = 0; if (keys.shift && !jx && !jy) mag = Math.min(mag, .5);
