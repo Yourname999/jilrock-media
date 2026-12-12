@@ -14,7 +14,27 @@ window.JLGame = function (o) {
   const size = () => { const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; rd.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 74 : 56; cam.updateProjectionMatrix(); };
   size(); on(window, 'resize', size); on(window, 'orientationchange', () => setTimeout(size, 250));
   sc.add(new T.HemisphereLight(0xffffff, 0x9a9a94, .62)); { const d = new T.DirectionalLight(0xffffff, .3); d.position.set(8, 14, 6); sc.add(d); }
-  const lam = c => new T.MeshLambertMaterial({ color: c }), bas = c => new T.MeshBasicMaterial({ color: c });
+  const _LAM = new Map(), _BAS = new Map();
+  const lam = c => { let m = _LAM.get(c); if (!m) { m = new T.MeshLambertMaterial({ color: c }); _LAM.set(c, m); } return m; };
+  const bas = c => { let m = _BAS.get(c); if (!m) { m = new T.MeshBasicMaterial({ color: c }); _BAS.set(c, m); } return m; };
+  const mergeGeos = (geos, isLine) => {
+    let n = 0, hasUv = !isLine;
+    const list = geos.map(([g0, mat]) => { const g = g0.index ? g0.toNonIndexed() : g0.clone(); g.applyMatrix4(mat); if (!isLine && !g.attributes.normal) g.computeVertexNormals(); if (!g.attributes.uv) hasUv = false; n += g.attributes.position.count; return g; });
+    const pos = new Float32Array(n * 3), nor = isLine ? null : new Float32Array(n * 3), uv = hasUv ? new Float32Array(n * 2) : null;
+    let o = 0; for (const g of list) { const p = g.attributes.position; pos.set(p.array, o * 3); if (nor) nor.set(g.attributes.normal.array, o * 3); if (uv) uv.set(g.attributes.uv.array, o * 2); o += p.count; g.dispose(); }
+    const out = new T.BufferGeometry(); out.setAttribute('position', new T.BufferAttribute(pos, 3)); if (nor) out.setAttribute('normal', new T.BufferAttribute(nor, 3)); if (uv) out.setAttribute('uv', new T.BufferAttribute(uv, 2)); return out;
+  };
+  const batchGroup = (grp, keep) => {
+    grp.updateMatrixWorld(true); const inv = new T.Matrix4().copy(grp.matrixWorld).invert(), rm = [], byM = new Map(), byL = new Map();
+    grp.traverse(o => { if (o === grp || (keep && keep(o)) || (!o.isMesh && !o.isLineSegments) || Array.isArray(o.material) || !o.geometry) return;
+      const m = new T.Matrix4().multiplyMatrices(inv, o.matrixWorld), mp = o.isLineSegments ? byL : byM;
+      let a = mp.get(o.material); if (!a) { a = []; mp.set(o.material, a); } a.push([o.geometry, m]); rm.push(o); });
+    const added = [];
+    byM.forEach((a, mt) => { if (a.length < 2) return; const m = new T.Mesh(mergeGeos(a, false), mt); grp.add(m); added.push(m); a.merged = 1; });
+    byL.forEach((a, mt) => { if (a.length < 2) return; const l = new T.LineSegments(mergeGeos(a, true), mt); grp.add(l); added.push(l); a.merged = 1; });
+    rm.forEach(o => { const mp = o.isLineSegments ? byL : byM; if (mp.get(o.material).merged && o.parent) { o.parent.remove(o); o.geometry.dispose(); } });
+    return added;
+  };
   const ctex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), c); const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = ANI; return t; };
 
   const rbox = (w, h, d, r, c) => { const sh = new T.Shape(), x = w / 2 - r, y = h / 2 - r; sh.moveTo(-x, -y); sh.lineTo(x, -y); sh.lineTo(x, y); sh.lineTo(-x, y); sh.lineTo(-x, -y); const g = new T.ExtrudeGeometry(sh, { depth: d - 2 * r, bevelEnabled: true, bevelSize: r, bevelThickness: r, bevelSegments: 2, curveSegments: 2 }); g.translate(0, 0, -(d - 2 * r) / 2); return new T.Mesh(g, typeof c === 'number' ? lam(c) : c); };
@@ -54,19 +74,21 @@ window.JLGame = function (o) {
     const g1 = new T.GridHelper(240, 120, IVORY, IVORY); g1.material.transparent = true; g1.material.opacity = .16; g1.position.y = .01; sc.add(g1);
     const g2 = new T.GridHelper(240, 12, IVORY, IVORY); g2.material.transparent = true; g2.material.opacity = .4; g2.position.y = .012; sc.add(g2);
     const ax = (c, a, b) => { const l = new T.Mesh(new T.BoxGeometry(a ? 240 : .035, .02, b ? 240 : .035), bas(c)); l.position.y = .02; sc.add(l); }; ax(0xFF3352, 1, 0); ax(0x8BDC00, 0, 1); }
-  const block = (x, z, w, d, h, c, solid, cap) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), lam(c)); m.position.set(x, h / 2, z); sc.add(m);
-    if (cap) { const s = new T.Mesh(new T.BoxGeometry(w + .16, .16, d + .16), lam(0xffffff)); s.position.set(x, h + .08, z); sc.add(s); }
+  const staticW = new T.Group(); sc.add(staticW);
+  const block = (x, z, w, d, h, c, solid, cap, par) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), lam(c)); m.position.set(x, h / 2, z); (par || sc).add(m);
+    if (cap) { const s = new T.Mesh(new T.BoxGeometry(w + .16, .16, d + .16), lam(0xffffff)); s.position.set(x, h + .08, z); (par || sc).add(s); }
     if (solid) { COL.push([x - w / 2, x + w / 2, z - d / 2, z + d / 2, h]); SOLID.push(m); } return m; };
   let wallN = 0;
-  const wall = (x, z, w, d, solid = 1) => { const m = block(x, z, w, d, WH, 0xD6D6CB, solid, 0); const u = (wallN++) * .001, b = new T.Mesh(new T.BoxGeometry(w + .06 + u, .7, d + .06 + u), bas(0x000660)); b.position.set(x, WH - .33 + u / 2, z); sc.add(b); const e = new T.Mesh(new T.BoxGeometry(w + .04 + u, .12 + u, d + .04 + u), bas(INK)); e.position.set(x, .06 + u / 2, z); sc.add(e); return [m, b, e]; };
-  wall(0, -HZ - .3, HX * 2 + 1.2, .6); wall(0, HZ + .3, HX * 2 + 1.2, .6); wall(-HX - .3, 0, .6, HZ * 2);
+  const wall = (x, z, w, d, solid = 1, par) => { const m = block(x, z, w, d, WH, 0xD6D6CB, solid, 0, par); const u = (wallN++) * .001, b = new T.Mesh(new T.BoxGeometry(w + .06 + u, .7, d + .06 + u), bas(0x000660)); b.position.set(x, WH - .33 + u / 2, z); (par || sc).add(b); const e = new T.Mesh(new T.BoxGeometry(w + .04 + u, .12 + u, d + .04 + u), bas(INK)); e.position.set(x, .06 + u / 2, z); (par || sc).add(e); return [m, b, e]; };
+  wall(0, -HZ - .3, HX * 2 + 1.2, .6, 1, staticW); wall(0, HZ + .3, HX * 2 + 1.2, .6, 1, staticW); wall(-HX - .3, 0, .6, HZ * 2, 1, staticW);
   /* #2: right wall split — middle section (z in -3..3) has NO collider and leads to secret room */
-  wall(HX + .3, -12.5, .6, 19, 1);
+  wall(HX + .3, -12.5, .6, 19, 1, staticW);
   const FAKE = wall(HX + .3, 0, .6, 6, 0); // fake wall: looks identical, zero collision!
-  FAKE.forEach(m => { m.material.transparent = true; m.material.opacity = 1; });
-  wall(HX + .3, 12.5, .6, 19, 1);
+  FAKE.forEach(m => { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = 1; });
+  wall(HX + .3, 12.5, .6, 19, 1, staticW);
   /* secret room behind fake wall (x: 16.6..25, z: -5..5) */
-  wall(25.3, 0, .6, 10.6, 1); wall(20.8, -5.3, 9.4, .6, 1); wall(20.8, 5.3, 9.4, .6, 1);
+  wall(25.3, 0, .6, 10.6, 1, staticW); wall(20.8, -5.3, 9.4, .6, 1, staticW); wall(20.8, 5.3, 9.4, .6, 1, staticW);
+  batchGroup(staticW).forEach(m => { if (m.isMesh) SOLID.push(m); });
   { const sf = new T.Mesh(new T.PlaneGeometry(8.6, 9.8), bas(0x0E1859)); sf.rotation.x = -Math.PI / 2; sf.position.set(20.8, .025, 0); sc.add(sf);
     const sg = new T.GridHelper(9, 9, LIME, LIME); sg.position.set(20.8, .035, 0); sg.material.transparent = true; sg.material.opacity = .55; sc.add(sg); }
   wall(0, 7, 9, .5); wall(0, -7, 9, .5);
@@ -131,7 +153,7 @@ window.JLGame = function (o) {
   ];
   [[-9.5, -14, 0], [9.5, -14, 1], [-9.5, 0, 2], [9.5, 0, 3], [-9.5, 14, 6], [9.5, 14, 5]].forEach(p => {
     block(p[0], p[1], 1.1, 1.1, .8, 0xD6D6CB, 1, 0); { const nm = ['MY_FILES', 'RECYCLE_BIN', 'FLOPPY_A', 'MY_COMPUTER', 'CURSOR.CUR', 'WAIT.ANI', 'MISSING.TEX'][p[2]], sg2 = p[0] > 0 ? -1 : 1, pl = new T.Mesh(new T.PlaneGeometry(.96, .26), new T.MeshBasicMaterial({ map: ctex(384, 104, c => { c.fillStyle = '#10110E'; c.fillRect(0, 0, 384, 104); c.fillStyle = '#fff'; c.fillRect(5, 5, 374, 94); c.fillStyle = '#10110E'; c.font = '900 44px Archivo, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(nm, 192, 54, 356); }) })); pl.position.set(p[0] + sg2 * .56, .52, p[1]); pl.rotation.y = sg2 * Math.PI / 2; sc.add(pl); }
-    const g = new T.Group(); ICON[p[2]](g); g.position.set(p[0], 2.1, p[1]); sc.add(g);
+    const g = new T.Group(); ICON[p[2]](g); batchGroup(g); g.position.set(p[0], 2.1, p[1]); sc.add(g);
     SPIN.push(g); PUSH.push({ g, bx: p[0], by: 2.1, bz: p[1], ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, sp: 0 });
   });
   /* plinth with the GALLERY.exe cube (also pushable!) */
@@ -154,7 +176,7 @@ window.JLGame = function (o) {
     [-12, 5.4, -5, 1, 1.4], [12, 9.5, 15, 3, 2.5], [-3, 12.0, 15, 5, 2.2], [5, 5.0, 4, 1, 1.2],
     [-12, 11.4, -15, 6, 2.4], [4, 8.8, -3, 0, 1.9]
   ].forEach((f, idx) => {
-    const g = new T.Group(); ICON[f[3]](g); g.scale.setScalar(f[4]); g.position.set(f[0], f[1], f[2]); sc.add(g);
+    const g = new T.Group(); ICON[f[3]](g); batchGroup(g); g.scale.setScalar(f[4]); g.position.set(f[0], f[1], f[2]); sc.add(g);
     FLOAT.push({ g, by: f[1], ph: idx * 1.1, rs: .22 + (idx % 4) * .08 });
   });
 
@@ -187,6 +209,7 @@ window.JLGame = function (o) {
       for (let k = 0; k < 4; k++) { const s2 = new T.Mesh(new T.CylinderGeometry(.018, .018, .02, 6), lam(0x8a8a80)); s2.rotation.x = Math.PI / 2; const a = k * Math.PI / 2 + Math.PI / 4; s2.position.set(x + Math.cos(a) * (r + .09), q[0] + Math.sin(a) * (r + .09), .425); mpGroup.add(s2); } });
     const port = new T.Mesh(new T.CylinderGeometry(.09, .09, .1, 12, 1, true), new T.MeshLambertMaterial({ color: 0x101114, side: T.DoubleSide })); port.rotation.x = Math.PI / 2; port.position.set(x, .16, .38); mpGroup.add(port);
     [-.3, .3].forEach(fx => { const ft = new T.Mesh(new T.CylinderGeometry(.07, .09, .06, 8), lam(INK)); ft.position.set(x + fx, .0, .2); mpGroup.add(ft); }); });
+  batchGroup(mpGroup, o => CONE.indexOf(o) >= 0 || EQ.indexOf(o) >= 0 || o === mpKnob || o === mpBody || o === mpLcd || o === mpFace);
   let mpTime = 0;
 
   /* built-in Web Audio retro synth loop (works without external mp3; easily swappable) */
@@ -222,10 +245,11 @@ window.JLGame = function (o) {
 
   /* ---------- texture jump route, wall of fame, sofa ---------- */
   const BLINK = [], BOOST = [];
-  const PLM = [];
+  const PLM = [], staticP = new T.Group(); sc.add(staticP);
   const boostMat = new T.MeshBasicMaterial({ map: ctex(128, 128, c => { c.fillStyle = '#C8FF16'; c.fillRect(0, 0, 128, 128); c.strokeStyle = '#10110E'; c.lineWidth = 10; c.strokeRect(5, 5, 118, 118); c.fillStyle = '#10110E'; c.font = '900 44px Archivo,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('▲▲', 64, 68); }) });
-  const plat = (x, y, z, w, d, kind) => { const geo = new T.BoxGeometry(w, .3, d), m = new T.Mesh(geo, kind === 'miss' ? missMat.clone() : kind === 'wire' ? new T.MeshBasicMaterial({ color: LIME, wireframe: true }) : kind === 'boost' ? boostMat : lam(0xD6D6CB)); m.position.set(x, y - .15, z);
-    m.add(new T.LineSegments(new T.EdgesGeometry(geo), kind === 'wire' ? new T.LineBasicMaterial({ color: LIME }) : edge)); sc.add(m); const c = [x - w / 2, x + w / 2, z - d / 2, z + d / 2, y, y - .3]; COL.push(c); if (kind === 'blink') BLINK.push(m); if (kind === 'boost') BOOST.push(c); if (kind !== 'wire') PLM.push(m); return m; };
+  const wireMat = new T.MeshBasicMaterial({ color: LIME, wireframe: true }), wireEdge = new T.LineBasicMaterial({ color: LIME });
+  const plat = (x, y, z, w, d, kind, isStat) => { const geo = new T.BoxGeometry(w, .3, d), m = new T.Mesh(geo, kind === 'miss' ? missMat : kind === 'wire' ? wireMat : kind === 'boost' ? boostMat : lam(0xD6D6CB)); m.position.set(x, y - .15, z);
+    m.add(new T.LineSegments(new T.EdgesGeometry(geo), kind === 'wire' ? wireEdge : edge)); (isStat ? staticP : sc).add(m); const c = [x - w / 2, x + w / 2, z - d / 2, z + d / 2, y, y - .3]; COL.push(c); if (kind === 'blink') BLINK.push(m); if (kind === 'boost') BOOST.push(c); if (!isStat && kind !== 'wire') PLM.push(m); return m; };
   /* hand-crafted parkour route: beams, jump boosts, vertical elevators, sliders, zig-zags & sky bridges (all yard crossings > y=6.2) */
   const INVIS = [], MOVE = [], WPAD = [6.5, -13]; let ROUTE_N = 0;
   const RS = { x: -10, y: .8, z: -18.3 };
@@ -296,16 +320,18 @@ window.JLGame = function (o) {
     COURSE.forEach(p => {
       const [x, y, z, w, d, kind, mv] = p;
       if (kind === 'move' && mv) {
-        const m = plat(x, y, z, w, d, 'ok'); m.material = lam(0xFFD84A);
+        const m = plat(x, y, z, w, d, 'ok', false); m.material = lam(0xFFD84A);
         MOVE.push({ m, c: COL[COL.length - 1], ax: mv[0], b: mv[0] === 'x' ? x : mv[0] === 'y' ? y : z, amp: mv[1], sp: mv[2] });
       } else {
-        const m = plat(x, y, z, w, d, kind === 'inv' ? 'wire' : kind);
+        const isStat = kind === 'ok' || kind === 'miss' || kind === 'boost';
+        const m = plat(x, y, z, w, d, kind === 'inv' ? 'wire' : kind, isStat);
         if (kind === 'inv') INVIS.push({ m, x, y, z });
       }
     });
     ROUTE_N = COURSE.length;
   }
-  plat(0, 15, -31.6, 9, 3.4, 'ok');
+  plat(0, 15, -31.6, 9, 3.4, 'ok', true);
+  batchGroup(staticP);
   { const wp = new T.Mesh(new T.BoxGeometry(1.6, .08, 1.6), new T.MeshBasicMaterial({ map: ctex(256, 256, c => { c.fillStyle = '#10110E'; c.fillRect(0, 0, 256, 256); c.strokeStyle = '#C8FF16'; c.lineWidth = 6; for (let k = 0; k <= 4; k++) { c.beginPath(); c.moveTo(k * 64, 0); c.lineTo(k * 64, 256); c.moveTo(0, k * 64); c.lineTo(256, k * 64); c.stroke(); } c.fillStyle = '#C8FF16'; c.font = '900 80px Archivo, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('WIRE', 128, 134); }) })); wp.position.set(WPAD[0], .04, WPAD[1]); sc.add(wp); }
   const WF = { w: 16, h: 8, c: document.createElement('canvas'), tags: [] }; WF.c.width = 2048; WF.c.height = 1024; WF.t = new T.CanvasTexture(WF.c); WF.t.encoding = T.sRGBEncoding; WF.t.anisotropy = ANI;
   const IMG = {}; const drawTags = tags => { if (tags) WF.tags = tags; const c = WF.c.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#10110E'; c.fillRect(0, 0, 2048, 1024); c.fillStyle = '#D6D6CB'; c.fillRect(10, 10, 2028, 1004); c.fillStyle = '#000660'; c.fillRect(10, 10, 2028, 150);
@@ -320,7 +346,7 @@ window.JLGame = function (o) {
   { const sf = new T.Group(), A = 0x2B3A8F, Bc = 0x3D4FB5; const add = (m, x, y, z, rx) => { m.position.set(x, y, z); if (rx) m.rotation.x = rx; sf.add(m); return m; };
     add(rbox(3, .34, 1.1, .1, A), 0, .33, 0); [-.7, .7].forEach(x => { add(rbox(1.36, .26, .92, .11, Bc), x, .6, -.04); add(rbox(1.36, .78, .3, .13, Bc), x, 1.0, .42, -.22); }); [-1.62, 1.62].forEach(x => add(rbox(.36, .7, 1.16, .15, A), x, .55, 0)); add(rbox(3.1, 1.0, .26, .12, A), 0, .75, .56);
     [[-1.35, -.42], [1.35, -.42], [-1.35, .46], [1.35, .46]].forEach(q => { const l = new T.Mesh(new T.CylinderGeometry(.05, .035, .16, 12), lam(INK)); l.position.set(q[0], .08, q[1]); sf.add(l); }); [-.7, .7].forEach(x => { const b = new T.Mesh(new T.SphereGeometry(.03, 10, 8), lam(0x1d2760)); b.position.set(x, 1.05, .28); sf.add(b); });
-    sf.position.set(11.6, 0, 19.8); sc.add(sf); COL.push([10.1, 13.1, 19.25, 20.35, .46], [10.1, 13.1, 20.2, 20.6, 1.25], [9.8, 10.2, 19.25, 20.4, .9], [13, 13.4, 19.25, 20.4, .9]); }
+    sf.position.set(11.6, 0, 19.8); batchGroup(sf); sc.add(sf); COL.push([10.1, 13.1, 19.25, 20.35, .46], [10.1, 13.1, 20.2, 20.6, 1.25], [9.8, 10.2, 19.25, 20.4, .9], [13, 13.4, 19.25, 20.4, .9]); }
 
   /* ---------- film windows on the walls ---------- */
   const PW = 2.6, PH = 5.06, PY = 3.05, SL = [];
@@ -550,10 +576,11 @@ window.JLGame = function (o) {
   const secTick = dt => { if (CF.life <= 0) return; CF.life -= dt; for (let k = 0; k < CF.n; k++) { const i = k * 3; CF.v[i + 1] -= 9 * dt; CF.p[i] += CF.v[i] * dt; CF.p[i + 1] += CF.v[i + 1] * dt; CF.p[i + 2] += CF.v[i + 2] * dt; if (CF.p[i + 1] < .05) { CF.p[i + 1] = .05; CF.v[i] *= .6; CF.v[i + 2] *= .6; CF.v[i + 1] = 0; } } CF.m.geometry.attributes.position.needsUpdate = true; if (CF.life <= 0) CF.m.visible = false; };
   /* camera only collides with the outer walls; inner walls and props that hide the player turn to wireframe */
   const outside = m => { const b = new T.Box3().setFromObject(m), c = b.getCenter(new T.Vector3()); return Math.abs(c.x) >= HX || Math.abs(c.z) >= HZ; };
-  sc.updateMatrixWorld(true); const CAMSOLID = SOLID.filter(outside), OCL = [], WG = new Set(), IW = [{ m: [], o: 0, on: 0 }, { m: [], o: 0, on: 0 }];
-  sc.children.forEach(root => { if (root === me || root.isPoints || root.isLine || root.isLineSegments || PLM.indexOf(root) >= 0 || GL.m.indexOf(root) >= 0 || FAKE.indexOf(root) >= 0) return; const bb = new T.Box3().setFromObject(root); if (bb.isEmpty() || bb.max.y < .1 || outside(root)) return;
-    const c = bb.getCenter(new T.Vector3()), iw = Math.abs(c.x) < 4.9 && Math.abs(Math.abs(c.z) - 7) < .5 && bb.max.z - bb.min.z < .8, g = iw ? IW[c.z > 0 ? 0 : 1] : { m: [], o: 0, on: 0 };
-    root.traverse(m => { if (!m.isMesh || m.isSkinnedMesh || !m.material) return; m.material = Array.isArray(m.material) ? m.material.map(q => q.clone()) : m.material.clone(); m._wg = g; g.m.push(m); OCL.push(m); }); });
+  sc.updateMatrixWorld(true); const CAMSOLID = SOLID.filter(m => m.parent === staticW || outside(m)), OCL = [], WG = new Set(), IW = [{ m: [], o: 0, on: 0, cm: new Map() }, { m: [], o: 0, on: 0, cm: new Map() }];
+  sc.children.forEach(root => { if (root === me || root === staticW || root === staticP || root.isPoints || root.isLine || root.isLineSegments || PLM.indexOf(root) >= 0 || GL.m.indexOf(root) >= 0 || FAKE.indexOf(root) >= 0) return; const bb = new T.Box3().setFromObject(root); if (bb.isEmpty() || bb.max.y < .1 || outside(root)) return;
+    const c = bb.getCenter(new T.Vector3()), iw = Math.abs(c.x) < 4.9 && Math.abs(Math.abs(c.z) - 7) < .5 && bb.max.z - bb.min.z < .8, g = iw ? IW[c.z > 0 ? 0 : 1] : { m: [], o: 0, on: 0, cm: new Map() };
+    const cl = q => { let r = g.cm.get(q); if (!r) { r = q.clone(); g.cm.set(q, r); } return r; };
+    root.traverse(m => { if (!m.isMesh || m.isSkinnedMesh || !m.material) return; m.material = Array.isArray(m.material) ? m.material.map(cl) : cl(m.material); m._wg = g; g.m.push(m); OCL.push(m); }); });
   let idleAt = 0, skipF = false, oclT = 0; const minFrame = isMob ? 27 : 0;
   const boing = () => { try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume().catch(() => {}); const t0 = actx.currentTime, o2 = actx.createOscillator(), g = actx.createGain(); o2.type = 'triangle'; o2.frequency.setValueAtTime(220, t0); o2.frequency.exponentialRampToValueAtTime(660, t0 + .16); g.gain.setValueAtTime(.08, t0); g.gain.exponentialRampToValueAtTime(.001, t0 + .2); o2.connect(g); g.connect(actx.destination); o2.start(t0); o2.stop(t0 + .22); } catch (e) {} };
   const loop = now => { if (!alive) return; requestAnimationFrame(loop); if (document.hidden) { last = now; return; }
