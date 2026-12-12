@@ -706,11 +706,11 @@ window.JLGame = function (o) {
       else if (near === 'player') { btn.hidden = false; }
       else if (near === 'npc') { btn.hidden = false; btn.textContent = KE + 'TALK TO JILROCK.EXE'; } else if (near === 'tag') { btn.hidden = false; btn.textContent = KE + '✎ DRAW ON THE WALL'; }
       else btn.hidden = true; }
-    if (DESK && !btn.hidden) { let ok = false, sx = 0, sy = 0, side = 0; const cw = cv.clientWidth, ch = cv.clientHeight;
-      if (near === 'npc' && NPC) { v3.set(NPC.grp.position.x, 1.62, NPC.grp.position.z); side = 1; ok = true; } else if (near === 'player') { mpBody.getWorldPosition(v3); ok = true; } else if (near === 'contact') { contact.getWorldPosition(v3); ok = true; }
+    if (DESK && btn.hidden) btn._px = null; if (DESK && !btn.hidden) { let ok = true, sx = 0, sy = 0; const cw = cv.clientWidth, ch = cv.clientHeight, tg = near === 'npc' && NPC ? NPC.grp.position : me.position; cam.updateMatrixWorld();
+      v3.set(tg.x, tg.y + 1.62, tg.z);
       if (ok) { v3.project(cam); ok = v3.z < 1 && Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1; sx = (v3.x + 1) / 2 * cw; sy = (1 - v3.y) / 2 * ch; }
-      if (ok) { const bw = btn.offsetWidth; if (side) { const off = Math.max(34, ch * .055 * 5.8 / Math.max(2, cam.position.distanceTo(NPC.grp.position))); sx = sx + off + bw > cw - 8 ? sx - off - bw : sx + off; } else sx -= bw / 2;
-        sx = Math.max(8, Math.min(cw - bw - 8, sx)); sy = Math.max(60, Math.min(ch - 120, sy)); btn.style.left = sx + 'px'; btn.style.top = (cv.offsetTop + sy - 18) + 'px'; btn.style.transform = 'none'; btn2.style.left = sx + 'px'; btn2.style.top = (cv.offsetTop + sy + 28) + 'px'; btn2.style.transform = 'none'; }
+      if (ok) { const bw = btn._bw && btn._bt === btn.textContent ? btn._bw : (btn._bt = btn.textContent, btn._bw = btn.offsetWidth), off = Math.max(34, ch * .055 * 5.8 / Math.max(2, cam.position.distanceTo(tg))); sx = sx + off + bw > cw - 8 ? sx - off - bw : sx + off;
+        sx = Math.max(8, Math.min(cw - bw - 8, sx)); sy = Math.max(60, Math.min(ch - 120, sy)); const q = btn._px; if (!q || q.n !== near || Math.hypot(sx - q.x, sy - q.y) > 260) btn._px = { x: sx, y: sy, n: near }; else { const k = Math.min(1, dt * 14); q.x += (sx - q.x) * k; q.y += (sy - q.y) * k; } const X = Math.round(btn._px.x), Y = Math.round(cv.offsetTop + btn._px.y - 18); btn.style.left = btn2.style.left = '0'; btn.style.top = btn2.style.top = '0'; btn.style.transform = 'translate(' + X + 'px,' + Y + 'px)'; btn2.style.transform = 'translate(' + X + 'px,' + (Y + 46) + 'px)'; }
       else { btn.style.left = btn2.style.left = '50%'; btn.style.transform = btn2.style.transform = 'translateX(-50%)'; btn.style.top = '64%'; btn2.style.top = 'calc(64% + 46px)'; } }
     rd.render(sc, cam); };
   requestAnimationFrame(loop);
