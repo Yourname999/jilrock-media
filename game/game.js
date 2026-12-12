@@ -85,6 +85,7 @@ window.JLGame = function (o) {
   /* #2: right wall split — middle section (z in -3..3) has NO collider and leads to secret room */
   wall(HX + .3, -12.5, .6, 19, 1, staticW);
   const FAKE = wall(HX + .3, 0, .6, 6, 0); // fake wall: looks identical, zero collision!
+  const SECW = [HX, HX + .6, -3, 3, WH]; COL.push(SECW); let secIn = false;
   FAKE.forEach(m => { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = 1; });
   wall(HX + .3, 12.5, .6, 19, 1, staticW);
   /* secret room behind fake wall (x: 16.6..25, z: -5..5) */
@@ -686,7 +687,9 @@ window.JLGame = function (o) {
     if (ready) { runTick(dt); glitchTick(); sbTick(dt); secTick(dt); }
     if (!air) { const y = me.position.y; if (y > hiY) hiY = y; else if (y < hiY - 4) { if (hiY > 5 && y > .5) ev('drop'); hiY = y; } }
     /* #2: fade fake wall when player enters secret room so camera is never blocked */
-    const inSec = me.position.x > HX - .3 && Math.abs(me.position.z) < 4.5; if (!secDone && me.position.x > HX + 1.6 && Math.abs(me.position.z) < 4.6) secFound();
+    if (!secIn && air && me.position.y > .25 && me.position.y < 4.6 && vx > .4 && me.position.x > HX - .95 && Math.abs(me.position.z - 7) < 1.3) { secIn = true; SECW[4] = -1; me.position.x = HX + 1.5; me.position.z = 3.3; mark('secret'); const f = document.createElement('div'); f.style.cssText = 'position:absolute;inset:0;top:' + cv.offsetTop + 'px;z-index:26;background:#fff;pointer-events:none;transition:opacity .35s'; box.appendChild(f); requestAnimationFrame(() => { f.style.opacity = 0; }); setTimeout(() => f.remove(), 420); }
+    else if (secIn && me.position.x < HX - .7) { secIn = false; SECW[4] = WH; }
+    const inSec = secIn; if (!secDone && me.position.x > HX + 1.6 && Math.abs(me.position.z) < 4.6) secFound();
     FAKE.forEach(m => { m.visible = !inSec; });
     /* camera */
     tgt.set(me.position.x, me.position.y + 1.55, me.position.z); const cp = Math.cos(pitch); dir.set(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp);
