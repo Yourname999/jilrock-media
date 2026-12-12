@@ -190,28 +190,33 @@ window.JLGame = function (o) {
 
   /* built-in Web Audio retro synth loop (works without external mp3; easily swappable) */
   let actx = null, musicOn = false, musicTimer = 0, step = 0;
-  const TRK = [
-    { n: 'JILROCK_OS_THEME.MID', ms: 240, w: ['sawtooth', 'triangle'], f: [110, 130.8, 164.8, 196, 164.8, 130.8, 146.8, 164.8] },
-    { n: 'SNOW_IN_THE_YARD.MID', ms: 330, w: ['triangle', 'sine'], f: [146.8, 220, 174.6, 220, 130.8, 196, 164.8, 196, 116.5, 174.6, 146.8, 174.6, 110, 164.8, 138.6, 164.8] },
-    { n: 'TEXTURE_JUMP.MID', ms: 170, w: ['square', 'square'], f: [164.8, 164.8, 329.6, 164.8, 246.9, 164.8, 293.7, 246.9, 130.8, 130.8, 261.6, 130.8, 196, 130.8, 246.9, 196] },
-    { n: 'DEFAULT_CUBE.MID', ms: 280, w: ['sine', 'triangle'], f: [98, 146.8, 196, 246.9, 293.7, 246.9, 196, 146.8, 87.3, 130.8, 174.6, 220, 261.6, 220, 174.6, 130.8] }];
-  let trk = 0; const TRLEN = 150;
-  const tickMusic = () => { musicTimer = 0; if (!musicOn) return; const tr = TRK[trk]; musicTimer = setTimeout(tickMusic, tr.ms);
-    if (!actx || actx.state !== 'running') return;
-    const now = actx.currentTime, osc = actx.createOscillator(), g = actx.createGain(), len = tr.ms / 1000 * .92;
-    osc.type = tr.w[step % 2]; osc.frequency.setValueAtTime(tr.f[step % tr.f.length] * (step % 8 === 7 ? 2 : 1), now);
-    g.gain.setValueAtTime(tr.w[0] === 'square' ? .035 : .06, now); g.gain.exponentialRampToValueAtTime(.001, now + len);
-    osc.connect(g); g.connect(actx.destination); osc.start(now); osc.stop(now + len + .01); if (++step >= TRLEN) nextTrack(); };
-  const nextTrack = () => { trk = (trk + 1) % TRK.length; step = 0; mpTime = 0; lcdN = -1; };
+  /* the same generative tracks as the desktop site's player (same seeds, scales and drum rules) */
+  const TRK = [{ t: 'TRACK 01', bpm: 96, root: 45, sc: [0, 3, 5, 7, 10], seed: 3 }, { t: 'TRACK 02', bpm: 122, root: 40, sc: [0, 2, 3, 7, 8], seed: 9 },
+  { t: 'TRACK 03', bpm: 84, root: 48, sc: [0, 4, 7, 9, 11], seed: 21 }, { t: 'TRACK 04', bpm: 136, root: 38, sc: [0, 3, 6, 7, 10], seed: 5 },
+  { t: 'TRACK 05', bpm: 104, root: 43, sc: [0, 2, 5, 7, 9], seed: 14 }, { t: 'TRACK 06', bpm: 70, root: 50, sc: [0, 3, 7, 10, 14], seed: 33 }].map(t => ({ ...t, n: String(t.t).toUpperCase().replace(/[^A-Z0-9]+/g, '_') + '.MID' }));
+  let trk = 0, mNext = 0, mPat = null, mIn = null, mNoise = null; const BARS = 16;
+  const mkPat = tr => { let sd = tr.seed * 7919 + 1; const r = () => (sd = sd * 16807 % 2147483647) / 2147483647, P = { k: [], s: [], h: [], b: [], l: [] };
+    for (let i = 0; i < 16; i++) { P.k[i] = i % 4 === 0 || r() < .12; P.s[i] = i % 8 === 4 || (i % 8 === 7 && r() < .3); P.h[i] = i % 2 === 1 || r() < .3; P.b[i] = r() < .45 ? tr.sc[Math.floor(r() * tr.sc.length)] : null; P.l[i] = r() < .35 ? tr.sc[Math.floor(r() * tr.sc.length)] + 12 * (1 + (r() < .3)) : null; } return P; };
+  const mtof = m => 440 * Math.pow(2, (m - 69) / 12), menv = (g, t, a, peak, dec) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dec); };
+  const mKick = t => { const o2 = actx.createOscillator(), g = actx.createGain(); o2.frequency.setValueAtTime(130, t); o2.frequency.exponentialRampToValueAtTime(42, t + .14); menv(g, t, .003, .9, .32); o2.connect(g); g.connect(mIn); o2.start(t); o2.stop(t + .35); };
+  const mNz = (t, f, type, peak, dec) => { const sr = actx.createBufferSource(), fl = actx.createBiquadFilter(), g = actx.createGain(); sr.buffer = mNoise; fl.type = type; fl.frequency.value = f; menv(g, t, .002, peak, dec); sr.connect(fl); fl.connect(g); g.connect(mIn); sr.start(t); sr.stop(t + dec + .02); };
+  const mTone = (t, m, type, peak, dec, cut) => { const o2 = actx.createOscillator(), fl = actx.createBiquadFilter(), g = actx.createGain(); o2.type = type; o2.frequency.value = mtof(m); fl.type = 'lowpass'; fl.frequency.setValueAtTime(cut, t); fl.frequency.exponentialRampToValueAtTime(cut / 4, t + dec); menv(g, t, .005, peak, dec); o2.connect(fl); fl.connect(g); g.connect(mIn); o2.start(t); o2.stop(t + dec + .05); };
+  const tickMusic = () => { if (!musicOn || !actx || actx.state !== 'running') return; if (!mIn) { mIn = actx.createGain(); mIn.gain.value = .55; mIn.connect(actx.destination); const len = actx.sampleRate * .5, buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; mNoise = buf; }
+    const tr = TRK[trk], sd = 60 / tr.bpm / 4; if (!mPat) mPat = mkPat(tr); if (mNext < actx.currentTime) mNext = actx.currentTime + .05;
+    while (mNext < actx.currentTime + .15) { const i = step % 16, t = mNext, P = mPat;
+      if (P.k[i]) mKick(t); if (P.s[i]) mNz(t, 1800, 'bandpass', .45, .16); if (P.h[i]) mNz(t, 8000, 'highpass', .12, i % 4 === 2 ? .12 : .04);
+      if (P.b[i] != null) mTone(t, tr.root + P.b[i], 'sawtooth', .22, sd * 1.8, 900); if (P.l[i] != null && (step >> 4) % 4 > 0) mTone(t, tr.root + 12 + P.l[i], 'square', .06, sd * 2.5, 3200);
+      step++; mNext += sd; if (step >= BARS * 16) { nextTrack(); return; } } };
+  const nextTrack = () => { trk = (trk + 1) % TRK.length; step = 0; mPat = null; mNext = 0; mpTime = 0; lcdN = -1; };
   const setMusic = on => {
     musicOn = !!on;
     if (musicOn) {
       try {
         if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
         if (actx.state === 'suspended') actx.resume().catch(() => {});
-        if (!musicTimer) tickMusic();
+        if (!musicTimer) musicTimer = setInterval(tickMusic, 25);
       } catch (e) {}
-    } else { if (musicTimer) { clearTimeout(musicTimer); musicTimer = 0; } }
+    } else { if (musicTimer) { clearInterval(musicTimer); musicTimer = 0; } mNext = 0; }
   };
 
   /* ---------- texture jump route, wall of fame, sofa ---------- */
@@ -403,13 +408,13 @@ window.JLGame = function (o) {
   const cbtn = document.createElement('button'); cbtn.textContent = 'say something...'; cbtn.hidden = true; Object.assign(cbtn.style, { position: 'absolute', left: 'calc(12px + env(safe-area-inset-left))', bottom: 'calc(20px + env(safe-area-inset-bottom))', width: '46%', maxWidth: '210px', height: '32px', border: '1.5px solid rgba(238,238,228,.55)', background: 'rgba(16,17,14,.28)', color: 'rgba(255,255,255,.8)', font: '700 12px Archivo,sans-serif', textAlign: 'left', padding: '0 14px', zIndex: 4, touchAction: 'manipulation' }); box.appendChild(cbtn);
   let chatOn = false, myNick = '', toNpc = false;
   const cbar = document.createElement('div'); Object.assign(cbar.style, { position: 'absolute', left: '8px', right: '8px', top: 'calc(52px + env(safe-area-inset-top))', zIndex: 27, display: 'none', alignItems: 'center', height: '40px', boxSizing: 'border-box', padding: '0 4px 0 14px', border: '1.5px solid rgba(238,238,228,.7)', background: 'rgba(16,17,14,.55)' });
-  cbar.innerHTML = '<style>.ci::placeholder{color:rgba(255,255,255,.6)}</style><input class="ci" maxlength="120" placeholder="say something..." autocomplete="off" enterkeyhint="send" style="flex:1;min-width:0;height:36px;padding:0;border:0;outline:0;background:transparent;color:#fff;font:700 16px Archivo,sans-serif;-webkit-user-select:text;user-select:text"><button class="cx" aria-label="Close" style="flex:none;width:30px;height:30px;margin-right:4px;border:1.5px solid rgba(238,238,228,.6);background:transparent;color:#fff;font:900 15px Archivo,sans-serif;padding:0">×</button><button class="cs" style="flex:none;width:30px;height:30px;border:0;background:rgba(238,238,228,.85);color:#10110E;font:900 15px Archivo,sans-serif;padding:0">↑</button>'; box.appendChild(cbar);
+  cbar.innerHTML = '<style>.ci::placeholder{color:rgba(255,255,255,.6)}</style><input class="ci" maxlength="120" placeholder="say something..." autocomplete="off" enterkeyhint="send" style="flex:1;min-width:0;height:36px;padding:0;border:0;outline:0;background:transparent;color:#fff;font:700 16px Archivo,sans-serif;-webkit-user-select:text;user-select:text"><button class="cx" aria-label="Close" style="flex:none;width:44px;height:32px;margin-right:5px;border:1.5px solid rgba(238,238,228,.6);background:transparent;color:#fff;font:900 18px Archivo,sans-serif;padding:0">×</button><button class="cs" aria-label="Send" style="flex:none;width:60px;height:32px;border:0;background:#C8FF16;color:#10110E;font:900 18px Archivo,sans-serif;padding:0">↑</button>'; box.appendChild(cbar);
   const ci = cbar.querySelector('.ci');
   const chist = document.createElement('div'); Object.assign(chist.style, { position: 'absolute', left: '8px', right: '8px', zIndex: 27, display: 'none', boxSizing: 'border-box', overflowY: 'auto', WebkitOverflowScrolling: 'touch', touchAction: 'pan-y', overscrollBehavior: 'contain', padding: '8px 14px', border: '1.5px solid rgba(238,238,228,.4)', background: 'rgba(16,17,14,.55)', color: '#fff', font: '700 13px/1.35 Archivo,sans-serif', wordBreak: 'break-word' }); box.appendChild(chist); on(chist, 'mousedown', e => e.preventDefault());
   const vv = window.visualViewport, cbarPos = () => { if (!chatOn) return; const r = box.getBoundingClientRect(), bot = vv ? vv.offsetTop + vv.height : innerHeight; const ct = Math.max(4, Math.min(bot, r.bottom) - r.top - cbar.offsetHeight - 16); cbar.style.top = ct + 'px'; if (chist.style.display !== 'none') { const top0 = (vv ? vv.offsetTop : 0) - r.top + 56; chist.style.maxHeight = Math.max(60, Math.min(260, ct - 6 - top0)) + 'px'; chist.style.top = (ct - 6 - chist.offsetHeight) + 'px'; chist.scrollTop = 1e6; } };
   if (vv) { on(vv, 'resize', cbarPos); on(vv, 'scroll', cbarPos); } on(window, 'resize', cbarPos);
   const closeChat = () => { chatOn = false; cbar.style.display = 'none'; chist.style.display = 'none'; clog.style.visibility = ''; cbtn.style.visibility = ''; ci.blur(); }, openChat = to => { if (chatOn) return; chatOn = true; toNpc = to === 1; ci.placeholder = toNpc ? 'to jilrock.exe...' : 'say something...'; cbar.style.display = 'flex'; cbtn.style.visibility = 'hidden'; clog.style.visibility = 'hidden'; chist.textContent = ''; HIST.forEach(hrow); chist.style.display = HIST.length ? 'block' : 'none'; ci.value = ''; jx = jy = 0; for (const k in keys) keys[k] = 0; cbarPos(); ci.focus({ preventScroll: true }); setTimeout(() => { if (chatOn && document.activeElement !== ci) ci.focus({ preventScroll: true }); cbarPos(); }, 60); setTimeout(cbarPos, 350); setTimeout(cbarPos, 800); };
-  let npill = null; const askNick = () => { if (!o.net) return; npill = document.createElement('div'); Object.assign(npill.style, { position: 'absolute', left: '50%', top: '38%', transform: 'translate(-50%,-50%)', width: '78%', maxWidth: '280px', zIndex: 28, boxSizing: 'border-box', background: '#C0C0C0', color: '#000', border: '2px solid', borderColor: '#fff #404040 #404040 #fff', boxShadow: '1px 1px 0 #000', font: '400 13px/1.35 Tahoma,Arial,sans-serif' });
+  let npill = null; const askNick = () => { if (!o.net) return; npill = document.createElement('div'); Object.assign(npill.style, { position: 'absolute', left: '50%', top: '19%', transform: 'translate(-50%,-50%)', width: '78%', maxWidth: '280px', zIndex: 28, boxSizing: 'border-box', background: '#C0C0C0', color: '#000', border: '2px solid', borderColor: '#fff #404040 #404040 #fff', outline: '1.5px solid #000', boxShadow: '6px 6px 0 #000', font: '400 13px/1.35 Tahoma,Arial,sans-serif' });
     npill.innerHTML = '<div style="background:#000080;color:#fff;margin:2px;padding:3px 6px;font:700 13px Tahoma,Arial,sans-serif">Enter nickname</div><div style="display:flex;gap:8px;align-items:center;padding:14px 12px 14px"><input class="ni" maxlength="14" placeholder="your nick..." autocomplete="off" autocapitalize="characters" enterkeyhint="go" style="flex:1;min-width:0;height:30px;padding:0 6px;border:2px solid;border-color:#404040 #fff #fff #404040;border-radius:0;outline:0;background:#fff;color:#000;font:400 16px Tahoma,Arial,sans-serif;text-transform:uppercase;-webkit-appearance:none;-webkit-user-select:text;user-select:text"><button style="flex:none;min-width:58px;height:30px;background:#C0C0C0;color:#000;border:2px solid;border-color:#fff #404040 #404040 #fff;outline:1px solid #000;font:400 13px Tahoma,Arial,sans-serif;padding:0">OK</button></div>'; box.appendChild(npill);
     const ni = npill.querySelector('input'), go = () => { if (!npill) return; myNick = ni.value.trim().slice(0, 14); ni.blur(); npill.remove(); npill = null; cbtn.hidden = false; connect(); };
     npill.querySelector('button').onclick = go; ni.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go(); }); ni.addEventListener('keyup', e => e.stopPropagation()); };
