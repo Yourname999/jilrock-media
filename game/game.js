@@ -717,7 +717,7 @@ window.JLGame = function (o) {
     /* nearest window / contact / player */
     let best = null, bd = 10; if (me.position.y < 6.5) { for (let k = 0; k < P.length; k++) { const d = Math.hypot(P[k].fx - me.position.x, P[k].fz - me.position.z); if (d < bd) { bd = d; best = P[k]; } } }
     if (JT.novid) best = null;
-    if (best !== artNear && best && !isMob && !JT.vfast) { if (best !== artC) { artC = best; artCt = now; } if (spd > 3.2) artCt = now; if (now - artCt < 180) best = artNear && (Math.hypot(artNear.fx - me.position.x, artNear.fz - me.position.z) < 10 && me.position.y < 6.5) ? artNear : null; }
+    if (best !== artNear && best && JT.vdwell) { if (best !== artC) { artC = best; artCt = now; } if (spd > 3.2) artCt = now; if (now - artCt < 180) best = artNear && (Math.hypot(artNear.fx - me.position.x, artNear.fz - me.position.z) < 10 && me.position.y < 6.5) ? artNear : null; }
     if (best !== artNear) { if (cur) { cur.v.pause(); cur.mesh.visible = false; } artNear = best; cur = null;
       if (artNear) { cur = slotFor(artNear); gv = cur.v; cur.v.play().catch(() => {}); showVid(); } }
     else if (cur && !cur.mesh.visible) showVid();
