@@ -369,17 +369,20 @@ window.JLGame = function (o) {
   /* single reusable GPU video plane for full-length artwork playback (no per-frame 2D canvas redraw) */
   /* small pool of GPU video planes: the nearest artwork plays, its neighbours are buffered ahead so playback starts at once */
   let artNear = null, artC = null, artCt = 0, vpT = 0, cur = null; const VP = [];
-  const showVid = () => { const s = cur; if (s && artNear && s.art === artNear && s.v.readyState >= 2 && !s.mesh.visible) { mark('video start'); if (s.mesh.parent !== artNear.m) artNear.m.add(s.mesh); s.mesh.visible = true; } };
+  const showVid = () => { const s = cur; if (s && artNear && s.art === artNear && s.v.readyState >= 2 && !s.mesh.visible) { mark('video start'); vcrop(s); if (s.mesh.parent !== artNear.m) artNear.m.add(s.mesh); s.mesh.visible = true; } };
+  /* fit the video into the work's picture area: cover crop, plus the work's own zoom/focus (press room) */
+  const vcrop = s => { const a = s.art, v = s.v, va = (v.videoWidth || 9) / (v.videoHeight || 16), ta = a && a.vw ? a.vw / a.vh : 344 / 637, z = a && a.zoom > 1 ? a.zoom : 1, fo = (a && a.focus) || [.5, .5]; let rx = 1, ry = 1; if (va > ta) rx = ta / va; else ry = va / ta; rx /= z; ry /= z;
+    const cl = (q, r) => Math.max(0, Math.min(1 - r, q)); s.tex.repeat.set(rx, ry); s.tex.offset.set(cl(fo[0] - rx / 2, rx), cl(1 - fo[1] - ry / 2, ry));
+    if (a && a.vw) { s.mesh.scale.set(a.vw / (PW * 344 / 360), a.vh / (PH * 637 / 700), 1); s.mesh.position.set(0, a.vy || 0, .012); } else { s.mesh.scale.set(1, 1, 1); s.mesh.position.set(0, -PH * 23.5 / 700, .012); } };
   const mkV = () => { const v = document.createElement('video'); v.muted = true; v.loop = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); v.crossOrigin = 'anonymous'; v.preload = 'auto';
     const tex = new T.VideoTexture(v); tex.encoding = T.sRGBEncoding; tex.minFilter = T.LinearFilter; tex.magFilter = T.LinearFilter; if (JT.vrgba) tex.format = T.RGBAFormat;
     const mesh = new T.Mesh(new T.PlaneGeometry(PW * 344 / 360, PH * 637 / 700), new T.MeshBasicMaterial({ map: tex }));
     mesh.position.set(0, -PH * 23.5 / 700, .012); mesh.userData.art = true; mesh.visible = false;
-    v.onloadedmetadata = () => { const va = (v.videoWidth || 9) / (v.videoHeight || 16), ta = 344 / 637; if (va > ta) { tex.repeat.set(ta / va, 1); tex.offset.set((1 - ta / va) / 2, 0); } else { tex.repeat.set(1, va / ta); tex.offset.set(0, (1 - va / ta) / 2); } };
-    v.onplaying = showVid; v.oncanplay = showVid; const s = { v, tex, mesh, art: null }; VP.push(s); return s; };
+    const s = { v, tex, mesh, art: null }; v.onloadedmetadata = () => vcrop(s); v.onplaying = showVid; v.oncanplay = showVid; VP.push(s); return s; };
   for (let k = 0; k < (JT.vpool || (isMob ? 2 : 3)); k++) mkV();
   const adist = a => Math.hypot(a.fx - me.position.x, a.fz - me.position.z);
   const slotFor = a => { let s = VP.find(q => q.art === a); if (s) return s; let fd = -1; for (const q of VP) { if (q === cur) continue; const d = q.art ? adist(q.art) : 1e9; if (d > fd) { fd = d; s = q; } }
-    s.mesh.visible = false; s.art = a; s.v.src = CDN + 'm/' + a.w.k + '.mp4'; s.v.load(); return s; };
+    s.mesh.visible = false; s.art = a; s.v.src = a.url || CDN + 'm/' + a.w.k + '.mp4'; s.v.load(); return s; };
   gv = VP[0].v; const vidMesh = VP[0].mesh;
   const sign = (txt, sub, w, h, x, y, z, ry, bg) => { const t = ctex(1024, Math.round(1024 * h / w), (c, cvs) => { const H = cvs.height; c.fillStyle = '#10110E'; c.fillRect(0, 0, 1024, H); c.fillStyle = bg; c.fillRect(8, 8, 1008, H - 16); c.fillStyle = '#d6d6cb'; c.fillRect(8, 8, 1008, 70); c.fillStyle = '#10110E'; c.fillRect(8, 78, 1008, 5);
       c.font = '900 40px Archivo, sans-serif'; c.textBaseline = 'middle'; c.fillText(sub, 30, 45); c.font = '900 ' + Math.round(H * .34) + 'px Archivo, sans-serif'; c.textAlign = 'center'; c.fillText(txt, 512, 83 + (H - 91) / 2, 940); });
@@ -623,6 +626,8 @@ window.JLGame = function (o) {
   let near = null, last = performance.now(), spd = 0, dist = 5.8, tm = 0, w = { idle: 1, walk: 0, run: 0 };
   btn.onclick = () => { if ((near === 'npc' || near === 'tag') && !LV) return; if (near === 'npc') { send({ t: 'talk' }); npcSent = false; openChat(1); } else if (near === 'tag') openPad(); else if (near === 'contact') o.onContact(); else if ((near === 'press' || near === 'pressout') && PR) { const t = PR.act(near); me.position.set(t.x, 0, t.z); me.rotation.y = t.r; yaw = t.yaw; pitch = .2; vx = vz = 0; air = false; jvy = 0; dist = 1; } else if (near === 'player') { if (musicOn) nextTrack(); else setMusic(true); } };
   const btn2 = btn.cloneNode(false); btn2.textContent = (DESK ? '[Q] ' : '') + '■ STOP'; btn2.hidden = true; btn2.style.bottom = 'calc(108px + env(safe-area-inset-bottom))'; if (DESK) { btn2.style.bottom = 'auto'; btn2.style.top = 'calc(64% + 46px)'; } btn.parentNode.appendChild(btn2); btn2.onclick = () => setMusic(false);
+  /* mouse wheel moves the camera closer or further */
+  let camZ = 1; on(cv, 'wheel', e => { e.preventDefault(); camZ = Math.max(.3, Math.min(1.5, camZ * (e.deltaY > 0 ? 1.1 : .91))); }, { passive: false });
   const tgt = new T.Vector3(), dir = new T.Vector3(), lerpA = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
   let secDone = false; const CF = { n: 90, life: 0 }; { const g = new T.BufferGeometry(); CF.p = new Float32Array(CF.n * 3); CF.v = new Float32Array(CF.n * 3); const col = new Float32Array(CF.n * 3), PAL = [[.78, 1, .09], [1, .85, .29], [1, 1, 1], [1, .3, .12]]; for (let k = 0; k < CF.n; k++) { const c = PAL[k % 4]; col[k * 3] = c[0]; col[k * 3 + 1] = c[1]; col[k * 3 + 2] = c[2]; } g.setAttribute('position', new T.BufferAttribute(CF.p, 3)); g.setAttribute('color', new T.BufferAttribute(col, 3)); CF.m = new T.Points(g, new T.PointsMaterial({ size: Math.round(5 * rd.getPixelRatio()), sizeAttenuation: false, vertexColors: true })); CF.m.frustumCulled = false; CF.m.visible = false; sc.add(CF.m); }
   const chime = () => { try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume().catch(() => {}); const t0 = actx.currentTime + .03; [523.3, 659.3, 784, 1046.5, 1318.5].forEach((f, k) => { const o2 = actx.createOscillator(), g = actx.createGain(); o2.type = 'square'; o2.frequency.value = f; g.gain.setValueAtTime(.05, t0 + k * .09); g.gain.exponentialRampToValueAtTime(.001, t0 + k * .09 + (k === 4 ? .7 : .16)); o2.connect(g); g.connect(actx.destination); o2.start(t0 + k * .09); o2.stop(t0 + k * .09 + .75); }); } catch (e) {} };
@@ -632,7 +637,7 @@ window.JLGame = function (o) {
   const outside = m => { const b = new T.Box3().setFromObject(m), c = b.getCenter(new T.Vector3()); return Math.abs(c.x) >= HX || Math.abs(c.z) >= HZ; };
   sc.updateMatrixWorld(true); const CAMSOLID = SOLID.filter(m => m.parent === staticW || outside(m)), OCL = [], WG = new Set(), IW = [{ m: [], o: 0, on: 0, cm: new Map() }, { m: [], o: 0, on: 0, cm: new Map() }];
   /* PRESS.EXE room (game/press.js): door on the north wall, room built on first entry */
-  let PR = null; { const mk = () => { if (alive && window.JLPress && !PR) PR = window.JLPress({ sc, COL, CAMSOLID, base: o.base, CDN, box, ANI }); }; if (window.JLPress) mk(); else if (!JT.nopress) { const sp2 = document.createElement('script'); sp2.src = o.base + 'press.js?v=1'; sp2.onload = mk; document.head.appendChild(sp2); } }
+  let PR = null; { const mk = () => { if (alive && window.JLPress && !PR) PR = window.JLPress({ sc, COL, CAMSOLID, base: o.base, CDN, box, ANI, P }); }; if (window.JLPress) mk(); else if (!JT.nopress) { const sp2 = document.createElement('script'); sp2.src = o.base + 'press.js?v=2'; sp2.onload = mk; document.head.appendChild(sp2); } }
   sc.children.forEach(root => { if (root === me || root === staticW || root === staticP || root.isPoints || root.isLine || root.isLineSegments || PLM.indexOf(root) >= 0 || GL.m.indexOf(root) >= 0 || FAKE.indexOf(root) >= 0) return; const bb = new T.Box3().setFromObject(root); if (bb.isEmpty() || bb.max.y < .1 || (outside(root) && !root.userData.occ)) return;
     const c = bb.getCenter(new T.Vector3()), iw = Math.abs(c.x) < 4.9 && Math.abs(Math.abs(c.z) - 7) < .5 && bb.max.z - bb.min.z < .8, g = iw ? IW[c.z > 0 ? 0 : 1] : { m: [], o: 0, on: 0, cm: new Map() };
     const cl = q => { let r = g.cm.get(q); if (!r) { r = q.clone(); g.cm.set(q, r); } return r; };
@@ -730,7 +735,7 @@ window.JLGame = function (o) {
     FAKE.forEach(m => { m.visible = !inSec; });
     /* camera */
     tgt.set(me.position.x, me.position.y + 1.55, me.position.z); const opi = Math.max(-.12, pitch), up = -.12 - Math.min(-.12, pitch), cp = Math.cos(opi); dir.set(Math.sin(yaw) * cp, Math.sin(opi), Math.cos(yaw) * cp);
-    let dd = cam.aspect < 1 ? 5.6 : 6.4; ray.set(tgt, dir); ray.far = dd + .3; const hit = ray.intersectObjects(CAMSOLID)[0]; if (hit && !falling) dd = Math.max(.9, hit.distance - .3);
+    let dd = (cam.aspect < 1 ? 5.6 : 6.4) * camZ; ray.set(tgt, dir); ray.far = dd + .3; const hit = ray.intersectObjects(CAMSOLID)[0]; if (hit && !falling) dd = Math.max(.9, hit.distance - .3);
     if (now - oclT > 90) { oclT = now;
       { ray.far = dd; const hs = ray.intersectObjects(PLM); v3.set(me.position.x, me.position.y + .4, me.position.z); ray.set(v3, v3b.copy(tgt).addScaledVector(dir, dd).sub(v3).normalize()); const hs2 = ray.intersectObjects(PLM); OCC.forEach(m => { m._o = 0; }); hs.concat(hs2).forEach(h => { h.object._o = 1; OCC.add(h.object); }); OCC.forEach(m => { m.material.colorWrite = m.material.depthWrite = !m._o; if (!m._o) OCC.delete(m); }); }
       { ray.set(tgt, dir); ray.far = dd; const h1 = ray.intersectObjects(OCL); ray.set(v3, v3b.copy(tgt).addScaledVector(dir, dd).sub(v3).normalize()); const h2 = ray.intersectObjects(OCL); WG.forEach(g => { g.o = 0; });
@@ -740,7 +745,7 @@ window.JLGame = function (o) {
     /* snow */
     for (let k = 0; k < SN; k++) { const i = k * 3; sp[i + 1] -= sv[k] * dt; sp[i] += Math.sin(tm * .7 + k) * dt * .25; if (sp[i + 1] < 0) sp[i + 1] += 20;
       let dx = sp[i] - cam.position.x, dz = sp[i + 2] - cam.position.z; if (dx > 22) sp[i] -= 44; else if (dx < -22) sp[i] += 44; if (dz > 22) sp[i + 2] -= 44; else if (dz < -22) sp[i + 2] += 44; }
-    sg.attributes.position.needsUpdate = true; if (PR) { PR.tick(me.position); snow.visible = !PR.inside; }
+    sg.attributes.position.needsUpdate = true; if (PR) { const t = PR.tick(me.position); if (t) { me.position.set(t.x, 0, t.z); me.rotation.y = t.r; yaw = t.yaw; pitch = .2; vx = vz = 0; air = false; jvy = 0; dist = 1; } snow.visible = !PR.inside; }
     /* nearest window / contact / player */
     let best = null, bd = 10; if (me.position.y < 6.5) { for (let k = 0; k < P.length; k++) { const d = Math.hypot(P[k].fx - me.position.x, P[k].fz - me.position.z); if (d < bd) { bd = d; best = P[k]; } } }
     if (JT.novid) best = null;

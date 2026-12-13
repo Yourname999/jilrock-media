@@ -1,25 +1,20 @@
 {
- "_note": "PRESS.EXE room. Only real material. Paths are relative to game/ (o.base) unless they start with {CDN} or http. works: w/h = real pixel size of the file, size = picture height in metres, y = centre height, pos = [x, z] offset from the room centre (north wall is -z, entrance +z), ry = facing in degrees (0 faces the entrance), stand = posts|floor, view = distance of the switch-on spot in front, zoom + focus [u, v from top] = uniform crop. Only the nearest work plays. crt.region = [x, y, w, h] pixels of the broadcast picture inside crt.still.",
+ "_note": "PRESS.EXE room. Only real material. Paths are relative to game/ (o.base) unless they start with {CDN} or http. works: w/h = real pixel size of the file, size = picture height in metres (width = optional explicit picture width), y = centre height, wall n|s|e|w, x = offset along the wall from its middle, view = distance of the switch-on spot in front, zoom + focus [u, v from top] = uniform crop. A work with src is a video played by the game's own pool; without src it is a still.",
  "works": [
   {
    "src": [
-    "{CDN}shibuya.mp4",
-    "../assets/works/shibuya.mp4"
+    "{CDN}shibuya.mp4"
    ],
    "poster": "../assets/works/shibuya.jpg",
    "w": 720,
    "h": 1280,
-   "size": 4.4,
-   "y": 2.95,
+   "size": 4.6,
+   "width": 2.484,
+   "y": 3.05,
+   "wall": "w",
+   "x": 0,
    "caption": "SHIBUYA 01",
-   "num": "2023",
-   "pos": [
-    -5.2,
-    1.0
-   ],
-   "ry": 65,
-   "stand": "floor",
-   "view": 2.4
+   "num": "2023"
   },
   {
    "src": [
@@ -28,22 +23,29 @@
    "poster": "press/video/plate-6658.jpg",
    "w": 960,
    "h": 540,
-   "size": 2.98,
-   "y": 3.55,
+   "size": 3.49,
+   "y": 3.3,
+   "wall": "n",
+   "x": -7.2,
+   "view": 4.5,
    "zoom": 1.4,
    "focus": [
     0.526,
     0.36
    ],
    "caption": "SHIBUYA 02",
-   "num": "2023",
-   "pos": [
-    -3.15,
-    -3.9
-   ],
-   "ry": 14,
-   "stand": "posts",
-   "view": 5.6
+   "num": "2023"
+  },
+  {
+   "poster": "press/tv-news.jpg",
+   "w": 620,
+   "h": 358,
+   "size": 1.73,
+   "y": 3.3,
+   "wall": "n",
+   "x": 0,
+   "caption": "TV_NEWS_2020",
+   "num": "2020"
   },
   {
    "src": [
@@ -52,22 +54,18 @@
    "poster": "press/video/plate-6664.jpg",
    "w": 960,
    "h": 540,
-   "size": 2.98,
-   "y": 3.55,
+   "size": 3.49,
+   "y": 3.3,
+   "wall": "n",
+   "x": 7.2,
+   "view": 4.5,
    "zoom": 1.4,
    "focus": [
     0.53,
     0.49
    ],
    "caption": "SHIBUYA 03",
-   "num": "2023",
-   "pos": [
-    3.15,
-    -3.9
-   ],
-   "ry": -14,
-   "stand": "posts",
-   "view": 5.6
+   "num": "2023"
   },
   {
    "src": [
@@ -76,27 +74,13 @@
    "poster": "press/video/plate-6661.jpg",
    "w": 540,
    "h": 960,
-   "size": 4.4,
-   "y": 2.95,
+   "size": 4.6,
+   "width": 2.484,
+   "y": 3.05,
+   "wall": "e",
+   "x": 0,
    "caption": "SHIBUYA 04",
-   "num": "2023",
-   "pos": [
-    5.2,
-    1.0
-   ],
-   "ry": -65,
-   "stand": "floor",
-   "view": 2.4
+   "num": "2023"
   }
- ],
- "crt": {
-  "src": null,
-  "still": "press/tv-news.jpg",
-  "region": [
-   0,
-   0,
-   620,
-   358
-  ]
- }
+ ]
 }
