@@ -90,7 +90,7 @@ window.JLGame = function (o) {
   /* #2: right wall split — middle section (z in -3..3) has NO collider and leads to secret room */
   /* opening to the PRESS room in the east wall, centred at z = -10.5. Variant (JL_T.portal): 1 = Windows window, 2 = wide passage under the band, 3 = folder.
      hw = half width, h = height, tab = folder tab [z from, z to (relative), extra height] */
-  const PV = 2, PZ = -12.3, PG = { hw: 2.1, h: 5.6, z: PZ };
+  const PV = 2, PZ = -9.3, PG = { hw: 2.1, h: 6.3, z: PZ };
   wall(HX + .3, (-22 + PZ - PG.hw) / 2, .6, 22 + PZ - PG.hw, 1, staticW); wall(HX + .3, (-3 + PZ + PG.hw) / 2, .6, -3 - PZ - PG.hw, 1, staticW);
   { const lin = (z0, z1, y0) => { if (y0 >= WH - .01) return; const l = new T.Mesh(new T.BoxGeometry(.6, WH - y0, z1 - z0), lam(0xD6D6CB)); l.position.set(HX + .3, y0 + (WH - y0) / 2, PZ + (z0 + z1) / 2); sc.add(l); };
     const t = PG.tab; if (t) { lin(-PG.hw, t[0], PG.h); lin(t[0], t[1], PG.h + t[2]); lin(t[1], PG.hw, PG.h); } else lin(-PG.hw, PG.hw, PG.h);
@@ -110,7 +110,7 @@ window.JLGame = function (o) {
   const ttl = (txt, x, z, ry, w) => { const m = new T.Mesh(new T.PlaneGeometry(w, .58), new T.MeshBasicMaterial({ map: ctex(2048, Math.round(2048 * .58 / w), (c, cv2) => { const H = cv2.height, k = H / 64; c.fillStyle = '#000660'; c.fillRect(0, 0, 2048, H); c.fillStyle = '#fff'; c.font = '900 ' + Math.round(38 * k) + 'px Archivo, sans-serif'; c.textBaseline = 'middle'; c.fillText('▣ ' + txt, 20 * k, H / 2 + 2);
       ['_', '□', '×'].forEach((b, q) => { const bx = 2048 - (3 - q) * 62 * k - 8 * k, bw = 54 * k, by = 8 * k, bh = H - 16 * k; c.fillStyle = '#D6D6CB'; c.fillRect(bx, by, bw, bh); c.fillStyle = '#fff'; c.fillRect(bx, by, bw, 3 * k); c.fillRect(bx, by, 3 * k, bh); c.fillStyle = '#77776e'; c.fillRect(bx, by + bh - 3 * k, bw, 3 * k); c.fillRect(bx + bw - 3 * k, by, 3 * k, bh); c.fillStyle = '#10110E'; c.textAlign = 'center'; c.font = '900 ' + Math.round(34 * k) + 'px Archivo, sans-serif'; c.fillText(b, bx + bw / 2, H / 2 + 2); c.textAlign = 'left'; }); }) }));
     m.position.set(x + Math.sin(ry) * .05, WH - .35, z + Math.cos(ry) * .05); m.rotation.y = ry; sc.add(m); };
-  ttl('C:\\JILROCK\\GALLERY\\NORTH', 0, -HZ, 0, 14); ttl('C:\\JILROCK\\GALLERY\\SOUTH', 0, HZ, Math.PI, 14); ttl('C:\\JILROCK\\WORKS\\2019-2026', -HX, 9, Math.PI / 2, 14); ttl('C:\\JILROCK\\WORKS\\CLIENTS', -HX, -9, Math.PI / 2, 14); ttl('C:\\JILROCK\\WORKS\\FILMS', HX, -12.5, -Math.PI / 2, 14); ttl('C:\\JILROCK\\WORKS\\CGI', HX, 12.5, -Math.PI / 2, 14);
+  ttl('C:\\JILROCK\\GALLERY\\NORTH', 0, -HZ, 0, 14); ttl('C:\\JILROCK\\GALLERY\\SOUTH', 0, HZ, Math.PI, 14); ttl('C:\\JILROCK\\WORKS\\2019-2026', -HX, 9, Math.PI / 2, 14); ttl('C:\\JILROCK\\WORKS\\CLIENTS', -HX, -9, Math.PI / 2, 14); ttl('C:\\JILROCK\\WORKS\\FILMS', HX, -17.2, -Math.PI / 2, 8); ttl('C:\\JILROCK\\PRESS', HX, PZ, -Math.PI / 2, 7); ttl('C:\\JILROCK\\WORKS\\CGI', HX, 12.5, -Math.PI / 2, 14);
   [[7.25, 0], [6.75, Math.PI], [-6.75, 0], [-7.25, Math.PI]].forEach((a, k) => ttl(['FEATURED_01.DIR', 'FEATURED_02.DIR', 'FEATURED_03.DIR', 'FEATURED_04.DIR'][k], 0, a[0], a[1], 8.6));
   const SBT = []; { const st = ctex(64, 512, c => { c.fillStyle = '#c4c4b9'; c.fillRect(0, 0, 64, 512); for (let y = 0; y < 512; y += 4) { c.fillStyle = (y / 4) % 2 ? '#d6d6cb' : '#b9b9ae'; c.fillRect(0, y, 64, 2); } [[0, '▲'], [448, '▼']].forEach(b => { c.fillStyle = '#D6D6CB'; c.fillRect(2, b[0] + 2, 60, 60); c.strokeStyle = '#10110E'; c.lineWidth = 3; c.strokeRect(2, b[0] + 2, 60, 60); c.fillStyle = '#10110E'; c.font = '700 34px Archivo'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(b[1], 32, b[0] + 34); }); }), tt = ctex(64, 128, c => { c.fillStyle = '#D6D6CB'; c.fillRect(0, 0, 64, 128); c.fillStyle = '#fff'; c.fillRect(0, 0, 64, 4); c.fillRect(0, 0, 4, 128); c.fillStyle = '#77776e'; c.fillRect(0, 124, 64, 4); c.fillRect(60, 0, 4, 128); c.strokeStyle = '#10110E'; c.lineWidth = 2; c.strokeRect(1, 1, 62, 126); });
     const SH = WH - .9, sm = lam(0xD6D6CB), fm = new T.MeshBasicMaterial({ map: st }), tm2 = new T.MeshBasicMaterial({ map: tt });
@@ -364,7 +364,7 @@ window.JLGame = function (o) {
   /* ---------- film windows on the walls ---------- */
   const PW = 2.6, PH = 5.06, PY = 3.05, SL = [];
   [[7.26, 0], [6.74, Math.PI], [-6.74, 0], [-7.26, Math.PI]].forEach(a => [-2.2, 2.2].forEach(x => SL.push([a[1] ? -x : x, a[0], a[1]])));
-  [14, 7, 0, -7, -14].forEach(z => SL.push([-HX + .01, z, Math.PI / 2])); [14, 7, -18, -6.6].forEach(z => SL.push([HX - .01, z, -Math.PI / 2]));
+  [14, 7, 0, -7, -14].forEach(z => SL.push([-HX + .01, z, Math.PI / 2])); [14, 7, -16.4, -19.6].forEach(z => SL.push([HX - .01, z, -Math.PI / 2]));
   const P = W.slice(0, SL.length).map((w, k) => { const c = document.createElement('canvas'); c.width = 360; c.height = 700; const x = c.getContext('2d'), tex = new T.CanvasTexture(c), img = new Image(); img.crossOrigin = 'anonymous'; tex.encoding = T.sRGBEncoding; tex.anisotropy = ANI;
     const paint = src => { x.fillStyle = '#10110E'; x.fillRect(0, 0, 360, 700); x.fillStyle = '#EEEEE4'; x.fillRect(4, 4, 352, 692); x.fillStyle = '#d6d6cb'; x.fillRect(8, 8, 344, 44); x.fillStyle = '#10110E'; x.fillRect(8, 52, 344, 3);
       x.font = '900 26px Archivo, sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillText('▶ ' + w.t, 18, 31); x.font = '700 18px JetBrains Mono, monospace'; x.textAlign = 'right'; x.fillText(w.n || '', 342, 31);
@@ -607,13 +607,13 @@ window.JLGame = function (o) {
     const h = ray.intersectObjects(P.map(p => p.m).concat(contact, mpBody, SOLID))[0]; if (!h) return;
     if (h.object === contact) return o.onContact();
     if (h.object === mpBody) setMusic(!musicOn); };
-  on(cv, 'pointerdown', e => { e.preventDefault(); if (artNear && gv && gv.paused) gv.play().catch(() => {}); try { cv.setPointerCapture(e.pointerId); } catch (x) {} if (DESK && e.pointerType === 'mouse' && !noLock) { if (!locked && ready) { try { const q = cv.requestPointerLock(); if (q && q.catch) q.catch(() => {}); } catch (x) { noLock = true; } } return; }
+  on(cv, 'pointerdown', e => { e.preventDefault(); if (artNear && gv && gv.paused) gv.play().catch(() => {}); try { cv.setPointerCapture(e.pointerId); } catch (x) {} if (DESK && e.pointerType === 'mouse' && !noLock) { mdn = { x: e.clientX, y: e.clientY, t: performance.now(), far: 0 }; if (!locked && ready) { try { const q = cv.requestPointerLock(); if (q && q.catch) q.catch(() => {}); } catch (x) { noLock = true; } } }
     const r = cv.getBoundingClientRect(), left = e.pointerType !== 'mouse' && e.clientX - r.left < r.width * .5;
     const d = { x: e.clientX, y: e.clientY, t: performance.now(), far: 0 };
     if (left && mvId === null) { mvId = e.pointerId; mo = d; joy.classList.add('on'); joy.style.left = e.clientX + 'px'; joy.style.top = e.clientY + 'px'; knob.style.transform = ''; }
     else if (lkId === null) { lkId = e.pointerId; lk = d; lk.px = e.clientX; lk.py = e.clientY; } });
   on(cv, 'pointermove', e => { if (e.pointerId === mvId) { let dx = (e.clientX - mo.x) / 48, dy = (e.clientY - mo.y) / 48; const m = Math.hypot(dx, dy); mo.far = Math.max(mo.far, m * 48); if (m > 1) { dx /= m; dy /= m; } jx = dx; jy = dy; knob.style.transform = `translate(${dx * 30}px,${dy * 30}px)`; }
-    else if (e.pointerId === lkId) { yaw -= (e.clientX - lk.px) * .0062; pitch = Math.max(PMIN, Math.min(PMAX, pitch + (e.clientY - lk.py) * .0045)); lk.px = e.clientX; lk.py = e.clientY; lk.far = Math.max(lk.far, Math.hypot(e.clientX - lk.x, e.clientY - lk.y)); } });
+    else if (e.pointerId === lkId) { yaw -= (e.clientX - lk.px) * .0062; pitch = Math.max(PMIN, Math.min(PMAX, pitch + (e.clientY - lk.py) * .0045)); lk.px = e.clientX; lk.py = e.clientY; lk.far = Math.max(lk.far, Math.hypot(e.clientX - lk.x, e.clientY - lk.y)); if (DESK && lk.far > 4 && !looked) { looked = true; lkShow(); } } });
   const up = e => { let d = null; if (e.pointerId === mvId) { d = mo; mvId = null; jx = jy = 0; joy.classList.remove('on'); joy.style.left = joy.style.top = ''; knob.style.transform = ''; } else if (e.pointerId === lkId) { d = lk; lkId = null; } if (d && e.type === 'pointerup' && d.far < 9 && performance.now() - d.t < 350) tap(e); };
   on(cv, 'pointerup', up); on(cv, 'pointercancel', up); on(cv, 'lostpointercapture', up); on(window, 'pointerup', up); on(window, 'pointercancel', up);
   const relAll = () => { if (mvId !== null) { mvId = null; jx = jy = 0; joy.classList.remove('on'); joy.style.left = joy.style.top = ''; knob.style.transform = ''; } lkId = null; };
@@ -623,12 +623,13 @@ window.JLGame = function (o) {
     if ((!okF || window.JL_FLAGS) && window.FontFace) new FontFace('JLFlags', 'url(' + o.base + 'flags.woff2)', { unicodeRange: 'U+1F1E6-1F1FF' }).load().then(f => { if (!alive) return; document.fonts.add(f); FLF = 'JLFlags, '; for (const el of [clog, chist, hud]) el.style.fontFamily = 'JLFlags, Archivo, sans-serif';
       if (me._q) { me.remove(me._tag); me._tag = label(nk(me._q), '#fff'); me.add(me._tag); } OTH.forEach(p => { if (p.q && p.tag) { p.grp.remove(p.tag); p.tag = label(nk(p.q), '#fff'); p.grp.add(p.tag); } }); }).catch(() => {}); }
   const kk = e => /^Key[A-Z]$/.test(e.code || '') ? e.code.slice(3).toLowerCase() : (e.key || '').toLowerCase();
-  const lkHint = document.createElement('div'); lkHint.textContent = 'CLICK TO LOOK AROUND. ESC FREES THE MOUSE'; lkHint.style.cssText = 'position:absolute;left:50%;top:64px;transform:translateX(-50%);z-index:4;display:none;padding:6px 12px;background:#ffffe1;color:#10110E;border:1.5px solid #10110E;font:700 12px Archivo,sans-serif;white-space:nowrap;pointer-events:none'; box.appendChild(lkHint);
+  let mdn = null, looked = false; const lkHint = document.createElement('div'); lkHint.textContent = 'HOLD A MOUSE BUTTON AND DRAG TO LOOK AROUND'; lkHint.style.cssText = 'position:absolute;left:50%;top:64px;transform:translateX(-50%);z-index:4;display:none;padding:6px 12px;background:#ffffe1;color:#10110E;border:1.5px solid #10110E;font:700 12px Archivo,sans-serif;white-space:nowrap;pointer-events:none'; box.appendChild(lkHint);
   on(box, 'contextmenu', e => e.preventDefault());
-  const lkShow = () => { lkHint.style.display = DESK && !noLock && !locked && ready && !npill ? 'block' : 'none'; };
-  if (DESK) { on(document, 'pointerlockchange', () => { locked = document.pointerLockElement === cv; lkId = null; if (!locked && chatOn) closeChat(); lkShow(); });
+  const lkShow = () => { lkHint.style.display = DESK && !looked && !locked && ready && !npill ? 'block' : 'none'; };
+  if (DESK) { on(document, 'pointerlockchange', () => { locked = document.pointerLockElement === cv; lkId = null; if (locked && !mdn) document.exitPointerLock(); lkShow(); });
+    on(window, 'mouseup', e => { const d = mdn; mdn = null; if (locked && !e.buttons) document.exitPointerLock(); });
     on(document, 'pointerlockerror', () => { noLock = true; lkShow(); });
-    on(cv, 'mousemove', e => { if (!locked) return; const mx = Math.max(-160, Math.min(160, e.movementX || 0)), my = Math.max(-160, Math.min(160, e.movementY || 0)); yaw -= mx * .0024; pitch = Math.max(PMIN, Math.min(PMAX, pitch + my * .0018)); lookAt = performance.now(); });
+    on(cv, 'mousemove', e => { if (!locked) return; const mx = Math.max(-160, Math.min(160, e.movementX || 0)), my = Math.max(-160, Math.min(160, e.movementY || 0)); yaw -= mx * .0024; pitch = Math.max(PMIN, Math.min(PMAX, pitch + my * .0018)); lookAt = performance.now(); if (lk && lkId !== null) lk.far += Math.abs(mx) + Math.abs(my); if (!looked) { looked = true; lkShow(); } });
     on(window, 'blur', () => { for (const k in keys) keys[k] = 0; }); }
   on(window, 'keydown', e => { if (e.key === 'F2') { e.preventDefault(); dgToggle(); return; } if (dcb || chatOn || npill || e.metaKey || e.ctrlKey || e.altKey) return; const k = kk(e);
     if (errShown && (k === 'enter' || k === ' ' || k === 'e')) { e.preventDefault(); respawn(); return; }
@@ -658,7 +659,7 @@ window.JLGame = function (o) {
   const outside = m => { const b = new T.Box3().setFromObject(m), c = b.getCenter(new T.Vector3()); return Math.abs(c.x) >= HX || Math.abs(c.z) >= HZ; };
   sc.updateMatrixWorld(true); const CAMSOLID = SOLID.filter(m => m.parent === staticW || outside(m)), OCL = [], WG = new Set(), IW = [{ m: [], o: 0, on: 0, cm: new Map() }, { m: [], o: 0, on: 0, cm: new Map() }];
   /* PRESS.EXE room (game/press.js): door on the north wall, room built on first entry */
-  let PR = null; { const mk = () => { if (alive && window.JLPress && !PR) PR = window.JLPress({ sc, COL, CAMSOLID, base: o.base, CDN, box, ANI, P, PV, PG, NAVY }); }; if (window.JLPress) mk(); else if (!JT.nopress) { const sp2 = document.createElement('script'); sp2.src = o.base + 'press.js?v=7'; sp2.onload = mk; document.head.appendChild(sp2); } }
+  let PR = null; { const mk = () => { if (alive && window.JLPress && !PR) PR = window.JLPress({ sc, COL, CAMSOLID, base: o.base, CDN, box, ANI, P, PV, PG, NAVY }); }; if (window.JLPress) mk(); else if (!JT.nopress) { const sp2 = document.createElement('script'); sp2.src = o.base + 'press.js?v=8'; sp2.onload = mk; document.head.appendChild(sp2); } }
   sc.children.forEach(root => { if (root === me || root === staticW || root === staticP || root.isPoints || root.isLine || root.isLineSegments || PLM.indexOf(root) >= 0 || GL.m.indexOf(root) >= 0 || FAKE.indexOf(root) >= 0) return; const bb = new T.Box3().setFromObject(root); if (bb.isEmpty() || bb.max.y < .1 || (outside(root) && !root.userData.occ)) return;
     const c = bb.getCenter(new T.Vector3()), iw = Math.abs(c.x) < 4.9 && Math.abs(Math.abs(c.z) - 7) < .5 && bb.max.z - bb.min.z < .8, g = iw ? IW[c.z > 0 ? 0 : 1] : { m: [], o: 0, on: 0, cm: new Map() };
     const cl = q => { let r = g.cm.get(q); if (!r) { r = q.clone(); g.cm.set(q, r); } return r; };

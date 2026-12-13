@@ -40,8 +40,7 @@ window.JLPress = function (ctx) {
         ebx(F, h, .1, gr, -hw - F / 2, h / 2, .05, g); ebx(F, h, .1, gr, hw + F / 2, h / 2, .05, g);
         mesh(new T.BoxGeometry(.035, h, .02), wh, -hw - F + .04, h / 2, .11, 0, g); mesh(new T.BoxGeometry(.035, h, .02), dk, -hw - .04, h / 2, .11, 0, g);
         mesh(new T.BoxGeometry(.035, h, .02), wh, hw + .04, h / 2, .11, 0, g); mesh(new T.BoxGeometry(.035, h, .02), dk, hw + F - .04, h / 2, .11, 0, g);
-        ebx(2 * hw + 2 * F, TH, .1, nv, 0, h + TH / 2, .05, g);
-        plane(tbar(side > 0 ? '▣ C:\\JILROCK\\PRESS' : '▣ C:\\JILROCK\\GALLERY', 2 * hw + 2 * F - .08, TH - .08, 1), 2 * hw + 2 * F - .08, TH - .08, 0, h + TH / 2, .105, g);
+        if (side < 0) plane(tbar('▣ C:\\JILROCK\\GALLERY', 6, .58, 1), 6, .58, 0, 6.65, .05, g);
         if (side > 0) mesh(new T.BoxGeometry(2 * hw, .03, .62), nv, 0, .015, -.31, 0, g); }
       else { const y = lam(0xFFD84A), t = PG.tab, F = .22;
         ebx(F, h, .12, y, -hw - F / 2, h / 2, .06, g); ebx(F, h, .12, y, hw + F / 2, h / 2, .06, g);
