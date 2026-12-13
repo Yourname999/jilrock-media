@@ -47,6 +47,17 @@ window.JLPress = function (ctx) {
   let built = false, man = null; const WORKS = [];
   const resolve = s => { s = s.replace('{CDN}', CDN); return /^(https?:|\/|blob:|data:)/.test(s) ? s : base + s; };
   const ld = new T.TextureLoader();
+  // Prime one newly created texture per frame before the camera turns through the door.
+  const uploads=[];
+  function upload(){
+    if(!alive)return;
+    const texture=uploads.shift();ctx.prepareTexture?.(texture);
+    if(uploads.length)requestAnimationFrame(upload);
+  }
+  function prime(texture){
+    if(!uploads.length)requestAnimationFrame(upload);
+    uploads.push(texture);
+  }
   const ttl = (txt, x, z, ry, w) => { const m = new T.Mesh(new T.PlaneGeometry(w, .58), new T.MeshBasicMaterial({ map: ctex(2048, Math.round(2048 * .58 / w), (c, cv2) => { const H = cv2.height, k = H / 64; c.fillStyle = '#000660'; c.fillRect(0, 0, 2048, H); c.fillStyle = '#fff'; c.font = '900 ' + Math.round(38 * k) + 'px Archivo, sans-serif'; c.textBaseline = 'middle'; c.fillText('▣ ' + txt, 20 * k, H / 2 + 2);
       ['_', '□', '×'].forEach((b, q) => { const bx = 2048 - (3 - q) * H * .78 - H * .12, bw = H * .7, by = H * .14, bh = H * .72; c.fillStyle = '#D6D6CB'; c.fillRect(bx, by, bw, bh); c.fillStyle = '#fff'; c.fillRect(bx, by, bw, 3 * k); c.fillRect(bx, by, 3 * k, bh); c.fillStyle = '#77776e'; c.fillRect(bx, by + bh - 3 * k, bw, 3 * k); c.fillRect(bx + bw - 3 * k, by, 3 * k, bh); c.fillStyle = '#10110E'; c.textAlign = 'center'; c.font = '900 ' + Math.round(H * .5) + 'px Archivo, sans-serif'; c.fillText(b, bx + bw / 2, H / 2 + 2); c.textAlign = 'left'; }); }) }));
     mats.push(m.material); m.position.set(x + Math.sin(ry) * .05, WH - .35, z + Math.cos(ry) * .05); m.rotation.y = ry; add(m); };
@@ -58,11 +69,11 @@ window.JLPress = function (ctx) {
     const ch = new T.Mesh(new T.PlaneGeometry(FW, FH), new T.MeshBasicMaterial({ map: ctex(Math.round(FW * S), Math.round(FH * S), (c, cv) => { const W2 = cv.width, H2 = cv.height, p = PD * S, tb = TB * S; c.fillStyle = '#10110E'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#EEEEE4'; c.fillRect(3, 3, W2 - 6, H2 - 6); c.fillStyle = '#d6d6cb'; c.fillRect(p * .6, p * .6, W2 - p * 1.2, tb); c.fillStyle = '#10110E'; c.fillRect(p * .6, p * .6 + tb, W2 - p * 1.2, 3); c.fillRect(p, p + tb, W2 - 2 * p, H2 - 2 * p - tb);
       c.textBaseline = 'middle'; c.textAlign = 'right'; c.font = '700 ' + Math.round(tb * .4) + 'px "JetBrains Mono", monospace'; const nw = num ? c.measureText(num).width + p : 0; if (num) c.fillText(num, W2 - p * 1.3, p * .6 + tb / 2 + 1);
       c.textAlign = 'left'; let fs = Math.round(tb * .52); const t2 = '▶ ' + (title || ''); do { c.font = '900 ' + fs + 'px Archivo, sans-serif'; fs -= 1; } while (fs > 9 && c.measureText(t2).width > W2 - p * 2.6 - nw); c.fillText(t2, p * 1.3, p * .6 + tb / 2 + 1); }) }));
-    mats.push(ch.material); g.add(ch);
+    mats.push(ch.material); g.add(ch);prime(ch.material.map);
     const pm = new T.MeshBasicMaterial({ color: 0x10110E }); mats.push(pm); const pic = new T.Mesh(new T.PlaneGeometry(w, h), pm); pic.position.set(0, -TB / 2, .006); pic.userData.art = true; g.add(pic);
     return { g, pic, pm, w, h, wx: x + Math.sin(ry) * 2.2, wz: z + Math.cos(ry) * 2.2 };
   };
-  const still = (f, src) => ld.load(resolve(src), t => { if (!alive) { t.dispose(); return; } t.encoding = T.sRGBEncoding; t.anisotropy = ANI; crop(t, f); texs.push(t); f.poster = t; f.pm.map = t; f.pm.color.set(0xffffff); f.pm.needsUpdate = true;
+  const still = (f, src) => ld.load(resolve(src), t => { if (!alive) { t.dispose(); return; } t.encoding = T.sRGBEncoding; t.anisotropy = ANI; crop(t, f); texs.push(t); prime(t); f.poster = t; f.pm.map = t; f.pm.color.set(0xffffff); f.pm.needsUpdate = true;
     /* the plane follows the real picture: keep the height, correct the width if the file differs from the manifest */
     const im = t.image; if (im && im.width && im.height) { const ia = im.width / im.height, fa = f.w / f.h; if (f.fixed) { if (ia > fa) { t.repeat.x *= fa / ia; t.offset.x += (1 - fa / ia) / 2 * (f.zoom > 1 ? 1 / f.zoom : 1); } } else fit(f, ia); } });
   const crop = (t, f) => { const r = 1 / f.zoom; if (!(r < 1)) return; const fo = f.focus || [.5, .5], cl = v => Math.max(0, Math.min(1 - r, v)); t.wrapS = t.wrapT = T.ClampToEdgeWrapping; t.repeat.set(r, r); t.offset.set(cl(fo[0] - r / 2), cl(1 - fo[1] - r / 2)); };
@@ -91,9 +102,15 @@ window.JLPress = function (ctx) {
      A work with src is registered in the game's own list of works (ctx.P): the hall's video pool buffers and plays it. Without src it is a still. */
   const fillWorks = () => {
     const WL = { n: [RX, R.z0, 0, 1, 0], s: [RX, R.z1, Math.PI, 1, 0], e: [R.x1, RZ, -Math.PI / 2, 0, 1], w: [R.x0, RZ, Math.PI / 2, 0, 1] };
-    (man.works || []).filter(w => w && w.w && w.h).forEach((w, k) => { const d = WL[w.wall] || WL.n, ry = d[2], o = w.x || 0, h = w.size || 2.4, pw = w.width || h * w.w / w.h, f = frame(d[0] + d[3] * o, (w.y || 3.05), d[1] + d[4] * o, ry, pw, h, w.caption, w.num);
+    let k=0;
+    const addNext=()=>{
+      if(!alive||k>=man.works.length)return;
+      const w=man.works[k]; const d = WL[w.wall] || WL.n, ry = d[2], o = w.x || 0, h = w.size || 2.4, pw = w.width || h * w.w / w.h, f = frame(d[0] + d[3] * o, (w.y || 3.05), d[1] + d[4] * o, ry, pw, h, w.caption, w.num);
       f.zoom = w.zoom; f.focus = w.focus; f.fixed = !!w.width; if (w.poster) still(f, w.poster); WORKS.push(f);
-      if (w.src && ctx.P) { const vd = w.view || 2.4, a = { room: 1, w: { k: 'press' + k, t: w.caption }, m: f.g, fx: f.g.position.x + Math.sin(ry) * vd, fz: f.g.position.z + Math.cos(ry) * vd, url: resolve([].concat(w.src)[0]), vw: pw, vh: h, vy: -TB / 2, zoom: w.zoom, focus: w.focus }; f.art = a; ctx.P.push(a); } });
+      if (w.src && ctx.P) { const vd = w.view || 2.4, a = { room: 1, w: { k: 'press' + k, t: w.caption }, m: f.g, fx: f.g.position.x + Math.sin(ry) * vd, fz: f.g.position.z + Math.cos(ry) * vd, url: resolve([].concat(w.src)[0]), vw: pw, vh: h, vy: -TB / 2, zoom: w.zoom, focus: w.focus }; f.art = a; ctx.P.push(a); }
+      if(++k<man.works.length)requestAnimationFrame(addNext);
+    };
+    addNext();
   };
   /* ---------- api for game.js ---------- */
   let alive = true, inside = false;
@@ -105,7 +122,9 @@ window.JLPress = function (ctx) {
     holds, near: () => null, label: () => '', act: () => null,
     /* every frame: doors swing, and walking through one returns where the visitor goes ({x, z, r, yaw}) */
     /* every frame: the room is built when the visitor comes near, and the door swings open by itself */
-    tick: p => { const dd = Math.hypot(p.x - GD.x, p.z - GD.z); inside=p.x>R.x0&&holds(p.x,p.z);if(!failed&&(dd<=6||inside))load();retry.hidden=!failed||!(dd<=6||inside); return null; },
+    tick: p => { const dd = Math.hypot(p.x - GD.x, p.z - GD.z); inside=p.x>R.x0&&holds(p.x,p.z);const near=dd<=6||inside;
+      if(near&&!failed&&!loading&&!man)load();
+      const hide=!failed||!near;if(retry.hidden!==hide)retry.hidden=hide; return null; },
     debug: { R, GD, WORKS },
     dispose: () => { alive = false;controller.abort();retry.remove(); own.forEach(o => { if (o.parent) o.parent.remove(o); o.traverse && o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); }); mats.forEach(m => m.dispose()); texs.forEach(t => t.dispose()); }
   };
