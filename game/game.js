@@ -762,6 +762,8 @@ window.JLGame = function (o) {
     /* camera */
     tgt.set(me.position.x, me.position.y + 1.55, me.position.z); const opi = Math.max(-.12, pitch), up = -.12 - Math.min(-.12, pitch), cp = Math.cos(opi); dir.set(Math.sin(yaw) * cp, Math.sin(opi), Math.cos(yaw) * cp);
     camZ += (camZt - camZ) * Math.min(1, dt * 9); let dd = (cam.aspect < 1 ? 5.6 : 6.4) * camZ; ray.set(tgt, dir); ray.far = dd + .3; const hit = ray.intersectObjects(CAMSOLID)[0]; if (hit && !falling) dd = Math.max(.9, hit.distance - .3);
+    /* inside the secret room the hidden fake wall still stops the camera, so it never flies out into the hall */
+    if (inSec && dir.x < -.01) dd = Math.min(dd, Math.max(.9, (HX + .95 - tgt.x) / dir.x));
     if (now - oclT > 90) { oclT = now;
       { ray.far = dd; const hs = ray.intersectObjects(PLM); v3.set(me.position.x, me.position.y + .4, me.position.z); ray.set(v3, v3b.copy(tgt).addScaledVector(dir, dd).sub(v3).normalize()); const hs2 = ray.intersectObjects(PLM); OCC.forEach(m => { m._o = 0; }); hs.concat(hs2).forEach(h => { h.object._o = 1; OCC.add(h.object); }); OCC.forEach(m => { m.material.colorWrite = m.material.depthWrite = !m._o; if (!m._o) OCC.delete(m); }); }
       { ray.set(tgt, dir); ray.far = dd; const h1 = ray.intersectObjects(OCL); ray.set(v3, v3b.copy(tgt).addScaledVector(dir, dd).sub(v3).normalize()); const h2 = ray.intersectObjects(OCL); WG.forEach(g => { g.o = 0; });
