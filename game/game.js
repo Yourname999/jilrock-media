@@ -104,8 +104,6 @@ window.JLGame = function (o) {
   /* secret room behind fake wall (x: 16.6..25, z: -5..5) */
   wall(25.3, 0, .6, 10.6, 1, staticW); wall(20.8, -5.3, 9.4, .6, 1, staticW); wall(20.8, 5.3, 9.4, .6, 1, staticW);
   batchGroup(staticW).forEach(m => { if (m.isMesh) SOLID.push(m); });
-  { const sf = new T.Mesh(new T.PlaneGeometry(8.6, 9.8), bas(0x0E1859)); sf.rotation.x = -Math.PI / 2; sf.position.set(20.8, .025, 0); sc.add(sf);
-    const sg = new T.GridHelper(9, 9, LIME, LIME); sg.position.set(20.8, .035, 0); sg.material.transparent = true; sg.material.opacity = .55; sc.add(sg); }
   wall(0, 7, 9, .5); wall(0, -7, 9, .5);
 
   /* window chrome on the walls, taskbar, pixel clouds, a pile of error windows */
@@ -166,8 +164,11 @@ window.JLGame = function (o) {
     /* #6: missing-texture pink/black checkerboard CRT monitor */
     g => { part(g, new T.BoxGeometry(1.35, 1.05, .95), 'miss'); part(g, new T.BoxGeometry(.72, .16, .62), 'miss', 0, -.62); }
   ];
+  const galleryPlinth = (p,nm) => {
+    block(p[0], p[1], 1.1, 1.1, .8, 0xD6D6CB, 1, 0); { const sg2 = p[0] > 0 ? -1 : 1, pl = new T.Mesh(new T.PlaneGeometry(.96, .26), new T.MeshBasicMaterial({ map: ctex(384, 104, c => { c.fillStyle = '#10110E'; c.fillRect(0, 0, 384, 104); c.fillStyle = '#fff'; c.fillRect(5, 5, 374, 94); c.fillStyle = '#10110E'; c.font = '900 44px Archivo, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(nm, 192, 54, 356); }) })); pl.position.set(p[0] + sg2 * .56, .52, p[1]); pl.rotation.y = sg2 * Math.PI / 2; sc.add(pl); }
+  };
   [[-9.5, -14, 0], [9.5, -14, 1], [-9.5, 0, 2], [9.5, 0, 3], [-9.5, 14, 6], [9.5, 14, 5]].forEach(p => {
-    block(p[0], p[1], 1.1, 1.1, .8, 0xD6D6CB, 1, 0); { const nm = ['MY_FILES', 'RECYCLE_BIN', 'FLOPPY_A', 'MY_COMPUTER', 'CURSOR.CUR', 'WAIT.ANI', 'MISSING.TEX'][p[2]], sg2 = p[0] > 0 ? -1 : 1, pl = new T.Mesh(new T.PlaneGeometry(.96, .26), new T.MeshBasicMaterial({ map: ctex(384, 104, c => { c.fillStyle = '#10110E'; c.fillRect(0, 0, 384, 104); c.fillStyle = '#fff'; c.fillRect(5, 5, 374, 94); c.fillStyle = '#10110E'; c.font = '900 44px Archivo, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(nm, 192, 54, 356); }) })); pl.position.set(p[0] + sg2 * .56, .52, p[1]); pl.rotation.y = sg2 * Math.PI / 2; sc.add(pl); }
+    galleryPlinth(p, ['MY_FILES', 'RECYCLE_BIN', 'FLOPPY_A', 'MY_COMPUTER', 'CURSOR.CUR', 'WAIT.ANI', 'MISSING.TEX'][p[2]]);
     const g = new T.Group(); ICON[p[2]](g); batchGroup(g); g.position.set(p[0], 2.1, p[1]); sc.add(g);
     SPIN.push(g); PUSH.push({ g, bx: p[0], by: 2.1, bz: p[1], ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, sp: 0 });
   });
@@ -176,13 +177,8 @@ window.JLGame = function (o) {
   const cube = new T.Mesh(new T.BoxGeometry(.8, .8, .8), bas(LIME)); cube.position.set(0, 1.85, 0); cube.add(new T.LineSegments(new T.EdgesGeometry(cube.geometry), new T.LineBasicMaterial({ color: 0xFF8A00 }))); sc.add(cube);
   PUSH.push({ g: cube, bx: 0, by: 1.85, bz: 0, ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, sp: 0, isCube: true });
 
-  /* #2: secret room golden/lime monolith exhibit */
-  block(21.2, 0, 1.5, 1.5, 1, 0x10110E, 1, 0);
-  const secObj = new T.Group();
-  part(secObj, new T.OctahedronGeometry(.95, 0), LIME);
-  part(secObj, new T.TorusGeometry(1.35, .1, 8, 24), 0xFFD84A);
-  secObj.position.set(21.2, 2.7, 0); sc.add(secObj); SPIN.push(secObj);
-  PUSH.push({ g: secObj, bx: 21.2, by: 2.7, bz: 0, ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, sp: 0 });
+  const guitarCenter=[20.8,0];
+  galleryPlinth(guitarCenter,'GUITAR.EXE');
 
   /* #4: floating desktop icons of varied sizes and heights across the whole courtyard */
   [
@@ -454,7 +450,53 @@ window.JLGame = function (o) {
     const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: t })); m.position.set(x, y, z); m.rotation.y = ry; sc.add(m); return m; };
   const contact = sign('CONTACT ↗', '✉ CONTACT', 8, 4, 0, 3.2, -HZ + .03, 0, '#C8FF16');
   sign('JILROCK', '▣ GALLERY.EXE', 10, 4, 0, 3.2, HZ - .03, Math.PI, '#EEEEE4');
-  sign('YOU FOUND IT', '★ SECRET_ROOM.TMP', 7.2, 3.6, 24.95, 3.2, 0, -Math.PI / 2, '#C8FF16');
+  // Recessed display with a raised Win95 frame and hand-set pixel type.
+  const bonusMap=ctex(1200,400,c=>{
+    const rect=(color,x,y,w,h)=>{c.fillStyle=color;c.fillRect(x,y,w,h)};
+    const bevel=(x,y,w,h)=>{
+      rect('#10110e',x,y,w,h);rect('#fff',x,y,w-4,h-4);
+      rect('#77776e',x+4,y+4,w-8,h-8);rect('#d6d6cb',x+4,y+4,w-12,h-12);
+    };
+    bevel(0,0,1200,400);
+    rect('#000660',12,12,1172,60);
+    c.font='900 34px Archivo, sans-serif';c.fillStyle='#fff';c.fillText('▣  GUITAR.EXE',28,55);
+    ['_','□','×'].forEach((t,i)=>{
+      const x=1014+i*56;
+      bevel(x,18,50,48);c.fillStyle='#10110e';c.fillText(t,x+12,52);
+    });
+    rect('#77776e',12,82,1172,302);rect('#10110e',17,87,1167,297);
+    const glyphs=[[30,17,17,30,17,17,30],[14,17,17,17,17,17,14],
+      [17,25,25,21,19,19,17],[17,17,17,17,17,17,14],[15,16,16,14,1,1,30]];
+    glyphs.forEach((rows,i)=>rows.forEach((bits,y)=>{
+      for(let x=0;x<5;x++)if(bits&(16>>x))rect('#c8ff16',78+i*216+x*36,116+y*34,36,34);
+    }));
+  });
+  const bonus=new T.Mesh(new T.PlaneGeometry(5.1,1.7),new T.MeshBasicMaterial({map:bonusMap}));
+  bonus.position.set(24.96,5.07,0);bonus.rotation.y=-Math.PI/2;sc.add(bonus);
+
+  // Stereo LED strips on the wall facing the player during performance.
+  const meters=[-1,1].map(side=>{
+    const map=ctex(96,512,c=>{
+      c.fillStyle='#10110e';c.fillRect(0,0,96,512);
+      for(let i=0;i<20;i++){
+        c.fillStyle=i>17?'#ff4535':i>14?'#ffda22':'#c8ff16';
+        c.fillRect(10,478-i*24,76,18);
+      }
+    });
+    const panel=new T.Mesh(new T.PlaneGeometry(.58,3.1),new T.MeshBasicMaterial({map}));
+    panel.rotation.y=Math.PI;panel.position.set(20.8+side*2.92,1.95,4.96);sc.add(panel);
+    const mask=new T.Mesh(new T.PlaneGeometry(.58,3.1),new T.MeshBasicMaterial({color:INK}));
+    panel.add(mask);return mask;
+  });
+  function pulseMeters(energy,index){
+    meters.forEach((mask,i)=>{
+      const bars=2+i+Math.round(energy*(17-i-((index+3*i)%5)));
+      mask.scale.y=(512-24*bars-12)/512;
+      mask.position.set(0,1.55*(1-mask.scale.y),.008);
+    });
+  }
+  pulseMeters(0,0);
+
   /* route start sign: GAME STARTS HERE, classic route + current record (redrawn by drawLb) */
   const stC = document.createElement('canvas'); stC.width = 1024; stC.height = 560; const stT = new T.CanvasTexture(stC); stT.encoding = T.sRGBEncoding; stT.anisotropy = ANI;
   const drawStart = rec => { const c = stC.getContext('2d'), H = 560; c.textAlign = 'left'; c.fillStyle = '#10110E'; c.fillRect(0, 0, 1024, H); c.fillStyle = '#C8FF16'; c.fillRect(8, 8, 1008, H - 16); c.fillStyle = '#d6d6cb'; c.fillRect(8, 8, 1008, 70); c.fillStyle = '#10110E'; c.fillRect(8, 78, 1008, 5);
@@ -472,8 +514,176 @@ window.JLGame = function (o) {
   /* ---------- character ---------- */
   const me = new T.Group(); me.position.set(0, 0, 17); me.rotation.y = Math.PI; sc.add(me);
   let mixer = null, A = {}, ready = false, emote = null, eW = 0, vx = 0, vz = 0, air = false, jvy = 0, aW = 0, proto = null, CL = {}, body = null;
+  // Local instruments. The original Mixamo files stay in the shared library.
+  const guitar=new T.Group(), deck=new T.Group(), stand=new T.Group();
+  const slab=(g,c,x,y,z,w,h,d)=>{
+    const m=new T.Mesh(new T.BoxGeometry(w,h,d),lam(c));m.position.set(x,y,z);g.add(m);return m;
+  };
+  const chrome=0x8895a8, red=0xe60918;
+  const outline=new T.Shape();
+  [[-.25,.02],[-.23,.14],[-.15,.19],[-.07,.18],[.025,.105],[.21,.164],[.17,.093],[.104,.066],[.10,-.055],[.196,-.14],[.10,-.146],[.014,-.113],[-.085,-.214],[-.196,-.18],[-.25,-.08]].forEach(([x,y],i)=>outline[i?'lineTo':'moveTo'](x,y));
+  outline.closePath();
+  part(guitar,new T.ExtrudeGeometry(outline,{depth:.05,bevelThickness:.009,bevelSize:.009,bevelSegments:1}),red,0,0,-.03);
+  slab(guitar,0xc78138,.424,0,0,.7,.083,.05);
+  slab(guitar,INK,.423,0,.028,.69,.076,.014);
+  slab(guitar,red,.843,.012,.006,.18,.092,.052).rotation.z=.13;
+  for(let i=0;i<6;i++){
+    slab(guitar,IVORY,.34,(i-2.5)*.009,.05,.956,.002,.002);
+    slab(guitar,chrome,.79+(i%3)*.052,i<3?.075:-.053,.01,.026,.048,.019);
+  }
+  for(let i=0;i<20;i++){
+    const x=.755-.94*(1-Math.pow(2,-i/12));
+    slab(guitar,chrome,x,0,.037,.004,.074,.003);
+    if([3,5,7,9,12,15,17].includes(i))slab(guitar,IVORY,x+.014,0,.04,.01,.012,.003);
+  }
+  for(const x of [-.13,-.062,.048]){
+    slab(guitar,INK,x,0,.036,.052,.121,.018);
+    for(const s of [-1,1])slab(guitar,chrome,x+s*.012,0,.047,.009,.098,.004);
+  }
+  for(const x of [-.157,-.095])part(guitar,new T.CylinderGeometry(.017,.018,.023,8),IVORY,x,-.112,.045).rotation.x=Math.PI/2;
+  slab(guitar,IVORY,-.064,-.094,.034,.09,.013,.006).rotation.z=.4;
+  stand.position.set(guitarCenter[0],0,guitarCenter[1]);stand.rotation.y=-Math.PI/2;
+  slab(deck,0xca7531,0,.117,0,.32,.036,.89);
+  slab(deck,INK,0,.14,0,.321,.011,.894);
+  for(const s of [-1,1]){
+    slab(deck,LIME,0,.169,s*.505,.31,.04,.15).rotation.x=-s*.38;
+    slab(deck,chrome,0,.069,s*.31,.315,.034,.043);
+    for(const side of [-1,1]){
+      part(deck,new T.CylinderGeometry(.055,.055,.053,12),LIME,side*.14,.057,s*.31).rotation.z=Math.PI/2;
+      slab(deck,IVORY,side*.063,.147,s*.31,.014,.006,.014);
+    }
+  }
+  for(let i=-1;i<=1;i++)slab(deck,LIME,0,.147,i*.046,.226,.004,.018).rotation.y=-.35;
+  for(const g of [guitar,deck,stand]){batchGroup(g);sc.add(g);}
+  const fretLight=slab(guitar,LIME,.7,0,.055,.013,.082,.005);
+  fretLight.visible=false;
+  let beforeGuitar;
+  let gear='',roll=0,heading=0,pushMix=0,gearReady=false,hitTime=0,activeChord='',gearRoot;
+  const rack=()=>{
+    stand.add(guitar);guitar.scale.setScalar(1.45);guitar.position.set(-.15,1.62,0);guitar.rotation.set(0,0,1.24);
+    sc.add(deck);deck.position.set(1.55,0,15.5);deck.rotation.set(0,-.96,0);
+  };
+  rack();
+  const pads=document.createElement('div');
+  pads.className='jl-chords';
+  pads.style.cssText='position:absolute;z-index:23;bottom:calc(139px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(460px,97%);background:#10110e;color:#eee;padding:5px;box-sizing:border-box;text-align:center;font:bold 12px/22px monospace;touch-action:none';
+  pads.style.bottom=DESK?'28px':'calc(72px + env(safe-area-inset-bottom))';
+  pads.hidden=true;box.appendChild(pads);
+  const caption=document.createElement('div');pads.appendChild(caption);
+  const chords=['B5','D5','E5','F5','F♯5','G5','A5'];
+  const guitarBuffers=[];
+  let chordVoice=null,chordRequest=0,heldBy=null,lastFret=0;
+  const padButtons=[];
+  const chordKey=e=>/^(Digit|Numpad)[1-7]$/.test(e.code)?+e.code.slice(-1)-1:
+    /^[1-7]$/.test(e.key)?+e.key-1:-1;
+  const keyOwner=e=>e.code||e.key;
+  function releaseChord(owner){
+    if(owner!==heldBy||owner===null)return;
+    heldBy=null;
+    padButtons[lastFret].style.background='#eeeee4';
+    fretLight.visible=false;
+    if(chordVoice)muteVoice(Math.max(actx.currentTime,chordVoice.started+.075));
+  }
+  function muteVoice(t){
+    const {src,level}=chordVoice;
+    level.gain.setTargetAtTime(0,t,.015);src.stop(t+.09);chordVoice=null;
+  }
+  function dampStrings(){
+    chordRequest++;
+    if(chordVoice)muteVoice(actx.currentTime);
+  }
+  function loadChord(i){
+    if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();
+    return guitarBuffers[i] ||= fetch(o.base+'chords/'+i+'.mp3').then(r=>{
+      if(!r.ok)throw Error('guitar audio unavailable');
+      return r.arrayBuffer();
+    }).then(b=>actx.decodeAudioData(b)).catch(()=>{guitarBuffers[i]=null;return null});
+  }
+  async function playChord(i){
+    dampStrings();const id=chordRequest;
+    try{
+      const ready=loadChord(i);
+      if(actx.state==='suspended')await actx.resume();
+      const buffer=await ready;
+      if(!alive||gear!=='guitar'||id!==chordRequest)return;
+      if(!buffer)throw Error('missing sample');
+      const src=actx.createBufferSource(),level=actx.createGain();
+      src.buffer=buffer;src.connect(level);level.connect(actx.destination);
+      level.gain.value=.65;chordVoice={src,level,started:actx.currentTime};src.start();
+      // A short tap may finish before the sample decodes. Keep its attack audible.
+      if(heldBy===null)muteVoice(actx.currentTime+.075);
+    }catch(e){if(alive&&gear==='guitar'&&id===chordRequest)caption.textContent='AUDIO UNAVAILABLE';}
+  }
+  const silenceGuitar=()=>{dampStrings();releaseChord(heldBy)};
+  on(window,'blur',silenceGuitar);
+  on(document,'visibilitychange',()=>{if(document.hidden)silenceGuitar()});
+  const strike=(i,owner)=>{
+    if(gear!=='guitar'||chatOn||dcb)return;
+    heldBy=owner;lastFret=i;
+    activeChord=chords[i];caption.textContent=DESK?'KEYS 1–7  /  '+activeChord:activeChord;playChord(i);
+    [...pads.querySelectorAll('button')].forEach((b,j)=>b.style.background=i===j?'#c8ff16':'#eeeee4');
+    fretLight.visible=true;
+    fretLight.position.x=.755-.94*(1-Math.pow(2,-[0,3,5,6,7,8,10][i]/12));
+    hitTime=.38;
+  };
+  chords.forEach((c,i)=>{
+    const b=document.createElement('button');b.type='button';
+    b.style.cssText='width:14.28%;height:54px;border:1px solid #10110e;color:#10110e;background:#eeeee4;font:bold 14px monospace;cursor:pointer;touch-action:none;user-select:none;padding:0';
+    if(DESK){
+      const key=document.createElement('strong');key.textContent=i+1;
+      key.style.cssText='display:block;font:900 22px/26px monospace';
+      b.append(key);b.setAttribute('aria-keyshortcuts',String(i+1));
+    }
+    b.append(c);padButtons.push(b);pads.appendChild(b);
+    b.onpointerdown=e=>{
+      if(e.button!==0)return;
+      e.preventDefault();b.setPointerCapture(e.pointerId);strike(i,e.pointerId);
+    };
+    b.onlostpointercapture=b.onpointercancel=b.onpointerup=e=>releaseChord(e.pointerId);
+    b.onclick=e=>{if(e.detail===0&&!e.pointerType){strike(i,b);releaseChord(b)}};
+  });
+  on(window,'keyup',e=>{if(gear==='guitar')releaseChord(keyOwner(e))},true);
+  const releaseGear=()=>{
+    if(!gear)return;
+    if(gear==='guitar'){
+      silenceGuitar();pulseMeters(0,0);[yaw,pitch,me.rotation.y]=beforeGuitar;
+      jb.hidden=false;fretLight.visible=false;
+    }
+    gear='';lkShow();roll=vx=vz=pushMix=0;gearRoot.position.y=0;activeChord='';hitTime=0;
+    pads.hidden=true;db.hidden=DESK;rack();
+    for(const k of ['guitar','ride','push'])A[k].stop().setEffectiveWeight(0);
+  };
+  const takeGear=k=>{
+    if(gear){releaseGear();return;}
+    if(!gearReady||RN||seat||pendingSeat||air||falling)return;
+    stopDance();dWant=false;emote=null;vx=vz=0;db.hidden=true;gear=k;lkShow();
+    if(k==='guitar'){
+      beforeGuitar=[yaw,pitch,me.rotation.y];
+      jb.hidden=true;
+      yaw=me.position.x<21?Math.PI+.20:Math.PI-.25;pitch=.12;
+      me.add(guitar);guitar.scale.setScalar(1);me.rotation.y=yaw;guitar.position.set(-.145,.81,.179);guitar.rotation.set(0,-.035,.091);
+      pads.hidden=false;caption.textContent=DESK?'PLAY WITH KEYS 1–7':'POWER CHORDS';if(window.AudioContext||window.webkitAudioContext)chords.forEach((_,i)=>loadChord(i));
+      pads.querySelectorAll('button').forEach(b=>b.style.background='#eeeee4');
+      A.guitar.reset().play();
+    }else{
+      me.add(deck);deck.position.set(0,0,0);deck.rotation.set(0,0,0);
+      heading=me.rotation.y=yaw+Math.PI;gearRoot.position.y=.145;
+      A.ride.reset().play();A.push.reset().play();
+      note(DESK?'W PUSH · S BRAKE · A/D TURN · SPACE JUMP':'↑ PUSH · ↓ BRAKE · ↔ TURN');
+    }
+  };
+  const loadGear=async g=>{
+    try{
+      const clips=await fetch(o.base+'gear.json').then(r=>r.json());if(!alive)return;
+      for(const [k,c] of Object.entries(clips)){
+        const tracks=c.tr.map(t=>new (/quaternion$/.test(t.n)?T.QuaternionKeyframeTrack:T.VectorKeyframeTrack)(t.n,t.t,t.v));
+        A[k]=mixer.clipAction(new T.AnimationClip(k,c.d,tracks)).setEffectiveWeight(0);
+      }
+      gearRoot=g;gearReady=true;
+    }catch(e){console.warn('Gallery gear unavailable',e);}
+  };
   let falling = false, fallVy = 0, errShown = false, respT = 0;
-  const respawn = () => {abortRun(); clearTimeout(respT); falling = false; fallVy = 0; air = false; jvy = 0; vx = vz = 0; errShown = false; errBox.style.display = 'none'; me.position.set(0, 0, 17); me.rotation.y = Math.PI; yaw = 0; pitch = .2; };
+  const respawn = () => {releaseGear();abortRun(); clearTimeout(respT); falling = false; fallVy = 0; air = false; jvy = 0; vx = vz = 0; errShown = false; errBox.style.display = 'none'; me.position.set(0, 0, 17); me.rotation.y = Math.PI; yaw = 0; pitch = .2; };
   errBox.querySelector('.gresp').onclick = respawn;
   const WALK = 1.6, RUN = 5.0, RUNCLIP = 4.3, WALKCLIP = 1.6, CPH = { walk: 0, run: 0 }; let gph = 0;
   const gait = (a, wk, rn, sp, ph, dt) => { const wr = rn / Math.max(.001, rn + wk), dw = a.walk.getClip().duration, dr = a.run.getClip().duration, cyc = (1 - wr) * dw / Math.max(.55, sp / WALKCLIP) + wr * dr / Math.max(.7, sp / RUNCLIP); ph = (ph + dt / cyc) % 1; a.walk.timeScale = 0; a.run.timeScale = 0; a.walk.time = ((ph + CPH.walk) % 1) * dw; a.run.time = ((ph + CPH.run) % 1) * dr; return ph; };
@@ -481,7 +691,7 @@ window.JLGame = function (o) {
     const g = r[0].scene, joints = body = new T.MeshLambertMaterial({ color: 0x7d7d7d, skinning: true });
     g.traverse(m => { if (m.isMesh) { m.frustumCulled = false; m.material = /joint/i.test(m.material.name || m.name) ? joints : body; if (wireOn) m.material.wireframe = true; } }); if (T.SkeletonUtils) proto = T.SkeletonUtils.clone(g); me.add(g);
     rigOn(g);
-    mixer = new T.AnimationMixer(g);
+    mixer = new T.AnimationMixer(g);loadGear(g);
     Object.keys(r[1]).forEach(k => { const c = r[1][k], clip = new T.AnimationClip(k, c.d, c.tr.map(t => /quaternion$/.test(t.n) ? new T.QuaternionKeyframeTrack(t.n, t.t, t.v) : new T.VectorKeyframeTrack(t.n, t.t, t.v))); A[k] = mixer.clipAction(clip); CL[k] = clip; if (k in CPH) CPH[k] = c.ph || 0; });
     Object.keys(r[3]).forEach(k => { const c = r[3][k]; AIRC[k] = new T.AnimationClip('air_' + k, c.d, c.tr.map(t => /quaternion$/.test(t.n) ? new T.QuaternionKeyframeTrack(t.n, t.t, t.v) : new T.VectorKeyframeTrack(t.n, t.t, t.v))); }); AIR = mkAir(mixer);
     ['idle', 'walk', 'run'].forEach(k => { A[k].play(); A[k].setEffectiveWeight(k === 'idle' ? 1 : 0); });
@@ -644,7 +854,7 @@ window.JLGame = function (o) {
     const dy=Math.max(.001-foot,.434-thigh);
     if(Number.isFinite(dy))root.position.y=Math.max(-.08,Math.min(.10,dy));
   };
-  const startDance = () => { if (!ready || falling || air || chatOn || seat) return; if (!DNC) { dWant = true; loadDances(); return; } seat = null; let i = Math.floor(Math.random() * ND); if (ND > 1 && i === dLast) i = (i + 1 + Math.floor(Math.random() * (ND - 1))) % ND;
+  const startDance = () => { if (gear || !ready || falling || air || chatOn || seat) return; if (!DNC) { dWant = true; loadDances(); return; } seat = null; let i = Math.floor(Math.random() * ND); if (ND > 1 && i === dLast) i = (i + 1 + Math.floor(Math.random() * (ND - 1))) % ND;
     learn(4);playD(i,.25); };
   const mkAir = mx => { const a = {}; for (const k in AIRC) { a[k] = mx.clipAction(AIRC[k]); a[k].play(); a[k].timeScale = 0; a[k].setEffectiveWeight(0); } return a; };
   const poseAir = (a, S, air, vy, fall, dt) => { if (!a || !a.jup) return 0; if (S.pa && !air && !fall && S.pv < -2.5) S.lt = 0; if (air && !S.pa) S.tf = 0; S.pa = air; S.pv = vy;
@@ -1032,7 +1242,7 @@ const covered=(g,newer)=>{
     lastPose=key;lastSent=now;raw({...packet,sync});
   };
   const startRun=()=>{
-    switchRoute(nextRoute);RN={start:performance.now(),online:LV,t:0,acc:0,p:[]};clearGh();
+    releaseGear();switchRoute(nextRoute);RN={start:performance.now(),online:LV,t:0,acc:0,p:[]};clearGh();
     if(LV){sendPose(true);raw({t:'rs'});}
     hudDraw();lkShow();hint.hidden=true;
   };
@@ -1073,7 +1283,15 @@ const covered=(g,newer)=>{
     return a.inSight=m.visible&&!!a.room===!!PR?.inside&&(me.position.x-p.x)*Math.sin(r)+(me.position.z-p.z)*Math.cos(r)>0&&clearRay(p.x,p.y,p.z);
   };
   const choose=()=>{
-    eligible.clear();if(RN||PR?.inside||secIn)return null;if(seat)return 'sofa';
+    eligible.clear();if(RN)return null;
+    if(gear)return gear==='guitar'?'return':'dismount';
+    if(PR?.inside)return null;if(seat)return 'sofa';
+    if(gearReady&&!air&&!falling&&!pendingSeat&&me.position.y<.3){
+      const close=g=>Math.hypot(g.position.x-me.position.x,g.position.z-me.position.z)<1.85;
+      if(secIn&&close(stand))return 'guitar';
+      if(!secIn&&close(deck))return 'board';
+    }
+    if(secIn)return null;
     const add=(k,x,y,z,reach)=>{
       const dx=x-me.position.x,dz=z-me.position.z,d=Math.hypot(dx,dz),dot=d<.01?1:-(Math.sin(yaw)*dx+Math.cos(yaw)*dz)/d;
       if(d<=reach&&dot>=0&&clearRay(x,y,z,k==='player'?mpGroup:null))eligible.set(k,.6*dot+.4*(1-d/reach));
@@ -1116,12 +1334,12 @@ const covered=(g,newer)=>{
   on(box, 'contextmenu', e => e.preventDefault());
   let fullHelp=false,mastered={};try{mastered=JSON.parse(localStorage.getItem('jl-help')||'{}')||{};}catch{}
   const tips=DESK?['WASD move','Drag to look','Space jump','E interact','F dance']:['Left stick moves','Swipe right side to look','Tap Jump','Tap a prompt','Tap Dance'];
-  const lkShow=()=>{lkHint.textContent=fullHelp?tips.join(' · '):tips.find((_,i)=>!mastered[i])||'';lkHint.style.display=ready&&!RN&&!chatOn&&!dcb&&lkHint.textContent?'block':'none';};
+  const lkShow=()=>{lkHint.textContent=fullHelp?tips.join(' · '):tips.find((_,i)=>!mastered[i])||'';lkHint.style.display=ready&&!gear&&!RN&&!chatOn&&!dcb&&lkHint.textContent?'block':'none';};
   Object.assign(lkHint.style,{whiteSpace:'normal',textAlign:'center',width:'max-content',maxWidth:'58%',top:'calc(84px + env(safe-area-inset-top))'});
   const learn=i=>{if(!mastered[i]){mastered[i]=true;try{localStorage.setItem('jl-help',JSON.stringify(mastered));}catch{}lkShow();}};
   const tools=document.createElement('div');tools.style.cssText='position:absolute;right:10px;top:calc(108px + env(safe-area-inset-top));z-index:5;display:grid;gap:5px';box.appendChild(tools);
   const tool=(t,f)=>{const b=document.createElement('button');b.style.cssText='font:bold 12px Tahoma,Arial;background:silver;color:black;border:2px outset white;padding:5px';b.textContent=t;b.onclick=f;tools.appendChild(b);return b;};
-  tool('?',()=>{fullHelp=!fullHelp;lkShow();});tool('View',()=>{camZt=1;pitch=.2;yaw=me.rotation.y-Math.PI;});
+  tool('?',()=>{fullHelp=!fullHelp;lkShow();});tool('View',()=>{camZt=1;pitch=.2;yaw=me.rotation.y-(gear==='guitar'?0:Math.PI);});
   const volume=document.createElement('input');volume.type='range';volume.min=0;volume.max=100;volume.value=55;volume.setAttribute('aria-label','Personal volume');volume.hidden=true;
   volume.style.cssText='position:absolute;right:0;top:100%;width:88px;accent-color:#c8ff16;touch-action:none';tools.appendChild(volume);
   const mute=tool('Sound',()=>{setMusic(!musicOn);mute.textContent=musicOn?'Mute':'Sound';});
@@ -1130,12 +1348,12 @@ const covered=(g,newer)=>{
     on(document, 'pointerlockerror', () => { noLock = true; lkShow(); });
     on(cv, 'mousemove', e => { if (!locked) return; const mx = Math.max(-160, Math.min(160, e.movementX || 0)), my = Math.max(-160, Math.min(160, e.movementY || 0)); yaw -= mx * .0024; pitch = Math.max(PMIN, Math.min(PMAX, pitch + my * .0018)); lookAt = performance.now(); if (lk && lkId !== null) lk.far += Math.abs(mx) + Math.abs(my); if (!looked) { looked = true; lkShow(); } });
     on(window, 'blur', () => { for (const k in keys) keys[k] = 0; }); }
-  on(window, 'keydown', e => { if(e.target.closest?.('input,textarea,[contenteditable]'))return;if (e.key === 'F2') { e.preventDefault(); dgToggle(); return; } if (dcb || chatOn || e.metaKey || e.ctrlKey) return; const k = kk(e); if (e.key === 'Alt') { e.preventDefault(); keys.alt = 1; return; } if (e.altKey && !/^(w|a|s|d|arrowup|arrowdown|arrowleft|arrowright| )$/.test(k)) return;
+  on(window, 'keydown', e => { if(e.target.closest?.('input,textarea,[contenteditable]'))return;if (e.key === 'F2') { e.preventDefault(); dgToggle(); return; } if (dcb || chatOn || e.metaKey || e.ctrlKey) return; const k = kk(e); if(gear==='guitar'&&chordKey(e)>=0){e.preventDefault();if(!e.repeat)strike(chordKey(e),keyOwner(e));return;} if (e.key === 'Alt') { e.preventDefault(); keys.alt = 1; return; } if (e.altKey && !/^(w|a|s|d|arrowup|arrowdown|arrowleft|arrowright| )$/.test(k)) return;
     if (errShown && (k === 'enter' || k === ' ' || k === 'e')) { e.preventDefault(); respawn(); return; }
     if ((k === 't' || k === 'enter') && LV) { e.preventDefault(); openChat(); return; } if(k==='?'){fullHelp=!fullHelp;lkShow();return;} if(k===' '){e.preventDefault();if(!e.repeat&&!keys[k])jump();}keys[k]=1; if (k === 'f' && !e.repeat) startDance();
     if (!RN&&k === 'e' && near) { e.preventDefault(); if (!e.repeat) btn.click(); } if (!RN&&k === 'q' && !btn2.hidden) btn2.click(); });
   on(window, 'keyup', e => { keys[kk(e)] = 0; if (e.key === 'Shift') keys.shift = 0; if (e.key === 'Alt') { keys.alt = 0; e.preventDefault(); /* Alt walks slowly; keep Windows from jumping to the browser menu */ } });
-  const jump = () => { if (seat && seat.ph !== 'walk') { standUp(); return; } if (!ready || falling || air) return; if(seat||pendingSeat)cancelSeat();learn(2);stopDance(); air = true; jvy = 6.6; emote = null; AST.runw = spd > 2.6 ? 1 : 0; };
+  const jump = () => { if(gear==="guitar")return; if (seat && seat.ph !== 'walk') { standUp(); return; } if (!ready || falling || air) return; if(seat||pendingSeat)cancelSeat();learn(2);stopDance(); air = true; jvy = 6.6; emote = null; AST.runw = spd > 2.6 ? 1 : 0; };
   /* DANCE button above JUMP (touch layouts; on desktop the key is F) */
   const db = document.createElement('button'); db.type = 'button'; db.textContent = 'DANCE'; db.hidden = true;
   Object.assign(db.style, { position: 'absolute', right: 'calc(18px + env(safe-area-inset-right))', bottom:'calc(10px + env(safe-area-inset-bottom))',width:'60px',height:'34px',borderRadius:'0', border: '2px solid rgba(238,238,228,.75)', background: 'rgba(16,17,14,.3)', color: '#fff', font: '900 11px Archivo', letterSpacing: '.03em', touchAction: 'manipulation', zIndex: 3, padding: '0' });
@@ -1151,7 +1369,7 @@ const covered=(g,newer)=>{
   /* ---------- loop ---------- */
   const OCC = new Set(), v3 = new T.Vector3(), v3b = new T.Vector3();
   let near = null, last = performance.now(), spd = 0, dist = 5.8, tm = 0, w = { idle: 1, walk: 0, run: 0 };
-  btn.onclick = () => {if(RN||!near)return;learn(3); if ((near === 'npc' || near === 'tag') && !LV) return; if (near === 'sofa') { if (seat) standUp(); else sitDown(); } else if (near === 'npc') { send({ t: 'talk' }); openChat(1); } else if (near === 'tag') openPad(); else if (near === 'contact') o.onContact(); else if ((near === 'press' || near === 'pressout') && PR) { const t = PR.act(near); me.position.set(t.x, 0, t.z); me.rotation.y = t.r; yaw = t.yaw; pitch = .2; vx = vz = 0; air = false; jvy = 0; dist = 1; } else if (near === 'player') { if(!musicOn){setMusic(true);mute.textContent='Mute';}changeMusic(transport.playing?(trk+1)%TRK.length:trk,true); } };
+  btn.onclick = () => {if(RN||!near)return;learn(3);if(gear||near==='guitar'||near==='board'){takeGear(near);return;} if ((near === 'npc' || near === 'tag') && !LV) return; if (near === 'sofa') { if (seat) standUp(); else sitDown(); } else if (near === 'npc') { send({ t: 'talk' }); openChat(1); } else if (near === 'tag') openPad(); else if (near === 'contact') o.onContact(); else if ((near === 'press' || near === 'pressout') && PR) { const t = PR.act(near); me.position.set(t.x, 0, t.z); me.rotation.y = t.r; yaw = t.yaw; pitch = .2; vx = vz = 0; air = false; jvy = 0; dist = 1; } else if (near === 'player') { if(!musicOn){setMusic(true);mute.textContent='Mute';}changeMusic(transport.playing?(trk+1)%TRK.length:trk,true); } };
   const btn2 = btn.cloneNode(false); btn2.textContent = (DESK ? '[Q] ' : '') + '■ STOP'; btn2.hidden = true; btn2.style.bottom = 'calc(108px + env(safe-area-inset-bottom))'; if (DESK) { btn2.style.bottom = 'auto'; btn2.style.top = 'calc(64% + 46px)'; } btn.parentNode.appendChild(btn2); btn2.onclick=()=>changeMusic(trk,false);
   /* mouse wheel moves the camera closer or further */
   let camZ = 1, camZt = 1; on(cv, 'wheel', e => { e.preventDefault(); camZt = Math.max(.3, Math.min(1.5, camZt * Math.exp(Math.max(-120, Math.min(120, e.deltaY)) * .0016))); }, { passive: false });
@@ -1199,6 +1417,8 @@ const covered=(g,newer)=>{
     { let act = now - lookAt < 400 || CF.life > 0 || jx || jy || mvId !== null || lkId !== null || air || falling || chatOn; if (!act) for (const k in keys) if (keys[k]) { act = 1; break; } if (act) idleAt = now; if (!DESK && now - idleAt > 1500) { if (now - last < 30) return; } else if (minFrame && now - last < minFrame) return; }
     const dt = Math.min(.05, (now - last) / 1000); last = now; tm += dt; if (document.hidden) return;guestTick(now);
     let ix = jx + ((keys.d || keys.arrowright) ? 1 : 0) - ((keys.a || keys.arrowleft) ? 1 : 0), iy = jy + ((keys.s || keys.arrowdown) ? 1 : 0) - ((keys.w || keys.arrowup) ? 1 : 0);
+    if(falling&&gear)releaseGear();
+    if(gear==='guitar')ix=iy=0;
     let mag = Math.min(1, Math.hypot(ix, iy)); if (mag < .12 || falling) mag = 0; if (!jx && !jy && keys.alt) mag = Math.min(mag, .5); if (seat && seat.ph !== 'walk') { if (mag && seat.ph !== 'up') standUp(); mag = 0; }
     if(mag){if(spd>.1)learn(0);if(pendingSeat)cancelSeat();}if (mag && hint.classList.contains('tip') && !hint._t) hint._t = setTimeout(() => { hint.hidden = true; }, 1600);
     const want = !mag ? 0 : ((keys.shift&&!jx&&!jy)||Math.hypot(jx,jy)>=.95) ? SPRINT : mag < .55 ? WALK : WALK + (RUN - WALK) * Math.min(1, (mag - .55) / .35); let dvx = 0, dvz = 0;
@@ -1206,7 +1426,13 @@ const covered=(g,newer)=>{
     if (mag) { 
       const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw), mx = (rx * ix - fx * iy), mz = (rz * ix - fz * iy);
       const l = Math.hypot(mx, mz) || 1; dvx = mx / l * want; dvz = mz / l * want; }
-    { const ac = Math.min(1, dt * (air ? 4 : mag ? 11 : 15)); vx += (dvx - vx) * ac; vz += (dvz - vz) * ac; spd = Math.hypot(vx, vz); if (spd > .25) me.rotation.y = lerpA(me.rotation.y, Math.atan2(vx, vz), Math.min(1, dt * 14)); }
+    if(gear==='board'){
+      const turn=-ix*dt*(air?1.1:2.25);
+      heading+=turn;yaw+=turn;
+      if(!air)roll=Math.max(0,Math.min(8,roll+dt*(iy<-.12?-iy*5.4:iy>.12?-iy*10:-.92)));
+      pushMix+=((!air&&iy<-.12?1:0)-pushMix)*Math.min(1,dt*9);
+      me.rotation.y=heading;spd=roll;vx=Math.sin(heading)*roll;vz=Math.cos(heading)*roll;
+    }else { const ac = Math.min(1, dt * (air ? 4 : mag ? 11 : 15)); vx += (dvx - vx) * ac; vz += (dvz - vz) * ac; spd = Math.hypot(vx, vz); if (spd > .25) me.rotation.y = lerpA(me.rotation.y, Math.atan2(vx, vz), Math.min(1, dt * 14)); }
     if (!falling) { const X = me.position.x, Z = me.position.z; let gy = 0; for (let k = 0; k < COL.length; k++) { const c = COL[k]; if(seat&&c[4]===.433)continue;if (c[4] != null && c[4] > gy && c[4] <= me.position.y + .45 && X > c[0] - .2 && X < c[1] + .2 && Z > c[2] - .2 && Z < c[3] + .2) gy = c[4]; }
       if (air) { jvy -= 19 * dt; me.position.y += jvy * dt; if (jvy <= 0 && me.position.y <= gy) { me.position.y = gy; air = false; } }
       else if (me.position.y > gy + .05) { air = true; jvy = 0; AST.runw = 0; } else me.position.y = gy;
@@ -1219,7 +1445,8 @@ const covered=(g,newer)=>{
       const st = Math.hypot(x - px, z - pz); me.position.x = x; me.position.z = z;
       /* #1: check if player stepped into unloaded floor hole */
       if (me.position.y < .1 && x > HOLE.x0 + .3 && x < HOLE.x1 - .3 && z > HOLE.z0 + .3 && z < HOLE.z1 - .3) { falling = true; fallVy = -1.5; air = false; }
-      fpd += st; if (fpd > (spd > 3 ? 1.05 : .6)) { fpd = 0; fps = -fps; const f = FP[fpi++ % FP.length], a = me.rotation.y; f.position.x = x + Math.cos(a) * .14 * fps; f.position.z = z - Math.sin(a) * .14 * fps; f.rotation.z = a; } }
+      if(gear==='board'&&st<spd*dt*.2)roll=0;
+      if(gear!=='board')fpd += st; if (gear!=='board'&&fpd > (spd > 3 ? 1.05 : .6)) { fpd = 0; fps = -fps; const f = FP[fpi++ % FP.length], a = me.rotation.y; f.position.x = x + Math.cos(a) * .14 * fps; f.position.z = z - Math.sin(a) * .14 * fps; f.rotation.z = a; } }
     if (falling) {
       fallVy -= 20 * dt; me.position.y += fallVy * dt;
       if (me.position.y < -9.5 && !errShown) { errShown = true; ev('fall'); errBox.style.display = 'flex'; respT = setTimeout(respawn, 3200); }
@@ -1227,6 +1454,7 @@ const covered=(g,newer)=>{
     for (let k = 0; k < FP.length; k++) { const f = FP[k]; if (f.visible) { f.material.opacity -= dt * .07; if (f.material.opacity <= 0) f.visible = false; } }
 
     /* #5: pushable exhibits with spring-back */
+    if(gear!=='guitar'){stand.rotation.y=-Math.PI/2+.32*Math.sin(tm*.92);guitar.position.y=1.62+.065*Math.sin(tm*1.6);}
     for (let k = 0; k < PUSH.length; k++) {
       const p = PUSH[k], dx = p.bx + p.ox - me.position.x, dz = p.bz + p.oz - me.position.z, d = Math.hypot(dx, dz);
       if (!falling && me.position.y < 1.2 && d < 1.38 && spd > .3) { const f = (1.38 - d) * 14 + spd * 2.2; p.vx += (dx / (d || 1)) * f; p.vz += (dz / (d || 1)) * f; p.vy += 3.2; p.sp = 9; }
@@ -1255,6 +1483,15 @@ const covered=(g,newer)=>{
       talkWeight(me,!emote&&!seat&&!air&&!falling&&spd<.15&&dance<0);for (const k in w) { w[k] += (tw[k] - w[k]) * Math.min(1, dt * 10); A[k].setEffectiveWeight(w[k] * (1 - eW * .92) * (1 - aW * .88) * (1 - dW * .98)); }
       aW = poseAir(AIR, AST, air, jvy, falling, dt);
       ['jump', 'wave'].forEach(k => { if (A[k]) A[k].setEffectiveWeight(emote === A[k] ? eW : Math.min(A[k].getEffectiveWeight(), eW)); });
+      if(gear){
+        for(const k of ['idle','walk','run','wave','jump'])A[k]?.setEffectiveWeight(0);
+        for(const a of Object.values(AIR))a.setEffectiveWeight(0);
+        if(gear==='board'){
+          A.ride.setEffectiveWeight(1-pushMix);A.push.setEffectiveWeight(pushMix);
+        }else{
+          if(hitTime>0){hitTime=Math.max(0,hitTime-dt);pulseMeters(hitTime/.38,lastFret);}A.guitar.setEffectiveWeight(1);A.guitar.timeScale=hitTime>0?2.2:.32;
+        }
+      }
       gph = gait(A, w.walk, w.run, spd, gph, dt); mixer.update(dt);bindSeat(mixer,ND&&dance>=ND); }
     if(LV&&now-netT>100){netT=now;sendPose();}
     OTH.forEach(p => { const k = Math.min(1, dt * 10), g = p.grp; g.position.x += (p.x - g.position.x) * k; g.position.y += (p.y - g.position.y) * k; g.position.z += (p.z - g.position.z) * k; g.rotation.y = lerpA(g.rotation.y, p.r, k); p.cs += (p.s - p.cs) * k;
@@ -1304,8 +1541,8 @@ const covered=(g,newer)=>{
     const inSec = secIn; if (!secDone && me.position.x > HX + 1.6 && Math.abs(me.position.z) < 4.6) secFound();
     FAKE.forEach(m => { m.visible = !inSec; }); if (FKP) FKP.m.visible = !inSec;
     /* camera */
-    tgt.set(me.position.x, me.position.y + 1.55, me.position.z); const opi = Math.max(-.12, pitch), up = -.12 - Math.min(-.12, pitch), cp = Math.cos(opi); dir.set(Math.sin(yaw) * cp, Math.sin(opi), Math.cos(yaw) * cp);
-    camZ += (camZt - camZ) * Math.min(1, dt * 9); let dd = (cam.aspect < 1 ? 5.6 : 6.4) * camZ; ray.set(tgt, dir); ray.far = dd + .3; cameraHits.length=0;const hit = ray.intersectObjects(CAMSOLID,true,cameraHits)[0]; if (hit && !falling) dd = Math.max(.9, hit.distance - .3);
+    tgt.set(me.position.x, me.position.y + (gear==='guitar'?.68:gear==='board'?1.05:1.55), me.position.z); const opi = Math.max(-.12, pitch), up = -.12 - Math.min(-.12, pitch), cp = Math.cos(opi); dir.set(Math.sin(yaw) * cp, Math.sin(opi), Math.cos(yaw) * cp);
+    camZ += (camZt - camZ) * Math.min(1, dt * 9); let dd = (gear==='guitar'?(DESK?3.12:2.85):gear==='board'?4.15:cam.aspect < 1 ? 5.6 : 6.4) * camZ; ray.set(tgt, dir); ray.far = dd + .3; cameraHits.length=0;const hit = ray.intersectObjects(CAMSOLID,true,cameraHits)[0]; if (hit && !falling) dd = Math.max(.9, hit.distance - .3);
     /* inside the secret room the hidden fake wall still stops the camera, so it never flies out into the hall */
     if (inSec && dir.x < -.01) dd = Math.min(dd, Math.max(.9, (HX + .95 - tgt.x) / dir.x));
     if (now - oclT > 90) { oclT = now;
@@ -1351,7 +1588,7 @@ const covered=(g,newer)=>{
     { const pm = near === 'player'; if (btn2.hidden === (pm && transport.playing)) btn2.hidden = !(pm && transport.playing); if (pm) { const t = KE + (transport.playing ? '⏭ NEXT TRACK' : '♪ PLAY MUSIC'); if (btn.textContent !== t) btn.textContent = t; } }
     const nn=chatOn||dcb?null:choose();
     if(!DESK){
-      const base=npill&&!RN?104:62;
+      const base=gear==='guitar'?18:npill&&!RN?104:62;
       btn.style.bottom='calc('+base+'px + env(safe-area-inset-bottom))';
       btn2.style.bottom='calc('+(base+42)+'px + env(safe-area-inset-bottom))';
       btn.style.maxWidth='calc(100% - 176px)';btn.style.font='bold 12px Tahoma,Arial';btn.style.padding='0 5px';
@@ -1359,7 +1596,9 @@ const covered=(g,newer)=>{
     if(RN||chatOn||dcb)btn2.hidden=true;
     if (me.position.y > 14.7 && me.position.z < -29.8 && !topSent) { topSent = true; ev('top'); } if (artNear) { artT += dt; if (artT > 25) { artT = -60; ev('art'); } } else if (artT > 0) artT = 0;
     if (nn !== near) { near = nn;
-      if (near === 'contact') { btn.hidden = false; btn.textContent = KE + 'OPEN CONTACT ↗'; }
+      const gearLabel={guitar:'TAKE GUITAR',board:'RIDE SKATEBOARD',return:'RETURN GUITAR',dismount:'DISMOUNT'}[near];
+      if(gearLabel){btn.hidden=false;btn.textContent=KE+gearLabel;}
+      else if (near === 'contact') { btn.hidden = false; btn.textContent = KE + 'OPEN CONTACT ↗'; }
       else if (near === 'press' || near === 'pressout') { btn.hidden = false; btn.textContent = KE + PR.label(near); }
       else if(near==='player'){btn.hidden=false;btn.textContent=KE+(transport.playing?'⏭ NEXT TRACK':'♪ PLAY MUSIC');}else if(near==='sofa'){btn.hidden=false;btn.textContent=KE+(seat?'STAND UP':seats.every(Boolean)?'OCCUPIED':'SIT DOWN');}
       else if (near === 'npc') { btn.hidden = false; btn.textContent = KE + 'TALK TO JILROCK.EXE'; } else if (near === 'tag') { btn.hidden = false; btn.textContent = KE + '✎ DRAW ON THE WALL'; }
@@ -1374,6 +1613,6 @@ const covered=(g,newer)=>{
       else { btn.style.left = btn2.style.left = '50%'; btn.style.transform = btn2.style.transform = 'translateX(-50%)'; btn.style.top = '64%'; btn2.style.top = 'calc(64% + 46px)'; } }
     if (DG.on) { const tB = performance.now(); rd.render(sc, cam); dgFrame(now, tA, tB, performance.now()); } else rd.render(sc, cam); };
   requestAnimationFrame(loop);
-  if (o.debug) o.debug({ DG,course,route:()=>routeId, dgToggle, gpu: GPUN, weak: WEAK, me, cam, P, rd, gv, vidMesh, VP, sit: () => btn.onclick(), state: () => ({ seat: seat ? seat.ph : '', route: ROUTE_N, chat: [...clog.children].map(d => d.textContent), oair: [...OTH.values()].map(p => p.air), npc: NPC && [+NPC.grp.position.x.toFixed(1), +NPC.grp.position.z.toFixed(1), npcT.a], tags: WF.tags.map(g => g.s), nick: me._nick, others: [...OTH.values()].map(p => [+p.grp.position.x.toFixed(1), +p.grp.position.z.toFixed(1)]), air, x: me.position.x, y: me.position.y, z: me.position.z, spd, yaw, ready, wireOn, musicOn, falling, near: near && (near.w ? near.w.t : near), dance, dW, odance: [...OTH.values()].map(p => [p.dn, +(p.dw || 0).toFixed(2)]), art: artNear && artNear.w.k, vidOn: !!(cur && cur.mesh.visible), pool: VP.map(q => [q.art && q.art.w.k, q.v.readyState]), w }), set: (a, b) => { jx = a; jy = b; }, plats: () => COL.filter(c => c[5] != null).map(c => c.slice()), tp: (x, y, z) => { me.position.set(x, y, z); vx = vz = 0; air = false; jvy = 0; falling = false; }, dance: startDance, npcAct: (a2, sp, x, z, r) => { npcT = { x: x == null ? npcT.x : x, z: z == null ? npcT.z : z, r: r == null ? npcT.r : r, s: sp || 0, a: a2 }; }, look: (a, b) => { yaw = a; if (b != null) pitch = b; }, setWire, setMusic, respawn, npcSay: t => { if (NPC) NPC.bub.say(t); }, kick: () => { PUSH.forEach(p => { p.vx = 4; p.vz = -3; p.vy = 2; p.sp = 8; }); } });
-  return () => { alive=false;qGen++;clearTimeout(qT);clearInterval(tyT);clearInterval(clockTimer);clearTimeout(draftTimer);tools.remove();lkHint.remove();if (PR) PR.dispose(); db.remove(); fsb.remove(); fsx.remove(); hud.remove(); if (gt) gt.style.display = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} pad.remove(); dlg.remove(); clog.remove(); cbtn.remove(); clearTimeout(questionPendingTimer);panel.remove();cbar.remove(); chist.remove(); if (npill) npill.remove();  clearTimeout(noteT); if (ws) try { ws.close(); } catch (e) {} clearTimeout(respT); setMusic(false); if (actx) try { actx.close(); } catch (e) {} wbtn.remove(); btn2.remove(); errBox.remove(); offs.forEach(f => f()); if (gv) { VP.forEach(q => { q.v.pause(); q.v.removeAttribute('src'); q.v.load(); }); } VP.forEach(q => q.tex.dispose()); cache.forEach(c=>sc.add(c.staticP,c.dynamicP));sc.traverse(m => { try { if (m.geometry) m.geometry.dispose(); (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach(q => { if (q.map && q.map.dispose) q.map.dispose(); q.dispose(); }); } catch (e) {} }); rd.dispose(); try { rd.forceContextLoss(); } catch (e) {} };
+  if (o.debug) o.debug({ DG,course,route:()=>routeId, dgToggle, gpu: GPUN, weak: WEAK, me, cam, P, rd, gv, vidMesh, VP, sit: () => btn.onclick(), state: () => ({ gear,gearReady,activeChord,roll,running:!!RN,secIn,seat: seat ? seat.ph : '', route: ROUTE_N, chat: [...clog.children].map(d => d.textContent), oair: [...OTH.values()].map(p => p.air), npc: NPC && [+NPC.grp.position.x.toFixed(1), +NPC.grp.position.z.toFixed(1), npcT.a], tags: WF.tags.map(g => g.s), nick: me._nick, others: [...OTH.values()].map(p => [+p.grp.position.x.toFixed(1), +p.grp.position.z.toFixed(1)]), air, x: me.position.x, y: me.position.y, z: me.position.z, spd, yaw, ready, wireOn, musicOn, falling, near: near && (near.w ? near.w.t : near), dance, dW, odance: [...OTH.values()].map(p => [p.dn, +(p.dw || 0).toFixed(2)]), art: artNear && artNear.w.k, vidOn: !!(cur && cur.mesh.visible), pool: VP.map(q => [q.art && q.art.w.k, q.v.readyState]), w }), set: (a, b) => { jx = a; jy = b; }, plats: () => COL.filter(c => c[5] != null).map(c => c.slice()), tp: (x, y, z) => { me.position.set(x, y, z); vx = vz = 0; air = false; jvy = 0; falling = false; }, dance: startDance, npcAct: (a2, sp, x, z, r) => { npcT = { x: x == null ? npcT.x : x, z: z == null ? npcT.z : z, r: r == null ? npcT.r : r, s: sp || 0, a: a2 }; }, look: (a, b) => { yaw = a; if (b != null) pitch = b; }, setWire, setMusic, respawn, npcSay: t => { if (NPC) NPC.bub.say(t); }, kick: () => { PUSH.forEach(p => { p.vx = 4; p.vz = -3; p.vy = 2; p.sp = 8; }); } });
+  return () => { alive=false;dampStrings();pads.remove();qGen++;clearTimeout(qT);clearInterval(tyT);clearInterval(clockTimer);clearTimeout(draftTimer);tools.remove();lkHint.remove();if (PR) PR.dispose(); db.remove(); fsb.remove(); fsx.remove(); hud.remove(); if (gt) gt.style.display = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} pad.remove(); dlg.remove(); clog.remove(); cbtn.remove(); clearTimeout(questionPendingTimer);panel.remove();cbar.remove(); chist.remove(); if (npill) npill.remove();  clearTimeout(noteT); if (ws) try { ws.close(); } catch (e) {} clearTimeout(respT); setMusic(false); if (actx) try { actx.close(); } catch (e) {} wbtn.remove(); btn2.remove(); errBox.remove(); offs.forEach(f => f()); if (gv) { VP.forEach(q => { q.v.pause(); q.v.removeAttribute('src'); q.v.load(); }); } VP.forEach(q => q.tex.dispose()); cache.forEach(c=>sc.add(c.staticP,c.dynamicP));sc.traverse(m => { try { if (m.geometry) m.geometry.dispose(); (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach(q => { if (q.map && q.map.dispose) q.map.dispose(); q.dispose(); }); } catch (e) {} }); rd.dispose(); try { rd.forceContextLoss(); } catch (e) {} };
 };
