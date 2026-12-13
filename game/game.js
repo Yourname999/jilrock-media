@@ -460,31 +460,31 @@ window.JLGame = function (o) {
   /* dances: clips from dances.json (loaded on first use). DANCE picks a random one, never the same twice in a row; pressing again changes it;
      moving or jumping ends it. Other players see the same dance: its number travels in the speed field of the position message as a negative value
      (a dancer stands still, so real speed is 0), which needs no server change. */
-  let DNC = null, DNK = [], ND = 0, dnLoad = null, sWant = false, seat = null, dance = -1, dLast = -1, dAct = null, dW = 0, dWant = false;
+  let DNC = null, DNK = [], ND = 0, dnLoad = null, sWant = false, seat = null, dance = -1, dLast = -1, dAct = null, dPrev = null, dFade = 0, dW = 0, dWant = false;
   const loadDances = () => dnLoad || (dnLoad = Promise.all([fetch(o.base + 'dances.json').then(r => r.json()), fetch(o.base + 'sits.json').then(r => r.json())]).then(([j0, j1]) => { ND = Object.keys(j0).length; const j = Object.assign({}, j0, j1); DNK = Object.keys(j); DNC = DNK.map(k => { const c = j[k], clip = new T.AnimationClip('dn_' + k, c.d, c.tr.map(t => /quaternion$/.test(t.n) ? new T.QuaternionKeyframeTrack(t.n, t.t, t.v) : new T.VectorKeyframeTrack(t.n, t.t, t.v))); clip.tracks.forEach(t => t.setInterpolation(T.InterpolateLinear)); return clip; }); if (dWant && alive) { dWant = false; startDance(); } if (sWant && alive) { sWant = false; sitDown(); } }).catch(() => { dnLoad = null; }));
-  const dnAct = (mx, i) => { const a = mx.clipAction(DNC[i]); a.reset(); const once = ND && i >= ND + 3; a.setLoop(once ? T.LoopOnce : T.LoopRepeat, once ? 1 : Infinity); a.clampWhenFinished = once; a.timeScale = i === ND + 3 ? 1.45 : i === ND + 4 ? 1.2 : 1; a.setEffectiveWeight(0); a.play(); return a; };
+  const dnAct = (mx, i) => { const a = mx.clipAction(DNC[i]); a.reset(); const once = ND && i >= ND + 3; a.setLoop(once ? T.LoopOnce : T.LoopRepeat, once ? 1 : Infinity); a.clampWhenFinished = once; a.timeScale = i === ND + 3 ? 1.15 : i === ND + 4 ? 1.2 : 1; a.setEffectiveWeight(0); a.play(); return a; };
   const stopDance = () => { dance = -1; dWant = false; sWant = false; };
   /* the sofa. SIT DOWN: the visitor walks to the free cushion nearer to them, turns round, and sits down with a real sit-down clip
      (its forward hip motion carries them back onto the cushion); a seated loop follows. STAND UP, a move key or jump plays the stand-up
      clip and gives control back where the hips ended. Sitting clips sit after the dances in the same list (sit, wait, laugh, down, up),
      so other players see every step. The model is lifted by SEATY in step with how low the hips are, so it rests on the cushion. */
-  const SOFA = { x: 11.6, z: 19.62, seats: [-.7, .7] }, SEATY = .3, HST = 104, HSIT = 61, SPRINT = 6.4;
-  const playD = i => { if (dAct) dAct.stop(); dance = dLast = i; emote = null; dAct = dnAct(mixer, i); dAct.setEffectiveWeight(dW); };
+  const SOFA = { x: 11.6, z: 19.72, seats: [-.7, .7] }, SEATY = .22, HST = 104, HSIT = 61, SPRINT = 6.4;
+  const playD = (i, fade = .28) => { if (dPrev) { dPrev.stop(); dPrev = null; } if (dAct && fade > 0) { dPrev = dAct; dFade = fade; } else { if (dAct) dAct.stop(); dFade = 0; } dance = dLast = i; emote = null; dAct = dnAct(mixer, i); dAct.setEffectiveWeight(dPrev ? 0 : dW); };
   const sitDown = () => { if (!ready || falling || air || chatOn || seat) return; if (!DNC) { sWant = true; loadDances(); return; }
     const sx = SOFA.seats.map(d => SOFA.x + d).sort((a, b) => Math.abs(a - me.position.x) - Math.abs(b - me.position.x))[0];
     const hb = mixer.getRoot().getObjectByName('mixamorigHips'), k = hb ? (hb.getWorldPosition(v3).y - me.position.y) / hb.position.y : .0095;
     seat = { x: sx, ph: 'walk', t: 0, off: DNC[ND + 3].tracks[0].values[2] * k }; };
-  const standUp = () => { if (!seat) return; if (seat.ph === 'walk') { seat = null; return; } if (seat.ph === 'up') return; seat.ph = 'up'; seat.t = 0; playD(ND + 4); };
+  const standUp = () => { if (!seat) return; if (seat.ph === 'walk') { seat = null; return; } if (seat.ph === 'up') return; seat.ph = 'up'; seat.t = 0; playD(ND + 4, .22); };
   /* runs every frame after movement: drives the walk, the turn and the clips */
   const seatTick = (dt, mag) => { if (!seat) return 0; const S = seat; S.t += dt;
-    if (S.ph === 'walk') { if (mag || air || falling) { seat = null; return 0; } const fz = Math.min(18.82, SOFA.z - S.off - .02), dx = S.x - me.position.x, dz = fz - me.position.z, l = Math.hypot(dx, dz);
+    if (S.ph === 'walk') { if (mag || air || falling) { seat = null; return 0; } const fz = Math.min(18.88, SOFA.z - S.off - .02), dx = S.x - me.position.x, dz = fz - me.position.z, l = Math.hypot(dx, dz);
       if (l < .1 || S.t > 4) { S.ph = 'turn'; S.t = 0; S.z0 = me.position.z; S.x0 = me.position.x; vx = vz = 0; return 0; } const v = Math.min(WALK, l * 3 + .5); return [dx / l * v, dz / l * v]; }
     vx = vz = 0; spd = 0; me.position.y = 0;
-    if (S.ph === 'turn') { const u = Math.min(1, S.t / .45); me.position.x = S.x0 + (S.x - S.x0) * u; me.position.z = S.z0 + (SOFA.z - S.off - S.z0) * u; me.rotation.y = lerpA(me.rotation.y, Math.PI, Math.min(1, dt * 12)); yaw = lerpA(yaw, Math.PI, Math.min(1, dt * 3));
-      if (u >= 1) { S.ph = 'down'; S.t = 0; me.rotation.y = Math.PI; me.position.set(S.x, 0, SOFA.z); playD(ND + 3); } return 0; }
-    me.position.x = S.x; me.position.z = SOFA.z; me.rotation.y = Math.PI;
-    if (S.ph === 'down') { yaw = lerpA(yaw, Math.PI, Math.min(1, dt * 3)); pitch += (.12 - pitch) * Math.min(1, dt * 3); if (dAct && dAct.time >= DNC[ND + 3].duration - .02) { S.ph = 'sit'; S.t = 0; playD(ND + (Math.random() < .7 ? 0 : 1)); } return 0; }
-    if (S.ph === 'up' && dAct && dAct.time >= DNC[ND + 4].duration - .02) { const hb = mixer.getRoot().getObjectByName('mixamorigHips'); hb.getWorldPosition(v3); dAct.stop(); dAct = null; dW = 0; dance = -1; seat = null; mixer.getRoot().position.y = 0; me.position.set(v3.x, 0, v3.z); }
+    if (S.ph === 'turn') { const u = Math.min(1, S.t / .4); me.position.x = S.x0 + (S.x - S.x0) * u; me.position.z = S.z0 + (SOFA.z - S.off - S.z0) * u; me.rotation.y = lerpA(me.rotation.y, Math.PI, Math.min(1, dt * 13)); yaw = lerpA(yaw, Math.PI - .38, Math.min(1, dt * 3));
+      if (u >= 1) { S.ph = 'down'; S.t = 0; me.rotation.y = Math.PI; playD(ND + 3, 0); } return 0; }
+    me.position.x = S.x; me.position.z = S.ph === 'down' ? SOFA.z - S.off * (1 - dW) : SOFA.z; me.rotation.y = Math.PI;
+    if (S.ph === 'down') { yaw = lerpA(yaw, Math.PI - .38, Math.min(1, dt * 3)); pitch += (.14 - pitch) * Math.min(1, dt * 3); if (dAct && dAct.time >= DNC[ND + 3].duration - .26) { S.ph = 'sit'; S.t = 0; playD(ND + (Math.random() < .7 ? 0 : 1), .28); } return 0; }
+    if (S.ph === 'up' && dAct && dAct.time >= DNC[ND + 4].duration - .02) { const hb = mixer.getRoot().getObjectByName('mixamorigHips'); hb.getWorldPosition(v3); if (dPrev) { dPrev.stop(); dPrev = null; } dAct.stop(); dAct = null; dFade = 0; dW = 0; dance = -1; seat = null; mixer.getRoot().position.y = 0; me.position.set(v3.x, 0, v3.z); }
     return 0; };
   const startDance = () => { if (!ready || falling || air || chatOn || seat) return; if (!DNC) { dWant = true; loadDances(); return; } seat = null; let i = Math.floor(Math.random() * ND); if (ND > 1 && i === dLast) i = (i + 1 + Math.floor(Math.random() * (ND - 1))) % ND;
     if (dAct) dAct.stop(); dance = dLast = i; emote = null; dAct = dnAct(mixer, i); dAct.setEffectiveWeight(dW); };
@@ -755,7 +755,10 @@ window.JLGame = function (o) {
     if (musicOn) mpTime += dt; lcd(Math.floor(mpTime)); mpKnob.position.x = -1.55 + ((mpTime % 30) / 30) * 3.1; { const pu = eqActive ? 1 + Math.abs(Math.sin(tm * 9)) * .16 : 1; for (let k = 0; k < CONE.length; k++) CONE[k].scale.set(1, pu * pu, 1); }
     if (mixer) { const tw = { idle: Math.max(0, 1 - spd / 1.2), run: Math.max(0, Math.min(1, (spd - WALK) / (RUN - WALK - 1.2))) }; tw.walk = Math.max(0, 1 - tw.idle - tw.run);
       eW += ((emote ? 1 : 0) - eW) * Math.min(1, dt * 10); if (emote && spd > 1 && emote !== A.jump) { emote = null; }
-      if (dance >= 0 && (spd > .6 || air || falling)) stopDance(); dW += ((dance >= 0 ? 1 : 0) - dW) * Math.min(1, dt * 8); if (dAct) { dAct.setEffectiveWeight(dW); if (dance < 0 && dW < .02) { dAct.stop(); dAct = null; dW = 0; } } { const sr = mixer.getRoot(), hb = sr._hb || (sr._hb = sr.getObjectByName('mixamorigHips')); sr.position.y = ND && dance >= ND && hb ? SEATY * Math.max(0, Math.min(1, (HST - hb.position.y) / (HST - HSIT))) : 0; }
+      if (dance >= 0 && (spd > .6 || air || falling)) stopDance(); dW += ((dance >= 0 ? 1 : 0) - dW) * Math.min(1, dt * (seat ? 14 : 8));
+      if (dPrev) { dFade -= dt; const fu = Math.max(0, dFade / .28); dPrev.setEffectiveWeight(dW * fu); if (dAct) dAct.setEffectiveWeight(dW * (1 - fu)); if (dFade <= 0) { dPrev.stop(); dPrev = null; } }
+      else if (dAct) { dAct.setEffectiveWeight(dW); if (dance < 0 && dW < .02) { dAct.stop(); dAct = null; dW = 0; } }
+      { const sr = mixer.getRoot(), hb = sr._hb || (sr._hb = sr.getObjectByName('mixamorigHips')); sr.position.y = ND && dance >= ND && hb ? SEATY * Math.max(0, Math.min(1, (HST - hb.position.y) / (HST - HSIT))) : 0; }
       for (const k in w) { w[k] += (tw[k] - w[k]) * Math.min(1, dt * 10); A[k].setEffectiveWeight(w[k] * (1 - eW * .92) * (1 - aW * .88) * (1 - dW * .98)); }
       aW = poseAir(AIR, AST, air, jvy, falling, dt);
       ['jump', 'wave'].forEach(k => { if (A[k]) A[k].setEffectiveWeight(emote === A[k] ? eW : Math.min(A[k].getEffectiveWeight(), eW)); });
