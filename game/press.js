@@ -7,7 +7,7 @@ window.JLPress = function (ctx) {
   /* room footprint: built right behind the hall's east wall (x = 16..16.6), which is the room's own west wall; no level change */
   const R = { x0: 16.6, x1: 38.6, z0: -19.8, z1: -6.2 }, RX = (R.x0 + R.x1) / 2, RZ = (R.z0 + R.z1) / 2;
   /* gallery door: east wall between two film windows (x = 16, z = -10.5), faces -x */
-  const GD = { x: 16, z: -10.5 };
+  const GD = { x: 16, z: (ctx.PG && ctx.PG.z) || -10.5 };
   const own = [], mats = [], texs = [];
   const lam = c => { const m = new T.MeshLambertMaterial({ color: c }); mats.push(m); return m; };
   const bas = c => { const m = new T.MeshBasicMaterial({ color: c }); mats.push(m); return m; };
@@ -19,19 +19,39 @@ window.JLPress = function (ctx) {
   const plate = (txt, w, h, bg, fg) => ctex(1024, Math.round(1024 * h / w), (c, cv) => { const H = cv.height; c.fillStyle = bg; c.fillRect(0, 0, 1024, H); c.fillStyle = fg; c.font = '700 ' + Math.round(H * .46) + 'px "JetBrains Mono", monospace'; c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillText(txt, 512, H / 2 + 2); });
 
   /* a door that swings open by itself: ink frame with a dark opening, ivory leaf on a hinge, navy sign above */
-  /* the door: sits in the real opening of the hall wall (1.9 m wide, 3 m tall, wall 0.6 m thick). Ivory casing with ink outlines on both
-     faces, a full-size leaf with two inset panels and a lime handle, hinged on one side; it swings into the press room when someone comes near. */
+  /* the way in: an opening in the hall's east wall (built by game.js from ctx.PG), dressed by variant ctx.PV.
+     1 = a Windows 98 window: bevelled grey frame with a navy title bar PRESS.EXE and _ [] x, you walk through the window.
+     2 = a wide passage up to the navy band, ink outline, path on the band.  3 = a yellow folder icon with a tab, label on the tab. */
   const inkL = new T.LineBasicMaterial({ color: 0x10110E }); mats.push(inkL);
   const ebx = (w, h, d, m, x, y, z, par) => { const g = new T.BoxGeometry(w, h, d), o = mesh(g, m, x, y, z, 0, par); o.add(new T.LineSegments(new T.EdgesGeometry(g, 30), inkL)); return o; };
-  const door = (x, z, ry, label) => { const dg = add(new T.Group()); dg.position.set(x, 0, z); dg.rotation.y = ry; const iv = lam(0xD6D6CB), lv = lam(0xC9C9BE);
-    [.33, -.33].forEach(f => { ebx(.16, 3.16, .06, iv, -1.03, 1.58, f, dg); ebx(.16, 3.16, .06, iv, 1.03, 1.58, f, dg); ebx(2.22, .16, .06, iv, 0, 3.08, f, dg); });
-    const pv = new T.Group(); pv.position.set(-.95, 0, 0); dg.add(pv);
-    ebx(1.9, 3, .07, lv, .95, 1.5, 0, pv);
-    [.04, -.04].forEach(f => { ebx(1.42, 1.05, .02, iv, .95, 2.2, f * 1.1, pv); ebx(1.42, 1.15, .02, iv, .95, .85, f * 1.1, pv); [.09, -.09].forEach(h => ebx(.3, .05, .05, bas(0xC8FF16), 1.6, 1.5, h, pv)); });
-    const sg = new T.Mesh(new T.PlaneGeometry(2.4, .5), new T.MeshBasicMaterial({ map: bar(label, 2.4, .5) })); mats.push(sg.material); sg.position.set(0, 3.55, .37); dg.add(sg);
-    return pv; };
-  const swing = (pv, open) => { const t = open ? 1.75 : 0; pv.rotation.y += (t - pv.rotation.y) * .12; };
-  const dGal = door(GD.x + .3, GD.z, -Math.PI / 2, 'PRESS.EXE');
+  const tbar = (txt, w, h, btns) => ctex(2048, Math.round(2048 * h / w), (c, cv2) => { const H = cv2.height, k = H / 64; c.fillStyle = '#000660'; c.fillRect(0, 0, 2048, H); c.fillStyle = '#fff'; c.font = '900 ' + Math.round(H * .44) + 'px Archivo, sans-serif'; c.textBaseline = 'middle'; c.fillText(txt, H * .3, H / 2 + 2);
+    if (btns) ['_', '□', '×'].forEach((b, q) => { const bx = 2048 - (3 - q) * H * .78 - H * .12, bw = H * .7, by = H * .14, bh = H * .72; c.fillStyle = '#D6D6CB'; c.fillRect(bx, by, bw, bh); c.fillStyle = '#fff'; c.fillRect(bx, by, bw, 3 * k); c.fillRect(bx, by, 3 * k, bh); c.fillStyle = '#77776e'; c.fillRect(bx, by + bh - 3 * k, bw, 3 * k); c.fillRect(bx + bw - 3 * k, by, 3 * k, bh); c.fillStyle = '#10110E'; c.textAlign = 'center'; c.font = '900 ' + Math.round(H * .5) + 'px Archivo, sans-serif'; c.fillText(b, bx + bw / 2, H / 2 + 2); c.textAlign = 'left'; }); });
+  const plane = (tex, w, h, x, y, z, par) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex })); mats.push(m.material); m.position.set(x, y, z); par.add(m); return m; };
+  const portal = () => { const PG = ctx.PG || { hw: 1.9, h: 4.4 }, PV = ctx.PV || 1, hw = PG.hw, h = PG.h;
+    /* local frame: x along the wall (= -world z), y up, +z towards the hall; both faces get the dressing (the room side mirrored) */
+    [1, -1].forEach(side => { const g = add(new T.Group()); g.position.set(GD.x + .3 - side * .31, 0, GD.z); g.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      if (PV === 1) { const F = .26, gr = lam(0xD6D6CB), wh = bas(0xffffff), dk = lam(0x77776E);
+        ebx(F, h + F, .12, gr, -hw - F / 2, (h + F) / 2, .06, g); ebx(F, h + F, .12, gr, hw + F / 2, (h + F) / 2, .06, g); ebx(2 * hw + 2 * F, F, .12, gr, 0, h + .62 + F / 2, .06, g);
+        mesh(new T.BoxGeometry(.04, h, .02), wh, -hw - F + .03, h / 2, .13, 0, g); mesh(new T.BoxGeometry(.04, h, .02), dk, hw + F - .03, h / 2, .13, 0, g);
+        plane(tbar('▣ PRESS.EXE', 2 * hw + .1, .62, 1), 2 * hw + .1, .62, 0, h + .31, .125, g);
+        mesh(new T.BoxGeometry(2 * hw + 2 * F, .62, .1), bas(0x000660), 0, h + .31, .05, 0, g); }
+      else if (PV === 2) { const F = .24, gr = lam(0xD6D6CB), wh = bas(0xffffff), dk = bas(0x77776E), nv = bas(0x000660), TH = .62;
+        /* grey window frame posts with a light and a dark bevel line, title bar with buttons across the top, navy sill on the floor */
+        ebx(F, h, .1, gr, -hw - F / 2, h / 2, .05, g); ebx(F, h, .1, gr, hw + F / 2, h / 2, .05, g);
+        mesh(new T.BoxGeometry(.035, h, .02), wh, -hw - F + .04, h / 2, .11, 0, g); mesh(new T.BoxGeometry(.035, h, .02), dk, -hw - .04, h / 2, .11, 0, g);
+        mesh(new T.BoxGeometry(.035, h, .02), wh, hw + .04, h / 2, .11, 0, g); mesh(new T.BoxGeometry(.035, h, .02), dk, hw + F - .04, h / 2, .11, 0, g);
+        ebx(2 * hw + 2 * F, TH, .1, nv, 0, h + TH / 2, .05, g);
+        plane(tbar(side > 0 ? '▣ C:\\JILROCK\\PRESS' : '▣ C:\\JILROCK\\GALLERY', 2 * hw + 2 * F - .08, TH - .08, 1), 2 * hw + 2 * F - .08, TH - .08, 0, h + TH / 2, .105, g);
+        if (side > 0) mesh(new T.BoxGeometry(2 * hw, .03, .62), nv, 0, .015, -.31, 0, g); }
+      else { const y = lam(0xFFD84A), t = PG.tab, F = .22;
+        ebx(F, h, .12, y, -hw - F / 2, h / 2, .06, g); ebx(F, h, .12, y, hw + F / 2, h / 2, .06, g);
+        const tz0 = side > 0 ? t[0] : -t[1], tz1 = side > 0 ? t[1] : -t[0], L0 = tz0 + hw + F, L1 = hw + F - tz1;
+        ebx(L0, F, .12, y, -hw - F + L0 / 2, h + F / 2, .06, g); ebx(L1, F, .12, y, tz1 + L1 / 2, h + F / 2, .06, g);
+        ebx(F, t[2] + F, .12, y, tz0 - F / 2, h + (t[2] + F) / 2, .06, g); ebx(tz1 - tz0 + 2 * F, F, .12, y, (tz0 + tz1) / 2, h + t[2] + F / 2, .06, g); ebx(F, t[2] + F, .12, y, tz1 + F / 2, h + (t[2] + F) / 2, .06, g);
+        plane(plate(side > 0 ? 'PRESS' : 'GALLERY', tz1 - tz0, .42, '#FFD84A', '#10110E'), tz1 - tz0, .42, (tz0 + tz1) / 2, h + .2, .02, g); } }); };
+  portal();
+  /* inside the room, over the way out */
+  { const PGh = (ctx.PG || { h: 4.4 }).h; if ((ctx.PV || 1) !== 2) { const sg = new T.Mesh(new T.PlaneGeometry(2.4, .5), new T.MeshBasicMaterial({ map: bar('← GALLERY.EXE', 2.4, .5) })); mats.push(sg.material); sg.position.set(GD.x + .62, Math.min(5.9, PGh + 1.2), GD.z); sg.rotation.y = Math.PI / 2; add(sg); } }
 
   /* ---------- the room (built on first entry) ----------
      Same look as the main hall: open sky, the world grid as the floor, ivory walls with a navy top band and ink skirting,
@@ -40,7 +60,7 @@ window.JLPress = function (ctx) {
   const resolve = s => { s = s.replace('{CDN}', CDN); return /^(https?:|\/|blob:|data:)/.test(s) ? s : base + s; };
   const ld = new T.TextureLoader();
   const ttl = (txt, x, z, ry, w) => { const m = new T.Mesh(new T.PlaneGeometry(w, .58), new T.MeshBasicMaterial({ map: ctex(2048, Math.round(2048 * .58 / w), (c, cv2) => { const H = cv2.height, k = H / 64; c.fillStyle = '#000660'; c.fillRect(0, 0, 2048, H); c.fillStyle = '#fff'; c.font = '900 ' + Math.round(38 * k) + 'px Archivo, sans-serif'; c.textBaseline = 'middle'; c.fillText('▣ ' + txt, 20 * k, H / 2 + 2);
-      ['_', '□', '×'].forEach((b, q) => { const bx = 2048 - (3 - q) * 62 * k - 8 * k, bw = 54 * k, by = 8 * k, bh = H - 16 * k; c.fillStyle = '#D6D6CB'; c.fillRect(bx, by, bw, bh); c.fillStyle = '#fff'; c.fillRect(bx, by, bw, 3 * k); c.fillRect(bx, by, 3 * k, bh); c.fillStyle = '#77776e'; c.fillRect(bx, by + bh - 3 * k, bw, 3 * k); c.fillRect(bx + bw - 3 * k, by, 3 * k, bh); c.fillStyle = '#10110E'; c.textAlign = 'center'; c.font = '900 ' + Math.round(34 * k) + 'px Archivo, sans-serif'; c.fillText(b, bx + bw / 2, H / 2 + 2); c.textAlign = 'left'; }); }) }));
+      ['_', '□', '×'].forEach((b, q) => { const bx = 2048 - (3 - q) * H * .78 - H * .12, bw = H * .7, by = H * .14, bh = H * .72; c.fillStyle = '#D6D6CB'; c.fillRect(bx, by, bw, bh); c.fillStyle = '#fff'; c.fillRect(bx, by, bw, 3 * k); c.fillRect(bx, by, 3 * k, bh); c.fillStyle = '#77776e'; c.fillRect(bx, by + bh - 3 * k, bw, 3 * k); c.fillRect(bx + bw - 3 * k, by, 3 * k, bh); c.fillStyle = '#10110E'; c.textAlign = 'center'; c.font = '900 ' + Math.round(H * .5) + 'px Archivo, sans-serif'; c.fillText(b, bx + bw / 2, H / 2 + 2); c.textAlign = 'left'; }); }) }));
     mats.push(m.material); m.position.set(x + Math.sin(ry) * .05, WH - .35, z + Math.cos(ry) * .05); m.rotation.y = ry; add(m); };
   /* a gallery film window: ink outline, ivory body, grey title strip, then the picture on its own plane (w x h = natural aspect) */
   const TB = .3, PD = .06;
@@ -65,8 +85,6 @@ window.JLPress = function (ctx) {
     const wall = (x, z, w, d) => { const u = (n++) * .001, m = mesh(new T.BoxGeometry(w, WH, d), wm, x, WH / 2, z); CAMSOLID.push(m); COL.push([x - w / 2, x + w / 2, z - d / 2, z + d / 2, WH]); mesh(new T.BoxGeometry(w + .06 + u, .7, d + .06 + u), band, x, WH - .33 + u / 2, z); mesh(new T.BoxGeometry(w + .04 + u, .12 + u, d + .04 + u), ink, x, .06 + u / 2, z); };
     mats.push(band); wall(RX + t / 2, R.z0 - t / 2, W + t, t); wall(RX + t / 2, R.z1 + t / 2, W + t, t); wall(R.x1 + t / 2, RZ, t, D);
     ttl('C:\\JILROCK\\PRESS\\SHIBUYA_2023', RX, R.z0, 0, 12); ttl('C:\\JILROCK\\PRESS\\SHIBUYA_2023', RX, R.z1, Math.PI, 12); ttl('C:\\JILROCK\\PRESS\\TV_NEWS_2020', R.x1, RZ, -Math.PI / 2, 9);
-    /* inside face of the doorway: dark jamb and a sign back to the hall */
-    { const sg = new T.Mesh(new T.PlaneGeometry(2.4, .5), new T.MeshBasicMaterial({ map: bar('← GALLERY.EXE', 2.4, .5) })); mats.push(sg.material); sg.position.set(R.x0 + .06, 3.35, GD.z); sg.rotation.y = Math.PI / 2; add(sg); }
     fetch(base + 'press/manifest.json').then(r => r.json()).then(m => { if (!alive) return; man = m; fillWorks(); }).catch(() => {});
   };
   /* works on the walls. wall n|s|e|w, x = offset along the wall from its middle, w/h = real pixel size, size = picture height (m), y = centre height.
@@ -86,7 +104,7 @@ window.JLPress = function (ctx) {
     holds, near: () => null, label: () => '', act: () => null,
     /* every frame: doors swing, and walking through one returns where the visitor goes ({x, z, r, yaw}) */
     /* every frame: the room is built when the visitor comes near, and the door swings open by itself */
-    tick: p => { const dd = Math.hypot(p.x - GD.x, p.z - GD.z); if (!built && dd < 12) build(); inside = p.x > R.x0 - .35 && holds(p.x, p.z); swing(dGal, p.y < 3 && dd < 4.5); return null; },
+    tick: p => { const dd = Math.hypot(p.x - GD.x, p.z - GD.z); if (!built && dd < 12) build(); inside = p.x > R.x0 - .35 && holds(p.x, p.z); return null; },
     debug: { R, GD, WORKS },
     dispose: () => { alive = false; own.forEach(o => { if (o.parent) o.parent.remove(o); o.traverse && o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); }); mats.forEach(m => m.dispose()); texs.forEach(t => t.dispose()); }
   };
