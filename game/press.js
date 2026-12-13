@@ -19,13 +19,19 @@ window.JLPress = function (ctx) {
   const plate = (txt, w, h, bg, fg) => ctex(1024, Math.round(1024 * h / w), (c, cv) => { const H = cv.height; c.fillStyle = bg; c.fillRect(0, 0, 1024, H); c.fillStyle = fg; c.font = '700 ' + Math.round(H * .46) + 'px "JetBrains Mono", monospace'; c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillText(txt, 512, H / 2 + 2); });
 
   /* a door that swings open by itself: ink frame with a dark opening, ivory leaf on a hinge, navy sign above */
-  const door = (x, z, ry, label) => { const dg = add(new T.Group()); dg.position.set(x, 0, z); dg.rotation.y = ry;
-    const pv = new T.Group(); pv.position.set(-.85, 0, .05); dg.add(pv);
-    mesh(new T.BoxGeometry(1.7, 2.86, .08), lam(0xB9B9AE), .85, 1.43, 0, 0, pv); mesh(new T.BoxGeometry(.1, .1, .12), bas(0xC8FF16), 1.47, 1.35, .04, 0, pv);
-    const sg = new T.Mesh(new T.PlaneGeometry(2.4, .5), new T.MeshBasicMaterial({ map: bar(label, 2.4, .5) })); mats.push(sg.material); sg.position.set(0, 3.35, .06); dg.add(sg);
+  /* the door: sits in the real opening of the hall wall (1.9 m wide, 3 m tall, wall 0.6 m thick). Ivory casing with ink outlines on both
+     faces, a full-size leaf with two inset panels and a lime handle, hinged on one side; it swings into the press room when someone comes near. */
+  const inkL = new T.LineBasicMaterial({ color: 0x10110E }); mats.push(inkL);
+  const ebx = (w, h, d, m, x, y, z, par) => { const g = new T.BoxGeometry(w, h, d), o = mesh(g, m, x, y, z, 0, par); o.add(new T.LineSegments(new T.EdgesGeometry(g, 30), inkL)); return o; };
+  const door = (x, z, ry, label) => { const dg = add(new T.Group()); dg.position.set(x, 0, z); dg.rotation.y = ry; const iv = lam(0xD6D6CB), lv = lam(0xC9C9BE);
+    [.33, -.33].forEach(f => { ebx(.16, 3.16, .06, iv, -1.03, 1.58, f, dg); ebx(.16, 3.16, .06, iv, 1.03, 1.58, f, dg); ebx(2.22, .16, .06, iv, 0, 3.08, f, dg); });
+    const pv = new T.Group(); pv.position.set(-.95, 0, 0); dg.add(pv);
+    ebx(1.9, 3, .07, lv, .95, 1.5, 0, pv);
+    [.04, -.04].forEach(f => { ebx(1.42, 1.05, .02, iv, .95, 2.2, f * 1.1, pv); ebx(1.42, 1.15, .02, iv, .95, .85, f * 1.1, pv); [.09, -.09].forEach(h => ebx(.3, .05, .05, bas(0xC8FF16), 1.6, 1.5, h, pv)); });
+    const sg = new T.Mesh(new T.PlaneGeometry(2.4, .5), new T.MeshBasicMaterial({ map: bar(label, 2.4, .5) })); mats.push(sg.material); sg.position.set(0, 3.55, .37); dg.add(sg);
     return pv; };
-  const swing = (pv, open) => { const t = open ? -1.85 : 0; pv.rotation.y += (t - pv.rotation.y) * .14; };
-  const dGal = door(GD.x - .02, GD.z, -Math.PI / 2, 'PRESS.EXE');
+  const swing = (pv, open) => { const t = open ? 1.75 : 0; pv.rotation.y += (t - pv.rotation.y) * .12; };
+  const dGal = door(GD.x + .3, GD.z, -Math.PI / 2, 'PRESS.EXE');
 
   /* ---------- the room (built on first entry) ----------
      Same look as the main hall: open sky, the world grid as the floor, ivory walls with a navy top band and ink skirting,

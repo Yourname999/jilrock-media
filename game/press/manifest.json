@@ -3,21 +3,6 @@
  "works": [
   {
    "src": [
-    "{CDN}shibuya.mp4"
-   ],
-   "poster": "{CDN}shibuya.jpg",
-   "w": 720,
-   "h": 1280,
-   "size": 4.6,
-   "width": 2.484,
-   "y": 3.05,
-   "wall": "s",
-   "x": 0,
-   "caption": "SHIBUYA 01",
-   "num": "2023"
-  },
-  {
-   "src": [
     "press/video/plate-6658.mp4"
    ],
    "poster": "press/video/plate-6658.jpg",
@@ -70,6 +55,66 @@
     "press/video/tv-news.mp4"
    ],
    "view": 5
+  },
+  {
+   "src": [
+    "press/video/plate-6665.mp4"
+   ],
+   "poster": "press/video/plate-6665.jpg",
+   "w": 540,
+   "h": 960,
+   "size": 4.6,
+   "width": 2.484,
+   "y": 3.05,
+   "wall": "s",
+   "x": 2.2,
+   "caption": "SHIBUYA 04",
+   "num": "2023"
+  },
+  {
+   "src": [
+    "{CDN}shibuya.mp4"
+   ],
+   "poster": "{CDN}shibuya.jpg",
+   "w": 720,
+   "h": 1280,
+   "size": 4.6,
+   "width": 2.484,
+   "y": 3.05,
+   "wall": "s",
+   "x": 6.6,
+   "caption": "SHIBUYA 01",
+   "num": "2023"
+  },
+  {
+   "src": [
+    "press/video/plate-6662.mp4"
+   ],
+   "poster": "press/video/plate-6662.jpg",
+   "w": 540,
+   "h": 960,
+   "size": 4.6,
+   "width": 2.484,
+   "y": 3.05,
+   "wall": "s",
+   "x": -2.2,
+   "caption": "SHIBUYA 05",
+   "num": "2023"
+  },
+  {
+   "src": [
+    "press/video/plate-6666.mp4"
+   ],
+   "poster": "press/video/plate-6666.jpg",
+   "w": 540,
+   "h": 960,
+   "size": 4.6,
+   "width": 2.484,
+   "y": 3.05,
+   "wall": "s",
+   "x": -6.6,
+   "caption": "SHIBUYA 06",
+   "num": "2023"
   }
  ]
 }
