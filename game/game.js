@@ -378,11 +378,11 @@ window.JLGame = function (o) {
     const tex = new T.VideoTexture(v); tex.encoding = T.sRGBEncoding; tex.minFilter = T.LinearFilter; tex.magFilter = T.LinearFilter; if (JT.vrgba) tex.format = T.RGBAFormat;
     const mesh = new T.Mesh(new T.PlaneGeometry(PW * 344 / 360, PH * 637 / 700), new T.MeshBasicMaterial({ map: tex }));
     mesh.position.set(0, -PH * 23.5 / 700, .012); mesh.userData.art = true; mesh.visible = false;
-    const s = { v, tex, mesh, art: null }; v.onloadedmetadata = () => vcrop(s); v.onplaying = showVid; v.oncanplay = showVid; VP.push(s); return s; };
+    const s = { v, tex, mesh, art: null, tries: 0 }; v.onloadedmetadata = () => vcrop(s); /* a failed load (the file host sometimes fumbles the first request) is retried a few times */ v.onerror = () => { const a = s.art, u = v.currentSrc || v.src; if (!a || s.tries++ >= 3) return; setTimeout(() => { if (alive && s.art === a && v.error) { v.src = u; v.load(); if (cur === s) v.play().catch(() => {}); } }, 900 * s.tries); }; v.onplaying = showVid; v.oncanplay = showVid; VP.push(s); return s; };
   for (let k = 0; k < (JT.vpool || (isMob ? 2 : 3)); k++) mkV();
   const adist = a => Math.hypot(a.fx - me.position.x, a.fz - me.position.z);
   const slotFor = a => { let s = VP.find(q => q.art === a); if (s) return s; let fd = -1; for (const q of VP) { if (q === cur) continue; const d = q.art ? adist(q.art) : 1e9; if (d > fd) { fd = d; s = q; } }
-    s.mesh.visible = false; s.art = a; s.v.src = a.url || CDN + 'm/' + a.w.k + '.mp4'; s.v.load(); return s; };
+    s.mesh.visible = false; s.art = a; s.tries = 0; s.v.src = a.url || CDN + 'm/' + a.w.k + '.mp4'; s.v.load(); return s; };
   gv = VP[0].v; const vidMesh = VP[0].mesh;
   const sign = (txt, sub, w, h, x, y, z, ry, bg) => { const t = ctex(1024, Math.round(1024 * h / w), (c, cvs) => { const H = cvs.height; c.fillStyle = '#10110E'; c.fillRect(0, 0, 1024, H); c.fillStyle = bg; c.fillRect(8, 8, 1008, H - 16); c.fillStyle = '#d6d6cb'; c.fillRect(8, 8, 1008, 70); c.fillStyle = '#10110E'; c.fillRect(8, 78, 1008, 5);
       c.font = '900 40px Archivo, sans-serif'; c.textBaseline = 'middle'; c.fillText(sub, 30, 45); c.font = '900 ' + Math.round(H * .34) + 'px Archivo, sans-serif'; c.textAlign = 'center'; c.fillText(txt, 512, 83 + (H - 91) / 2, 940); });
