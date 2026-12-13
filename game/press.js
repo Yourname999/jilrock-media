@@ -4,11 +4,10 @@
 window.JLPress = function (ctx) {
   const T = THREE, sc = ctx.sc, COL = ctx.COL, CAMSOLID = ctx.CAMSOLID, base = ctx.base || '', CDN = ctx.CDN || '', box = ctx.box;
   const ANI = ctx.ANI || 4, WH = 7;
-  /* room footprint, far outside the courtyard (inside the game's +-70 limit) */
-  const R = { x0: -67, x1: -45, z0: 31.5, z1: 46.5 }, RX = (R.x0 + R.x1) / 2, RZ = (R.z0 + R.z1) / 2;
+  /* room footprint: built right behind the hall's east wall (x = 16..16.6), which is the room's own west wall; no level change */
+  const R = { x0: 16.6, x1: 38.6, z0: -19.8, z1: -6.2 }, RX = (R.x0 + R.x1) / 2, RZ = (R.z0 + R.z1) / 2;
   /* gallery door: east wall between two film windows (x = 16, z = -10.5), faces -x */
   const GD = { x: 16, z: -10.5 };
-  const SPAWN_IN = { x: RX, z: R.z1 - 3.2, r: Math.PI, yaw: 0 }, SPAWN_OUT = { x: GD.x - 2.8, z: GD.z, r: -Math.PI / 2, yaw: Math.PI / 2 };
   const own = [], mats = [], texs = [];
   const lam = c => { const m = new T.MeshLambertMaterial({ color: c }); mats.push(m); return m; };
   const bas = c => { const m = new T.MeshBasicMaterial({ color: c }); mats.push(m); return m; };
@@ -21,13 +20,12 @@ window.JLPress = function (ctx) {
 
   /* a door that swings open by itself: ink frame with a dark opening, ivory leaf on a hinge, navy sign above */
   const door = (x, z, ry, label) => { const dg = add(new T.Group()); dg.position.set(x, 0, z); dg.rotation.y = ry;
-    mesh(new T.BoxGeometry(1.9, 3, .08), bas(0x10110E), 0, 1.5, 0, 0, dg);
     const pv = new T.Group(); pv.position.set(-.85, 0, .05); dg.add(pv);
     mesh(new T.BoxGeometry(1.7, 2.86, .08), lam(0xB9B9AE), .85, 1.43, 0, 0, pv); mesh(new T.BoxGeometry(.1, .1, .12), bas(0xC8FF16), 1.47, 1.35, .04, 0, pv);
     const sg = new T.Mesh(new T.PlaneGeometry(2.4, .5), new T.MeshBasicMaterial({ map: bar(label, 2.4, .5) })); mats.push(sg.material); sg.position.set(0, 3.35, .06); dg.add(sg);
     return pv; };
   const swing = (pv, open) => { const t = open ? -1.85 : 0; pv.rotation.y += (t - pv.rotation.y) * .14; };
-  const dGal = door(GD.x - .02, GD.z, -Math.PI / 2, 'PRESS.EXE'); let dRet = null;
+  const dGal = door(GD.x - .02, GD.z, -Math.PI / 2, 'PRESS.EXE');
 
   /* ---------- the room (built on first entry) ----------
      Same look as the main hall: open sky, the world grid as the floor, ivory walls with a navy top band and ink skirting,
@@ -57,11 +55,12 @@ window.JLPress = function (ctx) {
   const fit = (f, asp) => { const want = f.h * asp; if (Math.abs(want - f.w) > .02) f.pic.scale.x = want / f.w; };
   const build = () => {
     built = true;
-    const W = R.x1 - R.x0, D = R.z1 - R.z0, t = .6, wm = lam(0xD6D6CB), band = bas(0x000660), ink = bas(0x10110E); let n = 0;
+    const W = R.x1 - R.x0, D = R.z1 - R.z0, t = .6, wm = lam(0xD6D6CB), band = new T.MeshBasicMaterial({ color: new T.Color(0x000660).convertSRGBToLinear() }), ink = bas(0x10110E); let n = 0;
     const wall = (x, z, w, d) => { const u = (n++) * .001, m = mesh(new T.BoxGeometry(w, WH, d), wm, x, WH / 2, z); CAMSOLID.push(m); COL.push([x - w / 2, x + w / 2, z - d / 2, z + d / 2, WH]); mesh(new T.BoxGeometry(w + .06 + u, .7, d + .06 + u), band, x, WH - .33 + u / 2, z); mesh(new T.BoxGeometry(w + .04 + u, .12 + u, d + .04 + u), ink, x, .06 + u / 2, z); };
-    wall(RX, R.z0 - t / 2, W + 2 * t, t); wall(RX, R.z1 + t / 2, W + 2 * t, t); wall(R.x0 - t / 2, RZ, t, D); wall(R.x1 + t / 2, RZ, t, D);
-    ttl('C:\\JILROCK\\PRESS\\SHIBUYA_2023', RX, R.z0, 0, 12); ttl('C:\\JILROCK\\PRESS', RX, R.z1, Math.PI, 12); ttl('C:\\JILROCK\\PRESS\\TV_NEWS_2020', R.x1, RZ, -Math.PI / 2, 12); ttl('C:\\JILROCK\\PRESS\\SHIBUYA_2023', R.x0, RZ, Math.PI / 2, 12);
-    dRet = door(RX, R.z1 - .02, Math.PI, '← GALLERY.EXE');
+    mats.push(band); wall(RX + t / 2, R.z0 - t / 2, W + t, t); wall(RX + t / 2, R.z1 + t / 2, W + t, t); wall(R.x1 + t / 2, RZ, t, D);
+    ttl('C:\\JILROCK\\PRESS\\SHIBUYA_2023', RX, R.z0, 0, 12); ttl('C:\\JILROCK\\PRESS\\SHIBUYA_2023', RX, R.z1, Math.PI, 12); ttl('C:\\JILROCK\\PRESS\\TV_NEWS_2020', R.x1, RZ, -Math.PI / 2, 9);
+    /* inside face of the doorway: dark jamb and a sign back to the hall */
+    { const sg = new T.Mesh(new T.PlaneGeometry(2.4, .5), new T.MeshBasicMaterial({ map: bar('← GALLERY.EXE', 2.4, .5) })); mats.push(sg.material); sg.position.set(R.x0 + .06, 3.35, GD.z); sg.rotation.y = Math.PI / 2; add(sg); }
     fetch(base + 'press/manifest.json').then(r => r.json()).then(m => { if (!alive) return; man = m; fillWorks(); }).catch(() => {});
   };
   /* works on the walls. wall n|s|e|w, x = offset along the wall from its middle, w/h = real pixel size, size = picture height (m), y = centre height.
@@ -70,20 +69,18 @@ window.JLPress = function (ctx) {
     const WL = { n: [RX, R.z0, 0, 1, 0], s: [RX, R.z1, Math.PI, 1, 0], e: [R.x1, RZ, -Math.PI / 2, 0, 1], w: [R.x0, RZ, Math.PI / 2, 0, 1] };
     (man.works || []).filter(w => w && w.w && w.h).forEach((w, k) => { const d = WL[w.wall] || WL.n, ry = d[2], o = w.x || 0, h = w.size || 2.4, pw = w.width || h * w.w / w.h, f = frame(d[0] + d[3] * o, (w.y || 3.05), d[1] + d[4] * o, ry, pw, h, w.caption, w.num);
       f.zoom = w.zoom; f.focus = w.focus; f.fixed = !!w.width; if (w.poster) still(f, w.poster); WORKS.push(f);
-      if (w.src && ctx.P) { const vd = w.view || 2.4, a = { w: { k: 'press' + k, t: w.caption }, m: f.g, fx: f.g.position.x + Math.sin(ry) * vd, fz: f.g.position.z + Math.cos(ry) * vd, url: resolve([].concat(w.src)[0]), vw: pw, vh: h, vy: -TB / 2, zoom: w.zoom, focus: w.focus }; f.art = a; ctx.P.push(a); } });
+      if (w.src && ctx.P) { const vd = w.view || 2.4, a = { room: 1, w: { k: 'press' + k, t: w.caption }, m: f.g, fx: f.g.position.x + Math.sin(ry) * vd, fz: f.g.position.z + Math.cos(ry) * vd, url: resolve([].concat(w.src)[0]), vw: pw, vh: h, vy: -TB / 2, zoom: w.zoom, focus: w.focus }; f.art = a; ctx.P.push(a); } });
   };
   /* ---------- api for game.js ---------- */
   let alive = true, inside = false;
-  const holds = (x, z) => x > R.x0 - .7 && x < R.x1 + .7 && z > R.z0 - .7 && z < R.z1 + .7;
+  const holds = (x, z) => x > R.x0 - 1.3 && x < R.x1 + .7 && z > R.z0 - .7 && z < R.z1 + .7;
   const fade = () => { const f = document.createElement('div'); f.style.cssText = 'position:absolute;inset:0;z-index:26;background:#10110E;pointer-events:none;transition:opacity .4s'; box.appendChild(f); requestAnimationFrame(() => requestAnimationFrame(() => { f.style.opacity = 0; })); setTimeout(() => f.remove(), 480); };
   return window._jlPress = {
     get inside() { return inside; },
     holds, near: () => null, label: () => '', act: () => null,
     /* every frame: doors swing, and walking through one returns where the visitor goes ({x, z, r, yaw}) */
-    tick: p => { const h = holds(p.x, p.z); if (h !== inside) { inside = h; if (h && !built) build(); }
-      swing(dGal, !inside && p.y < 2 && Math.hypot(p.x - GD.x, p.z - GD.z) < 4.2); if (dRet) swing(dRet, inside && Math.hypot(p.x - RX, p.z - R.z1) < 4.2);
-      if (!inside && p.y < 1.5 && p.x > GD.x - .8 && Math.abs(p.z - GD.z) < .7) { if (!built) build(); inside = true; fade(); return SPAWN_IN; }
-      if (inside && p.z > R.z1 - .8 && Math.abs(p.x - RX) < .7) { inside = false; fade(); return SPAWN_OUT; } return null; },
+    /* every frame: the room is built when the visitor comes near, and the door swings open by itself */
+    tick: p => { const dd = Math.hypot(p.x - GD.x, p.z - GD.z); if (!built && dd < 12) build(); inside = p.x > R.x0 - .35 && holds(p.x, p.z); swing(dGal, p.y < 3 && dd < 4.5); return null; },
     debug: { R, GD, WORKS },
     dispose: () => { alive = false; own.forEach(o => { if (o.parent) o.parent.remove(o); o.traverse && o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); }); mats.forEach(m => m.dispose()); texs.forEach(t => t.dispose()); }
   };
