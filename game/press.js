@@ -73,8 +73,20 @@ window.JLPress = function (ctx) {
     const wall = (x, z, w, d) => { const u = (n++) * .001, m = mesh(new T.BoxGeometry(w, WH, d), wm, x, WH / 2, z); CAMSOLID.push(m); COL.push([x - w / 2, x + w / 2, z - d / 2, z + d / 2, WH]); mesh(new T.BoxGeometry(w + .06 + u, .7, d + .06 + u), band, x, WH - .33 + u / 2, z); mesh(new T.BoxGeometry(w + .04 + u, .12 + u, d + .04 + u), ink, x, .06 + u / 2, z); };
     mats.push(band); wall(RX + t / 2, R.z0 - t / 2, W + t, t); wall(RX + t / 2, R.z1 + t / 2, W + t, t); wall(R.x1 + t / 2, RZ, t, D);
     ttl('C:\\JILROCK\\PRESS\\SHIBUYA_2023', RX, R.z0, 0, 12); ttl('C:\\JILROCK\\PRESS\\SHIBUYA_2023', RX, R.z1, Math.PI, 12); ttl('C:\\JILROCK\\PRESS\\TV_NEWS_2020', R.x1, RZ, -Math.PI / 2, 9);
-    fetch(base + 'press/manifest.json').then(r => r.json()).then(m => { if (!alive) return; man = m; fillWorks(); }).catch(() => {});
   };
+  let loading=false,failed=false;
+  const retry=document.createElement('button');retry.hidden=true;retry.textContent='Retry PRESS media';retry.style.cssText='position:absolute;top:32%;left:50%;transform:translateX(-50%);z-index:10;padding:8px;background:silver;color:black;border:2px outset white';box.appendChild(retry);
+  const controller=new AbortController();
+  const load=async()=>{
+    if(loading||man||!alive)return;loading=true;retry.hidden=true;
+    try{
+      const r=await fetch(base+'press/manifest.json',{signal:controller.signal});if(!r.ok)throw Error();
+      const m=await r.json();if(!alive)return;
+      if(!Array.isArray(m.works)||!m.works.every(w=>w?.w&&w.h&&w.poster))throw Error();
+      man=m;fillWorks();failed=false;
+    }catch{if(alive){failed=true;retry.hidden=false;}}finally{loading=false;}
+  };
+  retry.onclick=load;
   /* works on the walls. wall n|s|e|w, x = offset along the wall from its middle, w/h = real pixel size, size = picture height (m), y = centre height.
      A work with src is registered in the game's own list of works (ctx.P): the hall's video pool buffers and plays it. Without src it is a still. */
   const fillWorks = () => {
@@ -87,13 +99,14 @@ window.JLPress = function (ctx) {
   let alive = true, inside = false;
   const holds = (x, z) => x > R.x0 - 1.3 && x < R.x1 + .7 && z > R.z0 - .7 && z < R.z1 + .7;
   const fade = () => { const f = document.createElement('div'); f.style.cssText = 'position:absolute;inset:0;z-index:26;background:#10110E;pointer-events:none;transition:opacity .4s'; box.appendChild(f); requestAnimationFrame(() => requestAnimationFrame(() => { f.style.opacity = 0; })); setTimeout(() => f.remove(), 480); };
-  return window._jlPress = {
+  build();
+  return window._jlPress = {ready:built,
     get inside() { return inside; },
     holds, near: () => null, label: () => '', act: () => null,
     /* every frame: doors swing, and walking through one returns where the visitor goes ({x, z, r, yaw}) */
     /* every frame: the room is built when the visitor comes near, and the door swings open by itself */
-    tick: p => { const dd = Math.hypot(p.x - GD.x, p.z - GD.z); if (!built) build(); inside = p.x > R.x0 - .35 && holds(p.x, p.z); return null; },
+    tick: p => { const dd = Math.hypot(p.x - GD.x, p.z - GD.z); inside=p.x>R.x0&&holds(p.x,p.z);if(!failed&&(dd<=6||inside))load();retry.hidden=!failed||!(dd<=6||inside); return null; },
     debug: { R, GD, WORKS },
-    dispose: () => { alive = false; own.forEach(o => { if (o.parent) o.parent.remove(o); o.traverse && o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); }); mats.forEach(m => m.dispose()); texs.forEach(t => t.dispose()); }
+    dispose: () => { alive = false;controller.abort();retry.remove(); own.forEach(o => { if (o.parent) o.parent.remove(o); o.traverse && o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); }); mats.forEach(m => m.dispose()); texs.forEach(t => t.dispose()); }
   };
 };
