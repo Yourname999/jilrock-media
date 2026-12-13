@@ -5,7 +5,7 @@ window.JLPress = function (ctx) {
   const T = THREE, sc = ctx.sc, COL = ctx.COL, CAMSOLID = ctx.CAMSOLID, base = ctx.base || '', CDN = ctx.CDN || '', box = ctx.box;
   const ANI = ctx.ANI || 4, WH = 7;
   /* room footprint: built right behind the hall's east wall (x = 16..16.6), which is the room's own west wall; no level change */
-  const R = { x0: 16.6, x1: 38.6, z0: -19.8, z1: -6.2 }, RX = (R.x0 + R.x1) / 2, RZ = (R.z0 + R.z1) / 2;
+  const R = { x0: 16.6, x1: 32, z0: -19.8, z1: -6.2 }, RX = (R.x0 + R.x1) / 2, RZ = (R.z0 + R.z1) / 2;
   /* gallery door: east wall between two film windows (x = 16, z = -10.5), faces -x */
   const GD = { x: 16, z: (ctx.PG && ctx.PG.z) || -10.5 };
   const own = [], mats = [], texs = [];
@@ -36,7 +36,9 @@ window.JLPress = function (ctx) {
     /* variant 2, a wide window in the wall: one solid frame (two jambs and a header in a single piece) that wraps the wall end,
        flush with the navy band above it on both faces, with an ink outline */
     if (PV === 2) { const F = .5, H = WH - .68, D = .67, sh = new T.Shape(); [[-hw - F, 0], [-hw - F, H], [hw + F, H], [hw + F, 0], [hw, 0], [hw, H - F], [-hw, H - F], [-hw, 0]].forEach((q, k) => k ? sh.lineTo(q[0], q[1]) : sh.moveTo(q[0], q[1]));
-      const g = new T.ExtrudeGeometry(sh, { depth: D, bevelEnabled: false }); g.translate(0, 0, -D / 2); const o = mesh(g, lam(0xD6D6CB), GD.x + .3, 0, GD.z, Math.PI / 2); o.add(new T.LineSegments(new T.EdgesGeometry(g, 30), inkL)); } };
+      const g = new T.ExtrudeGeometry(sh, { depth: D, bevelEnabled: false }); g.translate(0, 0, -D / 2); const o = mesh(g, lam(0xD6D6CB), GD.x + .3, 0, GD.z, Math.PI / 2); o.add(new T.LineSegments(new T.EdgesGeometry(g, 30), inkL));
+      /* the same ink skirting as the walls, wrapped around the foot of each jamb */
+      const sk = bas(0x10110E); [-1, 1].forEach(q => mesh(new T.BoxGeometry(D + .05, .125, F + .05), sk, GD.x + .3, .0625, GD.z + q * (hw + F / 2))); } };
   portal();
 
   /* ---------- the room (built on first entry) ----------
