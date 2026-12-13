@@ -970,6 +970,7 @@ const covered=(g,newer)=>{
     const work=topic;
     const pairs=chips[work]||(artistTopic?[['What does he drive?','На чём он ездит?'],['What tools does he use?','В чём он работает?']]:
       [['Who is Sasha?','Кто такой Саша?'],['How did they bend Jelly Tower?','Как гнули башню?']]);
+    quick.style.display='none';cbarPos();return;
     for(const pair of pairs){
       const q=pair[chipLang],b=document.createElement('button');
       b.disabled=!!questionPending;b.textContent=q;
