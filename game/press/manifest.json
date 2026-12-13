@@ -5,7 +5,7 @@
    "src": [
     "{CDN}shibuya.mp4"
    ],
-   "poster": "../assets/works/shibuya.jpg",
+   "poster": "{CDN}shibuya.jpg",
    "w": 720,
    "h": 1280,
    "size": 4.6,
@@ -23,11 +23,11 @@
    "poster": "press/video/plate-6658.jpg",
    "w": 960,
    "h": 540,
-   "size": 3.49,
-   "y": 3.3,
+   "size": 4.0,
+   "y": 3.4,
    "wall": "n",
-   "x": -7.2,
-   "view": 4.5,
+   "x": -5.3,
+   "view": 5,
    "zoom": 1.4,
    "focus": [
     0.526,
@@ -37,28 +37,17 @@
    "num": "2023"
   },
   {
-   "poster": "press/tv-news.jpg",
-   "w": 620,
-   "h": 358,
-   "size": 1.73,
-   "y": 3.3,
-   "wall": "n",
-   "x": 0,
-   "caption": "TV_NEWS_2020",
-   "num": "2020"
-  },
-  {
    "src": [
     "press/video/plate-6664.mp4"
    ],
    "poster": "press/video/plate-6664.jpg",
    "w": 960,
    "h": 540,
-   "size": 3.49,
-   "y": 3.3,
+   "size": 4.0,
+   "y": 3.4,
    "wall": "n",
-   "x": 7.2,
-   "view": 4.5,
+   "x": 5.3,
+   "view": 5,
    "zoom": 1.4,
    "focus": [
     0.53,
@@ -68,19 +57,15 @@
    "num": "2023"
   },
   {
-   "src": [
-    "press/video/plate-6661.mp4"
-   ],
-   "poster": "press/video/plate-6661.jpg",
-   "w": 540,
-   "h": 960,
-   "size": 4.6,
-   "width": 2.484,
-   "y": 3.05,
+   "poster": "press/tv-news.jpg",
+   "w": 620,
+   "h": 358,
+   "size": 3.3,
+   "y": 3.3,
    "wall": "e",
    "x": 0,
-   "caption": "SHIBUYA 04",
-   "num": "2023"
+   "caption": "TV_NEWS_2020",
+   "num": "2020"
   }
  ]
 }

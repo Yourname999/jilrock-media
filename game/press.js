@@ -5,7 +5,7 @@ window.JLPress = function (ctx) {
   const T = THREE, sc = ctx.sc, COL = ctx.COL, CAMSOLID = ctx.CAMSOLID, base = ctx.base || '', CDN = ctx.CDN || '', box = ctx.box;
   const ANI = ctx.ANI || 4, WH = 7;
   /* room footprint, far outside the courtyard (inside the game's +-70 limit) */
-  const R = { x0: -69, x1: -43, z0: 30, z1: 48 }, RX = (R.x0 + R.x1) / 2, RZ = (R.z0 + R.z1) / 2;
+  const R = { x0: -67, x1: -45, z0: 31.5, z1: 46.5 }, RX = (R.x0 + R.x1) / 2, RZ = (R.z0 + R.z1) / 2;
   /* gallery door: east wall between two film windows (x = 16, z = -10.5), faces -x */
   const GD = { x: 16, z: -10.5 };
   const SPAWN_IN = { x: RX, z: R.z1 - 3.2, r: Math.PI, yaw: 0 }, SPAWN_OUT = { x: GD.x - 2.8, z: GD.z, r: -Math.PI / 2, yaw: Math.PI / 2 };
@@ -60,7 +60,7 @@ window.JLPress = function (ctx) {
     const W = R.x1 - R.x0, D = R.z1 - R.z0, t = .6, wm = lam(0xD6D6CB), band = bas(0x000660), ink = bas(0x10110E); let n = 0;
     const wall = (x, z, w, d) => { const u = (n++) * .001, m = mesh(new T.BoxGeometry(w, WH, d), wm, x, WH / 2, z); CAMSOLID.push(m); COL.push([x - w / 2, x + w / 2, z - d / 2, z + d / 2, WH]); mesh(new T.BoxGeometry(w + .06 + u, .7, d + .06 + u), band, x, WH - .33 + u / 2, z); mesh(new T.BoxGeometry(w + .04 + u, .12 + u, d + .04 + u), ink, x, .06 + u / 2, z); };
     wall(RX, R.z0 - t / 2, W + 2 * t, t); wall(RX, R.z1 + t / 2, W + 2 * t, t); wall(R.x0 - t / 2, RZ, t, D); wall(R.x1 + t / 2, RZ, t, D);
-    ttl('C:\\JILROCK\\PRESS\\SHIBUYA_2023', RX, R.z0, 0, 12); ttl('C:\\JILROCK\\PRESS', RX, R.z1, Math.PI, 12); ttl('C:\\JILROCK\\PRESS\\SHIBUYA_2023', R.x1, RZ, -Math.PI / 2, 12); ttl('C:\\JILROCK\\PRESS\\SHIBUYA_2023', R.x0, RZ, Math.PI / 2, 12);
+    ttl('C:\\JILROCK\\PRESS\\SHIBUYA_2023', RX, R.z0, 0, 12); ttl('C:\\JILROCK\\PRESS', RX, R.z1, Math.PI, 12); ttl('C:\\JILROCK\\PRESS\\TV_NEWS_2020', R.x1, RZ, -Math.PI / 2, 12); ttl('C:\\JILROCK\\PRESS\\SHIBUYA_2023', R.x0, RZ, Math.PI / 2, 12);
     dRet = door(RX, R.z1 - .02, Math.PI, '← GALLERY.EXE');
     fetch(base + 'press/manifest.json').then(r => r.json()).then(m => { if (!alive) return; man = m; fillWorks(); }).catch(() => {});
   };
