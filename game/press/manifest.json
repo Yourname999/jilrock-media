@@ -1,0 +1,102 @@
+{
+ "_note": "PRESS.EXE room. Only real material. Paths are relative to game/ (o.base) unless they start with {CDN} or http. works: w/h = real pixel size of the file, size = picture height in metres, y = centre height, pos = [x, z] offset from the room centre (north wall is -z, entrance +z), ry = facing in degrees (0 faces the entrance), stand = posts|floor, view = distance of the switch-on spot in front, zoom + focus [u, v from top] = uniform crop. Only the nearest work plays. crt.region = [x, y, w, h] pixels of the broadcast picture inside crt.still.",
+ "works": [
+  {
+   "src": [
+    "{CDN}shibuya.mp4",
+    "../assets/works/shibuya.mp4"
+   ],
+   "poster": "../assets/works/shibuya.jpg",
+   "w": 720,
+   "h": 1280,
+   "size": 4.4,
+   "y": 2.95,
+   "caption": "SHIBUYA 01",
+   "num": "2023",
+   "pos": [
+    -5.2,
+    1.0
+   ],
+   "ry": 65,
+   "stand": "floor",
+   "view": 2.4
+  },
+  {
+   "src": [
+    "press/video/plate-6658.mp4"
+   ],
+   "poster": "press/video/plate-6658.jpg",
+   "w": 960,
+   "h": 540,
+   "size": 2.98,
+   "y": 3.55,
+   "zoom": 1.4,
+   "focus": [
+    0.526,
+    0.36
+   ],
+   "caption": "SHIBUYA 02",
+   "num": "2023",
+   "pos": [
+    -3.15,
+    -3.9
+   ],
+   "ry": 14,
+   "stand": "posts",
+   "view": 5.6
+  },
+  {
+   "src": [
+    "press/video/plate-6664.mp4"
+   ],
+   "poster": "press/video/plate-6664.jpg",
+   "w": 960,
+   "h": 540,
+   "size": 2.98,
+   "y": 3.55,
+   "zoom": 1.4,
+   "focus": [
+    0.53,
+    0.49
+   ],
+   "caption": "SHIBUYA 03",
+   "num": "2023",
+   "pos": [
+    3.15,
+    -3.9
+   ],
+   "ry": -14,
+   "stand": "posts",
+   "view": 5.6
+  },
+  {
+   "src": [
+    "press/video/plate-6661.mp4"
+   ],
+   "poster": "press/video/plate-6661.jpg",
+   "w": 540,
+   "h": 960,
+   "size": 4.4,
+   "y": 2.95,
+   "caption": "SHIBUYA 04",
+   "num": "2023",
+   "pos": [
+    5.2,
+    1.0
+   ],
+   "ry": -65,
+   "stand": "floor",
+   "view": 2.4
+  }
+ ],
+ "crt": {
+  "src": null,
+  "still": "press/tv-news.jpg",
+  "region": [
+   0,
+   0,
+   620,
+   358
+  ]
+ }
+}

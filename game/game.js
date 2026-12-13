@@ -387,7 +387,12 @@ window.JLGame = function (o) {
   const contact = sign('CONTACT ↗', '✉ CONTACT', 8, 4, 0, 3.2, -HZ + .03, 0, '#C8FF16');
   sign('JILROCK', '▣ GALLERY.EXE', 10, 4, 0, 3.2, HZ - .03, Math.PI, '#EEEEE4');
   sign('YOU FOUND IT', '★ SECRET_ROOM.TMP', 7.2, 3.6, 24.95, 3.2, 0, -Math.PI / 2, '#C8FF16');
-  sign('JUMP ↑', '▣ TEXTURE_JUMP.EXE', 3.2, 1.6, -HX + .02, 2.6, -17.6, Math.PI / 2, '#C8FF16');
+  /* route start sign: GAME STARTS HERE, classic route + current record (redrawn by drawLb) */
+  const stC = document.createElement('canvas'); stC.width = 1024; stC.height = 560; const stT = new T.CanvasTexture(stC); stT.encoding = T.sRGBEncoding; stT.anisotropy = ANI;
+  const drawStart = rec => { const c = stC.getContext('2d'), H = 560; c.textAlign = 'left'; c.fillStyle = '#10110E'; c.fillRect(0, 0, 1024, H); c.fillStyle = '#C8FF16'; c.fillRect(8, 8, 1008, H - 16); c.fillStyle = '#d6d6cb'; c.fillRect(8, 8, 1008, 70); c.fillStyle = '#10110E'; c.fillRect(8, 78, 1008, 5);
+    c.textBaseline = 'middle'; c.font = '900 38px Archivo, sans-serif'; c.fillText('▣ CLASSIC ROUTE', 30, 45); c.textAlign = 'right'; c.font = "700 34px 'JetBrains Mono', monospace"; c.fillText(rec ? 'RECORD ' + rec : 'NO RECORD YET', 994, 45);
+    c.textAlign = 'center'; c.font = '900 142px Archivo, sans-serif'; c.fillText('GAME STARTS', 512, 240, 960); c.fillText('HERE ↑', 512, 410, 960); stT.needsUpdate = true; };
+  { const m = new T.Mesh(new T.PlaneGeometry(4, 2.19), new T.MeshBasicMaterial({ map: stT })); m.position.set(-HX + .02, 3.24, -17.8); m.rotation.y = Math.PI / 2; sc.add(m); drawStart(''); if (document.fonts) document.fonts.ready.then(() => drawStart(stC._r || '')); }
 
   /* ---------- snow, footprints ---------- */
   const SN = isMob ? 420 : 900, sp = new Float32Array(SN * 3), sv = new Float32Array(SN); for (let k = 0; k < SN; k++) { sp[k * 3] = (Math.random() - .5) * 44; sp[k * 3 + 1] = Math.random() * 20; sp[k * 3 + 2] = (Math.random() - .5) * 44; sv[k] = .9 + Math.random() * 1.3; }
@@ -461,16 +466,35 @@ window.JLGame = function (o) {
     const mx = new T.AnimationMixer(g), a = {}; ['idle', 'walk', 'run'].forEach(k => { a[k] = mx.clipAction(CL[k]); a[k].play(); a[k].setEffectiveWeight(k === 'idle' ? 1 : 0); });
     OTH.set(q.id, { grp, tag, q: { nick: q.nick, cc: q.cc, st: q.st }, mx, a, bub, ar: mkAir(mx), as: { runw: 0, lt: -1, w: 0, tf: 0 }, nick: q.nick, hue: q.hue, admin: q.admin, air: 0, aw: 0, x: q.x, y: q.y, z: q.z, r: q.r, s: q.s || 0, cs: 0 }); onl(); };
   const dropOther = id => { const p = OTH.get(id); if (p) { sc.remove(p.grp); OTH.delete(id); onl(); } };
-  const connect = () => { if (!alive || !o.net || ws) return;
-    try { ws = new WebSocket(o.net); } catch (e) { ws = null; return; } const sock = ws;
-    sock.onopen = () => { sock.send(JSON.stringify({ t: 'hi', nick: myNick })); };
+  /* admission: ask the gate for a seat (layer) before opening the socket; queue ticket when full; old server = direct socket */
+  let qT = 0, qTk = '', qFail = 0, qEl = null, qGen = 0, LV = false;
+  const setLive = v => { LV = v; cbtn.hidden = !v || !!npill; if (!v) { if (chatOn) closeChat(); if (pad.style.display !== 'none' && typeof closePad === 'function') closePad(); near = undefined; } };
+  const qShow = (t, tap) => { if (!t) { if (qEl) qEl.style.display = 'none'; return; } if (!qEl) { qEl = document.createElement('div'); qEl.setAttribute('role', 'status'); Object.assign(qEl.style, { position: 'absolute', left: DESK ? '150px' : 'calc(10px + env(safe-area-inset-left))', top: 'calc(52px + env(safe-area-inset-top))', zIndex: 4, maxWidth: 'calc(100% - 120px)', boxSizing: 'border-box', padding: '3px 7px', background: '#C0C0C0', color: '#000', border: '2px solid', borderColor: '#fff #404040 #404040 #fff', boxShadow: '1px 1px 0 #000', font: '700 11px/1.25 Tahoma,Arial,sans-serif', whiteSpace: 'normal', pointerEvents: 'auto' }); on(qEl, 'click', () => { if (qEl._tap && !ws) { qFail = 0; qGen++; clearTimeout(qT); qShow('CONNECTING…'); connect(); } }); box.appendChild(qEl); } qEl._tap = !!tap; qEl.style.cursor = tap ? 'pointer' : 'default'; qEl.style.minHeight = tap ? '30px' : ''; qEl.style.display = 'flex'; qEl.style.alignItems = 'center'; qEl.textContent = t; };
+  const cidGet = () => { const mk = () => 'c' + Math.random().toString(36).slice(2) + Date.now().toString(36); try { let c = localStorage.getItem('jl_cid'); if (!c) { c = mk(); localStorage.setItem('jl_cid', c); } return c; } catch (e) { return window.__jlcid || (window.__jlcid = mk()); } };
+  const retry = ms => { clearTimeout(qT); if (alive) qT = setTimeout(connect, ms); };
+  const backoff = () => Math.min(60000, 4000 * 2 ** Math.min(qFail++, 4)) * (0.7 + Math.random() * 0.6);
+  const connect = () => { if (!alive || !o.net || ws) return; clearTimeout(qT);
+    if (qFail >= 6) { qShow('OFFLINE · TAP TO RETRY', 1); return; }
+    const gen = ++qGen, ac = window.AbortController ? new AbortController() : null, hang = setTimeout(() => { if (ac) ac.abort(); if (gen === qGen) { qGen++; qShow('OFFLINE · TAP TO RETRY', 1); retry(backoff()); } }, 8000);
+    const room = new URLSearchParams(location.search).get('room'), cid = cidGet();
+    fetch(o.net.replace(/^ws/, 'http').replace(/\/+$/, '') + '/admit?cid=' + encodeURIComponent(cid) + (qTk ? '&q=' + encodeURIComponent(qTk) : '') + (room ? '&room=' + encodeURIComponent(room) : ''), { cache: 'no-store', signal: ac ? ac.signal : undefined })
+      .then(r => (r.status === 404 ? { legacy: 1 } : r.json())).then(a => { clearTimeout(hang); if (!alive || ws || gen !== qGen) return;
+        if (a.ok) { qTk = ''; qShow(''); wsOpen(o.net + (o.net.includes('?') ? '&' : '?') + 'layer=' + a.layer + '&cid=' + encodeURIComponent(cid)); }
+        else if (a.legacy || a.online != null) wsOpen(o.net);
+        else if (a.q) { qTk = a.q; qFail = 0; qShow('QUEUE #' + a.pos + ' / ' + a.len); retry(Math.max(2000, +a.retry || 5000)); }
+        else if (a.full) qShow('GALLERY FULL · TAP TO RETRY', 1);
+        else retry(backoff()); })
+      .catch(() => { clearTimeout(hang); if (gen !== qGen || !alive) return; if (qFail >= 2) qShow('OFFLINE · TAP TO RETRY', 1); retry(backoff()); }); };
+  const wsOpen = url => {
+    try { ws = new WebSocket(url); } catch (e) { ws = null; retry(backoff()); return; } const sock = ws;
+    sock.onopen = () => { if (ws !== sock) return; qFail = 0; sock.send(JSON.stringify({ t: 'hi', nick: myNick })); };
     sock.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; }
-      if (m.t === 'you') { if (m.npc) npcT = m.npc; if (m.tags) drawTags(m.tags); if (body) body.color.copy(tint(m)); if (m.lb) { LB = m.lb; drawLb(); } if (me._tag) me.remove(me._tag); me._q = { nick: m.nick, cc: m.cc, st: m.st }; me._tag = label(nk(m), ncol(m)); me._admin = m.admin; me.add(me._tag); me._nick = m.nick; me._id = m.id; me._hue = m.hue; if (!me._bub) { me._bub = bubble(); me.add(me._bub); } m.all.forEach(addOther); onl(); }
+      if (m.t === 'you') { if (m.npc) npcT = m.npc; if (m.tags) drawTags(m.tags); if (body) body.color.copy(tint(m)); if (m.lb) { LB = m.lb; drawLb(); } if (me._tag) me.remove(me._tag); me._q = { nick: m.nick, cc: m.cc, st: m.st }; me._tag = label(nk(m), ncol(m)); me._admin = m.admin; me.add(me._tag); me._nick = m.nick; me._id = m.id; me._hue = m.hue; if (!me._bub) { me._bub = bubble(); me.add(me._bub); } m.all.forEach(addOther); qShow(''); setLive(true); onl(); }
       else if (m.t === 'n') npcT = m; else if (m.t === 'c') { if (m.npc) { typing(0); line('JILROCK.EXE', '#5CFF3B', m.m); if (NPC) NPC.bub.say(m.m); } else { line(nk(m.id === me._id && me._q ? me._q : (OTH.get(m.id) || {}).q || m), '#fff', m.m); const sp = m.id === me._id ? me._bub : (OTH.get(m.id) || {}).bub; if (sp) sp.say(m.m); } } else if (m.t === 'ty') typing(m.on); else if (m.t === 'gh') onGhosts(m.g || []); else if (m.t === 'lb') { LB = m.lb || []; drawLb(); } else if (m.t === 'rr') note(m.best ? '⏱ NEW BEST ' + fmt(m.ms) + ' · RANK #' + m.rank : '⏱ YOUR TIME ' + fmt(m.ms)); else if (m.t === 'tags') drawTags(m.tags); else if (m.t === 'tagr') note(m.ok ? '✓ ' + m.why + ' IS ON THE WALL' : '✕ ' + m.why);
       else if (m.t === 'st') { if (m.id === me._id && me._q) { me._q.st = 1; me.remove(me._tag); me._tag = label(nk(me._q), '#fff'); me.add(me._tag); } else { const p = OTH.get(m.id); if (p && p.q) { p.q.st = 1; p.grp.remove(p.tag); p.tag = label(nk(p.q), '#fff'); p.grp.add(p.tag); } } }
       else if (m.t === 'in') addOther(m); else if (m.t === 'out') dropOther(m.id);
       else if (m.t === 'p') { const p = OTH.get(m.id); if (p) { p.x = m.x; p.y = m.y; p.z = m.z; p.r = m.r; p.s = m.s; p.air = m.a ? 1 : 0; } } };
-    sock.onclose = () => { if (ws === sock) ws = null; [...OTH.keys()].forEach(dropOther); if (alive) setTimeout(connect, 4000); }; };
+    sock.onclose = e => { if (ws !== sock) return; ws = null; [...OTH.keys()].forEach(dropOther); setLive(false); onl(); if (!alive) return; if (e && e.code === 4001) { qShow('OPEN IN ANOTHER TAB · TAP TO PLAY HERE', 1); return; } retry(backoff()); }; };
 
   /* ---------- resident character, speech, dialogs ---------- */
   let NPC = null, npcT = { x: 0, z: 15, r: 0, s: 0, a: 'idle' }, noteT = 0;
@@ -527,7 +551,7 @@ window.JLGame = function (o) {
   let npill = null, nscrim = null; const askNick = () => { if (!o.net) return; nscrim = document.createElement('div'); Object.assign(nscrim.style, { position: 'absolute', inset: 0, top: cv.offsetTop + 'px', zIndex: 27, background: 'rgba(0,0,20,.6)' }); box.appendChild(nscrim);
     npill = document.createElement('div'); Object.assign(npill.style, { position: 'absolute', left: '50%', top: '40%', transform: 'translate(-50%,-50%)', width: '78%', maxWidth: '280px', zIndex: 28, boxSizing: 'border-box', background: '#C0C0C0', color: '#000', border: '2px solid', borderColor: '#fff #404040 #404040 #fff', outline: 'none', boxShadow: '1px 1px 0 #000', font: '400 13px/1.35 Tahoma,Arial,sans-serif' });
     npill.innerHTML = '<div style="background:#000080;color:#fff;margin:2px;padding:3px 6px;font:700 13px Tahoma,Arial,sans-serif">Enter nickname</div><div style="display:flex;gap:8px;align-items:center;padding:14px 12px 14px"><input class="ni" maxlength="14" placeholder="your nick..." autocomplete="off" autocapitalize="off" enterkeyhint="go" style="flex:1;min-width:0;height:30px;padding:0 6px;border:2px solid;border-color:#404040 #fff #fff #404040;border-radius:0;outline:0;background:#fff;color:#000;font:400 16px Tahoma,Arial,sans-serif;-webkit-appearance:none;-webkit-user-select:text;user-select:text"><button style="flex:none;min-width:58px;height:30px;background:#C0C0C0;color:#000;border:2px solid;border-color:#fff #404040 #404040 #fff;outline:1px solid #000;font:400 13px Tahoma,Arial,sans-serif;padding:0">OK</button></div>'; box.appendChild(npill);
-    const ni = npill.querySelector('input'), go = () => { if (!npill) return; myNick = ni.value.trim().slice(0, 14); ni.blur(); npill.remove(); npill = null; if (nscrim) { nscrim.remove(); nscrim = null; } cbtn.hidden = false; connect(); lkShow(); };
+    const ni = npill.querySelector('input'), go = () => { if (!npill) return; myNick = ni.value.trim().slice(0, 14); ni.blur(); npill.remove(); npill = null; if (nscrim) { nscrim.remove(); nscrim = null; } cbtn.hidden = !LV; connect(); lkShow(); };
     npill.querySelector('button').onclick = go; ni.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go(); }); ni.addEventListener('keyup', e => e.stopPropagation()); };
   const sendChat = () => { const v = ci.value.trim(); if (v) { send(toNpc ? { t: 'c', m: v, ai: 1 } : { t: 'c', m: v }); if (toNpc) npcSent = true; ci.value = ''; } closeChat(); };
   cbtn.onclick = () => openChat(); cbar.querySelector('.cs').onclick = sendChat; cbar.querySelector('.cx').onclick = () => closeChat(); on(cv, 'pointerdown', () => { if (chatOn) closeChat(); }); on(cbar.querySelector('.cs'), 'pointerdown', e => e.preventDefault());
@@ -543,7 +567,7 @@ window.JLGame = function (o) {
   const hudT = hud.firstChild, hudS = hud.children[1], hudO = hud.lastChild, hudDraw = () => { hudT.textContent = RN ? fmt(RN.t * 1000) : ''; hudS.textContent = myBest && !RN ? 'BEST ' + fmt(myBest) : ''; };
   const lbC = document.createElement('canvas'); lbC.width = 512; lbC.height = 400; const lbT = new T.CanvasTexture(lbC); lbT.encoding = T.sRGBEncoding; lbT.anisotropy = ANI;
   const drawLb = () => { const c = lbC.getContext('2d'); c.fillStyle = '#10110E'; c.fillRect(0, 0, 512, 400); c.fillStyle = '#D6D6CB'; c.fillRect(5, 5, 502, 390); c.fillStyle = '#000660'; c.fillRect(10, 10, 492, 44); c.fillStyle = '#fff'; c.font = '800 24px Archivo, sans-serif'; c.textBaseline = 'middle'; c.fillText('▣ BEST_TIMES.TXT', 22, 33);
-    c.fillStyle = '#10110E'; if (!LB.length) { c.font = '700 22px Archivo, sans-serif'; c.fillText('NO ONE CLIMBED YET.', 26, 130); c.fillText('BE THE FIRST.', 26, 164); } else { c.font = "700 22px 'JetBrains Mono', monospace"; LB.slice(0, 10).forEach((r, i) => { const y = 82 + i * 31; if (i === 0) { c.fillStyle = '#C8FF16'; c.fillRect(14, y - 15, 484, 30); c.fillStyle = '#10110E'; } c.textAlign = 'left'; c.fillText(String(i + 1).padStart(2, ' ') + ' ' + r.n.slice(0, 19), 22, y); c.textAlign = 'right'; c.fillText(fmt(r.ms), 490, y); }); c.textAlign = 'left'; } lbT.needsUpdate = true; };
+    c.fillStyle = '#10110E'; if (!LB.length) { c.font = '700 22px Archivo, sans-serif'; c.fillText('NO ONE CLIMBED YET.', 26, 130); c.fillText('BE THE FIRST.', 26, 164); } else { c.font = "700 22px 'JetBrains Mono', monospace"; LB.slice(0, 10).forEach((r, i) => { const y = 82 + i * 31; if (i === 0) { c.fillStyle = '#C8FF16'; c.fillRect(14, y - 15, 484, 30); c.fillStyle = '#10110E'; } c.textAlign = 'left'; c.fillText(String(i + 1).padStart(2, ' ') + ' ' + r.n.slice(0, 19), 22, y); c.textAlign = 'right'; c.fillText(fmt(r.ms), 490, y); }); c.textAlign = 'left'; } lbT.needsUpdate = true; stC._r = LB.length ? fmt(LB[0].ms) : ''; drawStart(stC._r); };
   { const m = new T.Mesh(new T.PlaneGeometry(3.2, 2.5), new T.MeshBasicMaterial({ map: lbT })); m.position.set(-7.4, 3.1, -HZ + .04); sc.add(m); drawLb(); hudDraw(); }
   const clearGh = () => { GH.forEach((g, i) => dropOther('gh' + i)); GH = []; };
   const startRun = () => { RN = { t: 0, acc: 0, p: [] }; clearGh(); raw({ t: 'rs' }); raw({ t: 'gh', tok: tokOf() }); note('⏱ TIMER STARTED'); };
@@ -556,6 +580,7 @@ window.JLGame = function (o) {
     if (!air && mp.y > 14.7 && mp.z < -29.8) finishRun(); };
 
   /* ---------- input ---------- */
+  const PMIN = -1.3, PMAX = 1.45; /* look almost straight up / down; orbit itself stops at -.12 so the camera never sinks into the floor */
   let jx = 0, jy = 0, yaw = 0, pitch = .2, mvId = null, lkId = null, mo = null, lk = null; const keys = {};
   const ray = new T.Raycaster(), v2 = new T.Vector2();
   const tap = e => { const r = cv.getBoundingClientRect(); v2.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(v2, cam); ray.far = 30;
@@ -568,7 +593,7 @@ window.JLGame = function (o) {
     if (left && mvId === null) { mvId = e.pointerId; mo = d; joy.classList.add('on'); joy.style.left = e.clientX + 'px'; joy.style.top = e.clientY + 'px'; knob.style.transform = ''; }
     else if (lkId === null) { lkId = e.pointerId; lk = d; lk.px = e.clientX; lk.py = e.clientY; } });
   on(cv, 'pointermove', e => { if (e.pointerId === mvId) { let dx = (e.clientX - mo.x) / 48, dy = (e.clientY - mo.y) / 48; const m = Math.hypot(dx, dy); mo.far = Math.max(mo.far, m * 48); if (m > 1) { dx /= m; dy /= m; } jx = dx; jy = dy; knob.style.transform = `translate(${dx * 30}px,${dy * 30}px)`; }
-    else if (e.pointerId === lkId) { yaw -= (e.clientX - lk.px) * .0062; pitch = Math.max(-.12, Math.min(1.05, pitch + (e.clientY - lk.py) * .0045)); lk.px = e.clientX; lk.py = e.clientY; lk.far = Math.max(lk.far, Math.hypot(e.clientX - lk.x, e.clientY - lk.y)); } });
+    else if (e.pointerId === lkId) { yaw -= (e.clientX - lk.px) * .0062; pitch = Math.max(PMIN, Math.min(PMAX, pitch + (e.clientY - lk.py) * .0045)); lk.px = e.clientX; lk.py = e.clientY; lk.far = Math.max(lk.far, Math.hypot(e.clientX - lk.x, e.clientY - lk.y)); } });
   const up = e => { let d = null; if (e.pointerId === mvId) { d = mo; mvId = null; jx = jy = 0; joy.classList.remove('on'); joy.style.left = joy.style.top = ''; knob.style.transform = ''; } else if (e.pointerId === lkId) { d = lk; lkId = null; } if (d && e.type === 'pointerup' && d.far < 9 && performance.now() - d.t < 350) tap(e); };
   on(cv, 'pointerup', up); on(cv, 'pointercancel', up); on(cv, 'lostpointercapture', up); on(window, 'pointerup', up); on(window, 'pointercancel', up);
   const relAll = () => { if (mvId !== null) { mvId = null; jx = jy = 0; joy.classList.remove('on'); joy.style.left = joy.style.top = ''; knob.style.transform = ''; } lkId = null; };
@@ -583,11 +608,11 @@ window.JLGame = function (o) {
   const lkShow = () => { lkHint.style.display = DESK && !noLock && !locked && ready && !npill ? 'block' : 'none'; };
   if (DESK) { on(document, 'pointerlockchange', () => { locked = document.pointerLockElement === cv; lkId = null; if (!locked && chatOn) closeChat(); lkShow(); });
     on(document, 'pointerlockerror', () => { noLock = true; lkShow(); });
-    on(cv, 'mousemove', e => { if (!locked) return; const mx = Math.max(-160, Math.min(160, e.movementX || 0)), my = Math.max(-160, Math.min(160, e.movementY || 0)); yaw -= mx * .0024; pitch = Math.max(-.12, Math.min(1.05, pitch + my * .0018)); lookAt = performance.now(); });
+    on(cv, 'mousemove', e => { if (!locked) return; const mx = Math.max(-160, Math.min(160, e.movementX || 0)), my = Math.max(-160, Math.min(160, e.movementY || 0)); yaw -= mx * .0024; pitch = Math.max(PMIN, Math.min(PMAX, pitch + my * .0018)); lookAt = performance.now(); });
     on(window, 'blur', () => { for (const k in keys) keys[k] = 0; }); }
   on(window, 'keydown', e => { if (e.key === 'F2') { e.preventDefault(); dgToggle(); return; } if (dcb || chatOn || npill || e.metaKey || e.ctrlKey || e.altKey) return; const k = kk(e);
     if (errShown && (k === 'enter' || k === ' ' || k === 'e')) { e.preventDefault(); respawn(); return; }
-    if (k === 't' || k === 'enter') { e.preventDefault(); openChat(); return; } keys[k] = 1; if (k === ' ') { e.preventDefault(); jump(); }
+    if ((k === 't' || k === 'enter') && LV) { e.preventDefault(); openChat(); return; } keys[k] = 1; if (k === ' ') { e.preventDefault(); jump(); }
     if (k === 'e' && near) { e.preventDefault(); if (!e.repeat) btn.click(); } if (k === 'q' && !btn2.hidden) btn2.click(); });
   on(window, 'keyup', e => { keys[kk(e)] = 0; if (e.key === 'Shift') keys.shift = 0; });
   const jump = () => { if (!ready || falling || air) return; air = true; jvy = 6.6; emote = null; AST.runw = spd > 2.6 ? 1 : 0; };
@@ -596,7 +621,7 @@ window.JLGame = function (o) {
   /* ---------- loop ---------- */
   const OCC = new Set(), v3 = new T.Vector3(), v3b = new T.Vector3();
   let near = null, last = performance.now(), spd = 0, dist = 5.8, tm = 0, w = { idle: 1, walk: 0, run: 0 };
-  btn.onclick = () => { if (near === 'npc') { send({ t: 'talk' }); npcSent = false; openChat(1); } else if (near === 'tag') openPad(); else if (near === 'contact') o.onContact(); else if (near === 'player') { if (musicOn) nextTrack(); else setMusic(true); } };
+  btn.onclick = () => { if ((near === 'npc' || near === 'tag') && !LV) return; if (near === 'npc') { send({ t: 'talk' }); npcSent = false; openChat(1); } else if (near === 'tag') openPad(); else if (near === 'contact') o.onContact(); else if ((near === 'press' || near === 'pressout') && PR) { const t = PR.act(near); me.position.set(t.x, 0, t.z); me.rotation.y = t.r; yaw = t.yaw; pitch = .2; vx = vz = 0; air = false; jvy = 0; dist = 1; } else if (near === 'player') { if (musicOn) nextTrack(); else setMusic(true); } };
   const btn2 = btn.cloneNode(false); btn2.textContent = (DESK ? '[Q] ' : '') + '■ STOP'; btn2.hidden = true; btn2.style.bottom = 'calc(108px + env(safe-area-inset-bottom))'; if (DESK) { btn2.style.bottom = 'auto'; btn2.style.top = 'calc(64% + 46px)'; } btn.parentNode.appendChild(btn2); btn2.onclick = () => setMusic(false);
   const tgt = new T.Vector3(), dir = new T.Vector3(), lerpA = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
   let secDone = false; const CF = { n: 90, life: 0 }; { const g = new T.BufferGeometry(); CF.p = new Float32Array(CF.n * 3); CF.v = new Float32Array(CF.n * 3); const col = new Float32Array(CF.n * 3), PAL = [[.78, 1, .09], [1, .85, .29], [1, 1, 1], [1, .3, .12]]; for (let k = 0; k < CF.n; k++) { const c = PAL[k % 4]; col[k * 3] = c[0]; col[k * 3 + 1] = c[1]; col[k * 3 + 2] = c[2]; } g.setAttribute('position', new T.BufferAttribute(CF.p, 3)); g.setAttribute('color', new T.BufferAttribute(col, 3)); CF.m = new T.Points(g, new T.PointsMaterial({ size: Math.round(5 * rd.getPixelRatio()), sizeAttenuation: false, vertexColors: true })); CF.m.frustumCulled = false; CF.m.visible = false; sc.add(CF.m); }
@@ -606,6 +631,8 @@ window.JLGame = function (o) {
   /* camera only collides with the outer walls; inner walls and props that hide the player turn to wireframe */
   const outside = m => { const b = new T.Box3().setFromObject(m), c = b.getCenter(new T.Vector3()); return Math.abs(c.x) >= HX || Math.abs(c.z) >= HZ; };
   sc.updateMatrixWorld(true); const CAMSOLID = SOLID.filter(m => m.parent === staticW || outside(m)), OCL = [], WG = new Set(), IW = [{ m: [], o: 0, on: 0, cm: new Map() }, { m: [], o: 0, on: 0, cm: new Map() }];
+  /* PRESS.EXE room (game/press.js): door on the north wall, room built on first entry */
+  let PR = null; { const mk = () => { if (alive && window.JLPress && !PR) PR = window.JLPress({ sc, COL, CAMSOLID, base: o.base, CDN, box, ANI }); }; if (window.JLPress) mk(); else if (!JT.nopress) { const sp2 = document.createElement('script'); sp2.src = o.base + 'press.js?v=1'; sp2.onload = mk; document.head.appendChild(sp2); } }
   sc.children.forEach(root => { if (root === me || root === staticW || root === staticP || root.isPoints || root.isLine || root.isLineSegments || PLM.indexOf(root) >= 0 || GL.m.indexOf(root) >= 0 || FAKE.indexOf(root) >= 0) return; const bb = new T.Box3().setFromObject(root); if (bb.isEmpty() || bb.max.y < .1 || (outside(root) && !root.userData.occ)) return;
     const c = bb.getCenter(new T.Vector3()), iw = Math.abs(c.x) < 4.9 && Math.abs(Math.abs(c.z) - 7) < .5 && bb.max.z - bb.min.z < .8, g = iw ? IW[c.z > 0 ? 0 : 1] : { m: [], o: 0, on: 0, cm: new Map() };
     const cl = q => { let r = g.cm.get(q); if (!r) { r = q.clone(); g.cm.set(q, r); } return r; };
@@ -636,7 +663,7 @@ window.JLGame = function (o) {
     if (!falling) { const X = me.position.x, Z = me.position.z; let gy = 0; for (let k = 0; k < COL.length; k++) { const c = COL[k]; if (c[4] != null && c[4] > gy && c[4] <= me.position.y + .45 && X > c[0] - .2 && X < c[1] + .2 && Z > c[2] - .2 && Z < c[3] + .2) gy = c[4]; }
       if (air) { jvy -= 19 * dt; me.position.y += jvy * dt; if (jvy <= 0 && me.position.y <= gy) { me.position.y = gy; air = false; } }
       else if (me.position.y > gy + .05) { air = true; jvy = 0; AST.runw = 0; } else me.position.y = gy;
-      if (!air && me.position.y < .05 && (Math.abs(Z) > HZ + .7 || X < -HX - .7 || X > (Math.abs(Z) < 5.7 ? 25.7 : HX + .7))) { falling = true; fallVy = -1.5; } }
+      if (!air && me.position.y < .05 && !(PR && PR.holds(X, Z)) && (Math.abs(Z) > HZ + .7 || X < -HX - .7 || X > (Math.abs(Z) < 5.7 ? 25.7 : HX + .7))) { falling = true; fallVy = -1.5; } }
     if (!falling && spd > .02) { const px = me.position.x, pz = me.position.z; let x = px + vx * dt, z = pz + vz * dt; const R = .42;
       for (let k = 0; k < COL.length; k++) { const c = COL[k]; if (c[4] != null && (me.position.y >= c[4] - .35 || (c[5] != null && me.position.y + 1.7 <= c[5]))) continue; const cx = Math.max(c[0], Math.min(c[1], x)), cz = Math.max(c[2], Math.min(c[3], z)), dx = x - cx, dz = z - cz, d2 = dx * dx + dz * dz;
         if (d2 < R * R) { if (d2 > 1e-6) { const d = Math.sqrt(d2); x = cx + dx / d * R; z = cz + dz / d * R; } else { x = px; z = pz; } } }
@@ -702,18 +729,18 @@ window.JLGame = function (o) {
     const inSec = secIn; if (!secDone && me.position.x > HX + 1.6 && Math.abs(me.position.z) < 4.6) secFound();
     FAKE.forEach(m => { m.visible = !inSec; });
     /* camera */
-    tgt.set(me.position.x, me.position.y + 1.55, me.position.z); const cp = Math.cos(pitch); dir.set(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp);
+    tgt.set(me.position.x, me.position.y + 1.55, me.position.z); const opi = Math.max(-.12, pitch), up = -.12 - Math.min(-.12, pitch), cp = Math.cos(opi); dir.set(Math.sin(yaw) * cp, Math.sin(opi), Math.cos(yaw) * cp);
     let dd = cam.aspect < 1 ? 5.6 : 6.4; ray.set(tgt, dir); ray.far = dd + .3; const hit = ray.intersectObjects(CAMSOLID)[0]; if (hit && !falling) dd = Math.max(.9, hit.distance - .3);
     if (now - oclT > 90) { oclT = now;
       { ray.far = dd; const hs = ray.intersectObjects(PLM); v3.set(me.position.x, me.position.y + .4, me.position.z); ray.set(v3, v3b.copy(tgt).addScaledVector(dir, dd).sub(v3).normalize()); const hs2 = ray.intersectObjects(PLM); OCC.forEach(m => { m._o = 0; }); hs.concat(hs2).forEach(h => { h.object._o = 1; OCC.add(h.object); }); OCC.forEach(m => { m.material.colorWrite = m.material.depthWrite = !m._o; if (!m._o) OCC.delete(m); }); }
       { ray.set(tgt, dir); ray.far = dd; const h1 = ray.intersectObjects(OCL); ray.set(v3, v3b.copy(tgt).addScaledVector(dir, dd).sub(v3).normalize()); const h2 = ray.intersectObjects(OCL); WG.forEach(g => { g.o = 0; });
         for (const h of h1) { h.object._wg.o = 1; WG.add(h.object._wg); } for (const h of h2) { h.object._wg.o = 1; WG.add(h.object._wg); }
         WG.forEach(g => { if (g.on !== g.o) { g.on = g.o; mark('wall to wireframe'); for (const m of g.m) { const w = m.userData && m.userData.art ? !!g.o : (!!g.o || wireOn), mt = m.material; if (Array.isArray(mt)) mt.forEach(q => { q.wireframe = w; }); else mt.wireframe = w; } } if (!g.o) WG.delete(g); }); } }
-    dist = dd < dist ? dd : dist + (dd - dist) * Math.min(1, dt * 5); cam.position.copy(tgt).addScaledVector(dir, dist); if (!falling && cam.position.y < .35) cam.position.y = .35; cam.lookAt(tgt.x, tgt.y + .2, tgt.z); me.visible = dist > 1.5;
+    dist = dd < dist ? dd : dist + (dd - dist) * Math.min(1, dt * 5); cam.position.copy(tgt).addScaledVector(dir, dist); if (!falling && cam.position.y < .35) cam.position.y = .35; { const ly = tgt.y + .2 - cam.position.y, lh = Math.max(.01, Math.hypot(tgt.x - cam.position.x, tgt.z - cam.position.z)), la = Math.min(1.45, Math.atan2(ly, lh) + up); cam.lookAt(cam.position.x + (tgt.x - cam.position.x) / lh, cam.position.y + Math.tan(la), cam.position.z + (tgt.z - cam.position.z) / lh); } me.visible = dist > 1.5;
     /* snow */
     for (let k = 0; k < SN; k++) { const i = k * 3; sp[i + 1] -= sv[k] * dt; sp[i] += Math.sin(tm * .7 + k) * dt * .25; if (sp[i + 1] < 0) sp[i + 1] += 20;
       let dx = sp[i] - cam.position.x, dz = sp[i + 2] - cam.position.z; if (dx > 22) sp[i] -= 44; else if (dx < -22) sp[i] += 44; if (dz > 22) sp[i + 2] -= 44; else if (dz < -22) sp[i + 2] += 44; }
-    sg.attributes.position.needsUpdate = true;
+    sg.attributes.position.needsUpdate = true; if (PR) { PR.tick(me.position); snow.visible = !PR.inside; }
     /* nearest window / contact / player */
     let best = null, bd = 10; if (me.position.y < 6.5) { for (let k = 0; k < P.length; k++) { const d = Math.hypot(P[k].fx - me.position.x, P[k].fz - me.position.z); if (d < bd) { bd = d; best = P[k]; } } }
     if (JT.novid) best = null;
@@ -724,10 +751,11 @@ window.JLGame = function (o) {
     if (now - vpT > 300 && !JT.novid) { vpT = now; if (me.position.y < 6.5) { const near2 = P.filter(a => a !== artNear).map(a => [adist(a), a]).filter(q => q[0] < 24).sort((x, y) => x[0] - y[0]).slice(0, VP.length - (cur ? 1 : 0)); for (const q of near2) slotFor(q[1]); } }
     { const pm = near === 'player'; if (btn2.hidden === (pm && musicOn)) btn2.hidden = !(pm && musicOn); if (pm) { const t = KE + (musicOn ? '⏭ NEXT TRACK' : '♪ PLAY MUSIC'); if (btn.textContent !== t) btn.textContent = t; } }
     const dNpc = NPC ? Math.hypot(me.position.x - NPC.grp.position.x, me.position.z - NPC.grp.position.z) : 99;
-    const nn = me.position.y > 14.7 && me.position.z < -29.8 ? 'tag' : dNpc < 4.5 && me.position.y < 2 && (!npcT.tk || npcT.tk === me._id) ? 'npc' : dPlayer < 5.5 ? 'player' : best || (me.position.z < -HZ + 5.5 && Math.abs(me.position.x) < 5 ? 'contact' : null);
-    if (nn === 'tag' && !topSent) { topSent = true; ev('top'); } if (artNear) { artT += dt; if (artT > 25) { artT = -60; ev('art'); } } else if (artT > 0) artT = 0;
+    const nn = (PR && PR.near(me.position)) || (me.position.y > 14.7 && me.position.z < -29.8 ? (LV ? 'tag' : null) : LV && dNpc < 4.5 && me.position.y < 2 && (!npcT.tk || npcT.tk === me._id) ? 'npc' : dPlayer < 5.5 ? 'player' : best || (me.position.z < -HZ + 5.5 && Math.abs(me.position.x) < 5 ? 'contact' : null));
+    if (me.position.y > 14.7 && me.position.z < -29.8 && !topSent) { topSent = true; ev('top'); } if (artNear) { artT += dt; if (artT > 25) { artT = -60; ev('art'); } } else if (artT > 0) artT = 0;
     if (nn !== near) { near = nn;
       if (near === 'contact') { btn.hidden = false; btn.textContent = KE + 'OPEN CONTACT ↗'; }
+      else if (near === 'press' || near === 'pressout') { btn.hidden = false; btn.textContent = KE + PR.label(near); }
       else if (near === 'player') { btn.hidden = false; }
       else if (near === 'npc') { btn.hidden = false; btn.textContent = KE + 'TALK TO JILROCK.EXE'; } else if (near === 'tag') { btn.hidden = false; btn.textContent = KE + '✎ DRAW ON THE WALL'; }
       else btn.hidden = true; }
@@ -742,5 +770,5 @@ window.JLGame = function (o) {
     if (DG.on) { const tB = performance.now(); rd.render(sc, cam); dgFrame(now, tA, tB, performance.now()); } else rd.render(sc, cam); };
   requestAnimationFrame(loop);
   if (o.debug) o.debug({ DG, dgToggle, gpu: GPUN, weak: WEAK, me, cam, P, rd, gv, vidMesh, VP, state: () => ({ route: ROUTE_N, chat: [...clog.children].map(d => d.textContent), oair: [...OTH.values()].map(p => p.air), npc: NPC && [+NPC.grp.position.x.toFixed(1), +NPC.grp.position.z.toFixed(1), npcT.a], tags: WF.tags.map(g => g.s), nick: me._nick, others: [...OTH.values()].map(p => [+p.grp.position.x.toFixed(1), +p.grp.position.z.toFixed(1)]), air, x: me.position.x, y: me.position.y, z: me.position.z, spd, yaw, ready, wireOn, musicOn, falling, near: near && (near.w ? near.w.t : near), art: artNear && artNear.w.k, vidOn: !!(cur && cur.mesh.visible), pool: VP.map(q => [q.art && q.art.w.k, q.v.readyState]), w }), set: (a, b) => { jx = a; jy = b; }, plats: () => COL.filter(c => c[5] != null).map(c => c.slice()), tp: (x, y, z) => { me.position.set(x, y, z); vx = vz = 0; air = false; jvy = 0; falling = false; }, npcAct: (a2, sp, x, z, r) => { npcT = { x: x == null ? npcT.x : x, z: z == null ? npcT.z : z, r: r == null ? npcT.r : r, s: sp || 0, a: a2 }; }, look: (a, b) => { yaw = a; if (b != null) pitch = b; }, setWire, setMusic, respawn, npcSay: t => { if (NPC) NPC.bub.say(t); }, kick: () => { PUSH.forEach(p => { p.vx = 4; p.vz = -3; p.vy = 2; p.sp = 8; }); } });
-  return () => { alive = false; fsb.remove(); fsx.remove(); hud.remove(); if (gt) gt.style.display = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} pad.remove(); dlg.remove(); clog.remove(); cbtn.remove(); cbar.remove(); chist.remove(); if (npill) npill.remove(); if (nscrim) nscrim.remove(); clearTimeout(noteT); if (ws) try { ws.close(); } catch (e) {} clearTimeout(respT); setMusic(false); if (actx) try { actx.close(); } catch (e) {} wbtn.remove(); btn2.remove(); errBox.remove(); offs.forEach(f => f()); if (gv) { VP.forEach(q => { q.v.pause(); q.v.removeAttribute('src'); q.v.load(); }); } VP.forEach(q => q.tex.dispose()); sc.traverse(m => { try { if (m.geometry) m.geometry.dispose(); (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach(q => { if (q.map && q.map.dispose) q.map.dispose(); q.dispose(); }); } catch (e) {} }); rd.dispose(); try { rd.forceContextLoss(); } catch (e) {} };
+  return () => { alive = false; if (PR) PR.dispose(); fsb.remove(); fsx.remove(); hud.remove(); if (gt) gt.style.display = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} pad.remove(); dlg.remove(); clog.remove(); cbtn.remove(); cbar.remove(); chist.remove(); if (npill) npill.remove(); if (nscrim) nscrim.remove(); clearTimeout(noteT); if (ws) try { ws.close(); } catch (e) {} clearTimeout(respT); setMusic(false); if (actx) try { actx.close(); } catch (e) {} wbtn.remove(); btn2.remove(); errBox.remove(); offs.forEach(f => f()); if (gv) { VP.forEach(q => { q.v.pause(); q.v.removeAttribute('src'); q.v.load(); }); } VP.forEach(q => q.tex.dispose()); sc.traverse(m => { try { if (m.geometry) m.geometry.dispose(); (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach(q => { if (q.map && q.map.dispose) q.map.dispose(); q.dispose(); }); } catch (e) {} }); rd.dispose(); try { rd.forceContextLoss(); } catch (e) {} };
 };
