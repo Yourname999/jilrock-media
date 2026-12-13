@@ -6,7 +6,7 @@ window.JLGame = function (o) {
   const on = (el, ev, fn, opt) => { el.addEventListener(ev, fn, opt); offs.push(() => el.removeEventListener(ev, fn, opt)); };
   const INK = 0x10110E, IVORY = 0xEEEEE4, LIME = 0xC8FF16;
   const isMob = innerWidth < 760 || 'ontouchstart' in window, DESK = !isMob && matchMedia('(pointer:fine)').matches, KE = DESK ? '[E] ' : '';
-  let locked = false, noLock = false, lookAt = 0, FLF = ''; const LS = DESK ? .72 : 1, BS = DESK ? .6 : 1;
+  let locked = false, noLock = true /* no pointer lock: taking and freeing the mouse on every press made the page hitch */, lookAt = 0, FLF = ''; const LS = DESK ? .72 : 1, BS = DESK ? .6 : 1;
   const JT = window.JL_T || {};
   const rd = new T.WebGLRenderer({ canvas: cv, antialias: !isMob && !JT.noaa, powerPreference: isMob ? 'low-power' : 'high-performance' });
   rd.setPixelRatio(Math.min(isMob ? 2 : 1.5, devicePixelRatio || 1)); rd.outputEncoding = T.sRGBEncoding;
@@ -613,10 +613,10 @@ window.JLGame = function (o) {
     const r = cv.getBoundingClientRect(), left = e.pointerType !== 'mouse' && e.clientX - r.left < r.width * .5;
     const d = { x: e.clientX, y: e.clientY, t: performance.now(), far: 0 };
     if (left && mvId === null) { mvId = e.pointerId; mo = d; joy.classList.add('on'); joy.style.left = e.clientX + 'px'; joy.style.top = e.clientY + 'px'; knob.style.transform = ''; }
-    else if (lkId === null) { lkId = e.pointerId; lk = d; lk.px = e.clientX; lk.py = e.clientY; } });
+    else if (lkId === null) { lkId = e.pointerId; lk = d; lk.px = e.clientX; lk.py = e.clientY; if (e.pointerType === 'mouse') cv.style.cursor = 'none'; } });
   on(cv, 'pointermove', e => { if (e.pointerId === mvId) { let dx = (e.clientX - mo.x) / 48, dy = (e.clientY - mo.y) / 48; const m = Math.hypot(dx, dy); mo.far = Math.max(mo.far, m * 48); if (m > 1) { dx /= m; dy /= m; } jx = dx; jy = dy; knob.style.transform = `translate(${dx * 30}px,${dy * 30}px)`; }
-    else if (e.pointerId === lkId) { yaw -= (e.clientX - lk.px) * .0062; pitch = Math.max(PMIN, Math.min(PMAX, pitch + (e.clientY - lk.py) * .0045)); lk.px = e.clientX; lk.py = e.clientY; lk.far = Math.max(lk.far, Math.hypot(e.clientX - lk.x, e.clientY - lk.y)); if (DESK && lk.far > 4 && !looked) { looked = true; lkShow(); } } });
-  const up = e => { let d = null; if (e.pointerId === mvId) { d = mo; mvId = null; jx = jy = 0; joy.classList.remove('on'); joy.style.left = joy.style.top = ''; knob.style.transform = ''; } else if (e.pointerId === lkId) { d = lk; lkId = null; } if (d && e.type === 'pointerup' && d.far < 9 && performance.now() - d.t < 350) tap(e); };
+    else if (e.pointerId === lkId) { const ms = e.pointerType === 'mouse' ? .68 : 1; yaw -= (e.clientX - lk.px) * .0062 * ms; pitch = Math.max(PMIN, Math.min(PMAX, pitch + (e.clientY - lk.py) * .0045 * ms)); lookAt = performance.now(); lk.px = e.clientX; lk.py = e.clientY; lk.far = Math.max(lk.far, Math.hypot(e.clientX - lk.x, e.clientY - lk.y)); if (DESK && lk.far > 4 && !looked) { looked = true; lkShow(); } } });
+  const up = e => { let d = null; if (e.pointerId === mvId) { d = mo; mvId = null; jx = jy = 0; joy.classList.remove('on'); joy.style.left = joy.style.top = ''; knob.style.transform = ''; } else if (e.pointerId === lkId) { d = lk; lkId = null; cv.style.cursor = ''; } if (d && e.type === 'pointerup' && d.far < 9 && performance.now() - d.t < 350) tap(e); };
   on(cv, 'pointerup', up); on(cv, 'pointercancel', up); on(cv, 'lostpointercapture', up); on(window, 'pointerup', up); on(window, 'pointercancel', up);
   const relAll = () => { if (mvId !== null) { mvId = null; jx = jy = 0; joy.classList.remove('on'); joy.style.left = joy.style.top = ''; knob.style.transform = ''; } lkId = null; };
   const tchk = e => { if (![...e.touches].some(t => t.target === cv)) relAll(); }; on(window, 'touchend', tchk, { passive: true }); on(window, 'touchcancel', tchk, { passive: true }); on(window, 'blur', relAll); on(document, 'visibilitychange', relAll);
