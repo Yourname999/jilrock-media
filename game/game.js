@@ -94,7 +94,7 @@ window.JLGame = function (o) {
   PG.cols.forEach(c => { const g = new T.BoxGeometry(.7, PG.h, .7), m = new T.Mesh(g, lam(0xD6D6CB)); m.position.set(HX + .3, PG.h / 2, PZ + c); m.add(new T.LineSegments(new T.EdgesGeometry(g), new T.LineBasicMaterial({ color: INK }))); sc.add(m); COL.push([HX - .05, HX + .65, PZ + c - .35, PZ + c + .35, PG.h]); });
   wall(HX + .3, (-22 + PZ - PG.hw) / 2, .6, 22 + PZ - PG.hw, 1, staticW); wall(HX + .3, (-3 + PZ + PG.hw) / 2, .6, -3 - PZ - PG.hw, 1, staticW);
   { const lin = (z0, z1, y0) => { if (y0 >= WH - .01) return; const l = new T.Mesh(new T.BoxGeometry(.6, WH - y0, z1 - z0), lam(0xD6D6CB)); l.position.set(HX + .3, y0 + (WH - y0) / 2, PZ + (z0 + z1) / 2); sc.add(l); };
-    const t = PG.tab; if (t) { lin(-PG.hw, t[0], PG.h); lin(t[0], t[1], PG.h + t[2]); lin(t[1], PG.hw, PG.h); } else lin(-PG.hw, PG.hw, PG.h);
+    const t = PG.tab; if (t) { lin(-PG.hw, t[0], PG.h); lin(t[0], t[1], PG.h + t[2]); lin(t[1], PG.hw, PG.h); } else if (PG.h < WH - .75) lin(-PG.hw, PG.hw, PG.h);
     const b = new T.Mesh(new T.BoxGeometry(.67, .7, PG.hw * 2), NAVY); b.position.set(HX + .3, WH - .33, PZ); sc.add(b); }
   const FAKE = wall(HX + .3, 0, .6, 6, 0); // fake wall: looks identical, zero collision!
   const SECW = [HX, HX + .6, -3, 3, WH]; COL.push(SECW); let secIn = false;
@@ -365,7 +365,7 @@ window.JLGame = function (o) {
   /* ---------- film windows on the walls ---------- */
   const PW = 2.6, PH = 5.06, PY = 3.05, SL = [];
   [[7.26, 0], [6.74, Math.PI], [-6.74, 0], [-7.26, Math.PI]].forEach(a => [-2.2, 2.2].forEach(x => SL.push([a[1] ? -x : x, a[0], a[1]])));
-  [14, 7, 0, -7, -14].forEach(z => SL.push([-HX + .01, z, Math.PI / 2])); [14, 7, -5.4, -30].forEach(z => SL.push([HX - .01, z, -Math.PI / 2]));
+  [14, 7, 0, -7, -14].forEach(z => SL.push([-HX + .01, z, Math.PI / 2])); [17.2, 7, -3.2, -30].forEach(z => SL.push([HX - .01, z, -Math.PI / 2]));
   const P = W.slice(0, SL.length).map((w, k) => { const c = document.createElement('canvas'); c.width = 360; c.height = 700; const x = c.getContext('2d'), tex = new T.CanvasTexture(c), img = new Image(); img.crossOrigin = 'anonymous'; tex.encoding = T.sRGBEncoding; tex.anisotropy = ANI;
     const paint = src => { x.fillStyle = '#10110E'; x.fillRect(0, 0, 360, 700); x.fillStyle = '#EEEEE4'; x.fillRect(4, 4, 352, 692); x.fillStyle = '#d6d6cb'; x.fillRect(8, 8, 344, 44); x.fillStyle = '#10110E'; x.fillRect(8, 52, 344, 3);
       x.font = '900 26px Archivo, sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillText('▶ ' + w.t, 18, 31); x.font = '700 18px JetBrains Mono, monospace'; x.textAlign = 'right'; x.fillText(w.n || '', 342, 31);
@@ -375,6 +375,7 @@ window.JLGame = function (o) {
     const s = SL[k], nx = Math.sin(s[2]), nz = Math.cos(s[2]), m = new T.Mesh(new T.PlaneGeometry(PW, PH), new T.MeshBasicMaterial({ map: tex }));
     m.userData.art = true; m.position.set(s[0] + nx * .03, PY, s[1] + nz * .03); m.rotation.y = s[2]; sc.add(m);
     return { w, m, paint, img, fx: s[0] + nx * 2.4, fz: s[1] + nz * 2.4 }; });
+  const FKP = P.find((p, k) => SL[k][0] > 0 && Math.abs(SL[k][1] + 3.2) < .1) || null; /* the film window that hangs across the fake wall hides with it */
   /* single reusable GPU video plane for full-length artwork playback (no per-frame 2D canvas redraw) */
   /* small pool of GPU video planes: the nearest artwork plays, its neighbours are buffered ahead so playback starts at once */
   let artNear = null, artC = null, artCt = 0, vpT = 0, cur = null; const VP = [];
@@ -660,7 +661,7 @@ window.JLGame = function (o) {
   const outside = m => { const b = new T.Box3().setFromObject(m), c = b.getCenter(new T.Vector3()); return Math.abs(c.x) >= HX || Math.abs(c.z) >= HZ; };
   sc.updateMatrixWorld(true); const CAMSOLID = SOLID.filter(m => m.parent === staticW || outside(m)), OCL = [], WG = new Set(), IW = [{ m: [], o: 0, on: 0, cm: new Map() }, { m: [], o: 0, on: 0, cm: new Map() }];
   /* PRESS.EXE room (game/press.js): door on the north wall, room built on first entry */
-  let PR = null; { const mk = () => { if (alive && window.JLPress && !PR) PR = window.JLPress({ sc, COL, CAMSOLID, base: o.base, CDN, box, ANI, P, PV, PG, NAVY }); }; if (window.JLPress) mk(); else if (!JT.nopress) { const sp2 = document.createElement('script'); sp2.src = o.base + 'press.js?v=10'; sp2.onload = mk; document.head.appendChild(sp2); } }
+  let PR = null; { const mk = () => { if (alive && window.JLPress && !PR) PR = window.JLPress({ sc, COL, CAMSOLID, base: o.base, CDN, box, ANI, P, PV, PG, NAVY }); }; if (window.JLPress) mk(); else if (!JT.nopress) { const sp2 = document.createElement('script'); sp2.src = o.base + 'press.js?v=11'; sp2.onload = mk; document.head.appendChild(sp2); } }
   sc.children.forEach(root => { if (root === me || root === staticW || root === staticP || root.isPoints || root.isLine || root.isLineSegments || PLM.indexOf(root) >= 0 || GL.m.indexOf(root) >= 0 || FAKE.indexOf(root) >= 0) return; const bb = new T.Box3().setFromObject(root); if (bb.isEmpty() || bb.max.y < .1 || (outside(root) && !root.userData.occ)) return;
     const c = bb.getCenter(new T.Vector3()), iw = Math.abs(c.x) < 4.9 && Math.abs(Math.abs(c.z) - 7) < .5 && bb.max.z - bb.min.z < .8, g = iw ? IW[c.z > 0 ? 0 : 1] : { m: [], o: 0, on: 0, cm: new Map() };
     const cl = q => { let r = g.cm.get(q); if (!r) { r = q.clone(); g.cm.set(q, r); } return r; };
@@ -757,7 +758,7 @@ window.JLGame = function (o) {
     if (!secIn && air && me.position.y > .25 && me.position.y < 4.6 && vx > .4 && me.position.x > HX - .95 && Math.abs(me.position.z - 7) < 1.3) { secIn = true; SECW[4] = -1; me.position.x = HX + 1.5; me.position.z = 3.3; mark('secret'); const f = document.createElement('div'); f.style.cssText = 'position:absolute;inset:0;top:' + cv.offsetTop + 'px;z-index:26;background:#fff;pointer-events:none;transition:opacity .35s'; box.appendChild(f); requestAnimationFrame(() => { f.style.opacity = 0; }); setTimeout(() => f.remove(), 420); }
     else if (secIn && me.position.x < HX - .7) { secIn = false; SECW[4] = WH; }
     const inSec = secIn; if (!secDone && me.position.x > HX + 1.6 && Math.abs(me.position.z) < 4.6) secFound();
-    FAKE.forEach(m => { m.visible = !inSec; });
+    FAKE.forEach(m => { m.visible = !inSec; }); if (FKP) FKP.m.visible = !inSec;
     /* camera */
     tgt.set(me.position.x, me.position.y + 1.55, me.position.z); const opi = Math.max(-.12, pitch), up = -.12 - Math.min(-.12, pitch), cp = Math.cos(opi); dir.set(Math.sin(yaw) * cp, Math.sin(opi), Math.cos(yaw) * cp);
     camZ += (camZt - camZ) * Math.min(1, dt * 9); let dd = (cam.aspect < 1 ? 5.6 : 6.4) * camZ; ray.set(tgt, dir); ray.far = dd + .3; const hit = ray.intersectObjects(CAMSOLID)[0]; if (hit && !falling) dd = Math.max(.9, hit.distance - .3);

@@ -33,8 +33,10 @@ window.JLPress = function (ctx) {
     [1, -1].forEach(side => { const g = add(new T.Group()); g.position.set(GD.x + .3 - side * .31, 0, GD.z); g.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
       if (side < 0) plane(tbar('▣ C:\\JILROCK\\GALLERY', 2 * hw + 1, .58, 1), 2 * hw + 1, .58, 0, 6.65, .05, g);
     });
-    /* variant 2, a wide window in the wall: one solid grey post per side wrapping the wall end, same on both faces, ink outline, top flush with the band */
-    if (PV === 2) { const F = .5, gr = lam(0xD6D6CB); [-1, 1].forEach(q => ebx(.8, h, F, gr, GD.x + .3, h / 2, GD.z + q * (hw + F / 2))); } };
+    /* variant 2, a wide window in the wall: one solid frame (two jambs and a header in a single piece) that wraps the wall end,
+       flush with the navy band above it on both faces, with an ink outline */
+    if (PV === 2) { const F = .5, H = WH - .68, D = .67, sh = new T.Shape(); [[-hw - F, 0], [-hw - F, H], [hw + F, H], [hw + F, 0], [hw, 0], [hw, H - F], [-hw, H - F], [-hw, 0]].forEach((q, k) => k ? sh.lineTo(q[0], q[1]) : sh.moveTo(q[0], q[1]));
+      const g = new T.ExtrudeGeometry(sh, { depth: D, bevelEnabled: false }); g.translate(0, 0, -D / 2); const o = mesh(g, lam(0xD6D6CB), GD.x + .3, 0, GD.z, Math.PI / 2); o.add(new T.LineSegments(new T.EdgesGeometry(g, 30), inkL)); } };
   portal();
 
   /* ---------- the room (built on first entry) ----------
@@ -88,7 +90,7 @@ window.JLPress = function (ctx) {
     holds, near: () => null, label: () => '', act: () => null,
     /* every frame: doors swing, and walking through one returns where the visitor goes ({x, z, r, yaw}) */
     /* every frame: the room is built when the visitor comes near, and the door swings open by itself */
-    tick: p => { const dd = Math.hypot(p.x - GD.x, p.z - GD.z); if (!built && dd < 12) build(); inside = p.x > R.x0 - .35 && holds(p.x, p.z); return null; },
+    tick: p => { const dd = Math.hypot(p.x - GD.x, p.z - GD.z); if (!built) build(); inside = p.x > R.x0 - .35 && holds(p.x, p.z); return null; },
     debug: { R, GD, WORKS },
     dispose: () => { alive = false; own.forEach(o => { if (o.parent) o.parent.remove(o); o.traverse && o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); }); mats.forEach(m => m.dispose()); texs.forEach(t => t.dispose()); }
   };
