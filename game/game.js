@@ -640,11 +640,11 @@ window.JLGame = function (o) {
     on(document, 'pointerlockerror', () => { noLock = true; lkShow(); });
     on(cv, 'mousemove', e => { if (!locked) return; const mx = Math.max(-160, Math.min(160, e.movementX || 0)), my = Math.max(-160, Math.min(160, e.movementY || 0)); yaw -= mx * .0024; pitch = Math.max(PMIN, Math.min(PMAX, pitch + my * .0018)); lookAt = performance.now(); if (lk && lkId !== null) lk.far += Math.abs(mx) + Math.abs(my); if (!looked) { looked = true; lkShow(); } });
     on(window, 'blur', () => { for (const k in keys) keys[k] = 0; }); }
-  on(window, 'keydown', e => { if (e.key === 'F2') { e.preventDefault(); dgToggle(); return; } if (dcb || chatOn || npill || e.metaKey || e.ctrlKey || e.altKey) return; const k = kk(e);
+  on(window, 'keydown', e => { if (e.key === 'F2') { e.preventDefault(); dgToggle(); return; } if (dcb || chatOn || npill || e.metaKey || e.ctrlKey) return; const k = kk(e); if (e.key === 'Alt') { e.preventDefault(); keys.alt = 1; return; } if (e.altKey && !/^(w|a|s|d|arrowup|arrowdown|arrowleft|arrowright| )$/.test(k)) return;
     if (errShown && (k === 'enter' || k === ' ' || k === 'e')) { e.preventDefault(); respawn(); return; }
     if ((k === 't' || k === 'enter') && LV) { e.preventDefault(); openChat(); return; } keys[k] = 1; if (k === ' ') { e.preventDefault(); jump(); } if (k === 'f' && !e.repeat) startDance();
     if (k === 'e' && near) { e.preventDefault(); if (!e.repeat) btn.click(); } if (k === 'q' && !btn2.hidden) btn2.click(); });
-  on(window, 'keyup', e => { keys[kk(e)] = 0; if (e.key === 'Shift') keys.shift = 0; });
+  on(window, 'keyup', e => { keys[kk(e)] = 0; if (e.key === 'Shift') keys.shift = 0; if (e.key === 'Alt') { keys.alt = 0; e.preventDefault(); /* Alt walks slowly; keep Windows from jumping to the browser menu */ } });
   const jump = () => { if (!ready || falling || air) return; stopDance(); air = true; jvy = 6.6; emote = null; AST.runw = spd > 2.6 ? 1 : 0; };
   /* DANCE button above JUMP (touch layouts; on desktop the key is F) */
   const db = document.createElement('button'); db.type = 'button'; db.textContent = 'DANCE'; db.hidden = true;
@@ -689,7 +689,7 @@ window.JLGame = function (o) {
     { let act = now - lookAt < 400 || CF.life > 0 || jx || jy || mvId !== null || lkId !== null || air || falling || chatOn; if (!act) for (const k in keys) if (keys[k]) { act = 1; break; } if (act) idleAt = now; if (!DESK && now - idleAt > 1500) { if (now - last < 30) return; } else if (minFrame && now - last < minFrame) return; }
     const dt = Math.min(.05, (now - last) / 1000); last = now; tm += dt; if (document.hidden) return;
     let ix = jx + ((keys.d || keys.arrowright) ? 1 : 0) - ((keys.a || keys.arrowleft) ? 1 : 0), iy = jy + ((keys.s || keys.arrowdown) ? 1 : 0) - ((keys.w || keys.arrowup) ? 1 : 0);
-    let mag = Math.min(1, Math.hypot(ix, iy)); if (mag < .12 || falling) mag = 0; if (!keys.shift && !jx && !jy) mag = Math.min(mag, .78); if (seat && mag) stopDance();
+    let mag = Math.min(1, Math.hypot(ix, iy)); if (mag < .12 || falling) mag = 0; if (!jx && !jy) mag = Math.min(mag, keys.alt ? .5 : keys.shift ? 1 : .78); if (seat && mag) stopDance();
     if (mag && hint.classList.contains('tip') && !hint._t) hint._t = setTimeout(() => { hint.hidden = true; }, 1600);
     const want = !mag ? 0 : mag < .55 ? WALK : WALK + (RUN - WALK) * Math.min(1, (mag - .55) / .35); let dvx = 0, dvz = 0;
     if (mag) { 
