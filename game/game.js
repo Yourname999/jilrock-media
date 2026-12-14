@@ -7,7 +7,7 @@ window.JLGame = function (o) {
   const on = (el, ev, fn, opt) => { el.addEventListener(ev, fn, opt); offs.push(() => el.removeEventListener(ev, fn, opt)); };
   const INK = 0x10110E, IVORY = 0xEEEEE4, LIME = 0xC8FF16;
   const isMob = innerWidth < 760 || 'ontouchstart' in window, DESK = !isMob && matchMedia('(pointer:fine)').matches, KE = DESK ? '[E] ' : '';
-  let locked = false, noLock = true /* no pointer lock: taking and freeing the mouse on every press made the page hitch */, lookAt = 0, FLF = ''; const LS = DESK ? .72 : 1, BS = DESK ? .6 : 1;
+  let locked = false, lookAt = 0, FLF = ''; const LS = DESK ? .72 : 1, BS = DESK ? .6 : 1;
   const JT = window.JL_T || {};
   const rd = new T.WebGLRenderer({ canvas: cv, antialias: !isMob && !JT.noaa, powerPreference: isMob ? 'low-power' : 'high-performance' });
   rd.setPixelRatio(Math.min(isMob ? 2 : 1.5, devicePixelRatio || 1)); rd.outputEncoding = T.sRGBEncoding;
@@ -86,9 +86,13 @@ window.JLGame = function (o) {
   /* top bands: the exact navy of the window title bars (#000660 as seen on screen) */
   const NAVY = new T.MeshBasicMaterial({ color: new T.Color(0x000660).convertSRGBToLinear() });
   let wallN = 0;
-  const wall = (x, z, w, d, solid = 1, par) => { const m = block(x, z, w, d, WH, 0xD6D6CB, solid, 0, par); const u = (wallN++) * .001, b = new T.Mesh(new T.BoxGeometry(w + .06 + u, .7, d + .06 + u), NAVY); b.position.set(x, WH - .33 + u / 2, z); (par || sc).add(b); const e = new T.Mesh(new T.BoxGeometry(w + .04 + u, .12 + u, d + .04 + u), bas(INK)); e.position.set(x, .06 + u / 2, z); (par || sc).add(e); return [m, b, e]; };
+  const wallTrim = (x,z,w,d,par) => {
+    const u = (wallN++) * .001, b = new T.Mesh(new T.BoxGeometry(w + .06 + u, .7, d + .06 + u), NAVY); b.position.set(x, WH - .33 + u / 2, z); (par || sc).add(b); const e = new T.Mesh(new T.BoxGeometry(w + .04 + u, .12 + u, d + .04 + u), bas(INK)); e.position.set(x, .06 + u / 2, z); (par || sc).add(e); return [b,e];
+  };
+  const wall = (x,z,w,d,solid=1,par) => [
+    block(x,z,w,d,WH,0xD6D6CB,solid,0,par), ...wallTrim(x,z,w,d,par)
+  ];
   wall(0, -HZ - .3, HX * 2 + 1.2, .6, 1, staticW); wall(0, HZ + .3, HX * 2 + 1.2, .6, 1, staticW); wall(-HX - .3, 0, .6, HZ * 2, 1, staticW);
-  /* #2: right wall split — middle section (z in -3..3) has NO collider and leads to secret room */
   /* opening to the PRESS room in the east wall, centred at z = -10.5. Variant (JL_T.portal): 1 = Windows window, 2 = wide passage under the band, 3 = folder.
      hw = half width, h = height, tab = folder tab [z from, z to (relative), extra height] */
   const PV = JT.portal || 2, PZ = -10.5, PG = { hw: PV === 2 ? 4 : 6.5, h: 6.3, z: PZ, cols: PV === 3 ? [-2.2, 2.2] : [] };
@@ -97,11 +101,16 @@ window.JLGame = function (o) {
   { const lin = (z0, z1, y0) => { if (y0 >= WH - .01) return; const l = new T.Mesh(new T.BoxGeometry(.6, WH - y0, z1 - z0), lam(0xD6D6CB)); l.position.set(HX + .3, y0 + (WH - y0) / 2, PZ + (z0 + z1) / 2); sc.add(l); };
     const t = PG.tab; if (t) { lin(-PG.hw, t[0], PG.h); lin(t[0], t[1], PG.h + t[2]); lin(t[1], PG.hw, PG.h); } else if (PG.h < WH - .75) lin(-PG.hw, PG.hw, PG.h);
     const b = new T.Mesh(new T.BoxGeometry(.67, .7, PG.hw * 2), NAVY); b.position.set(HX + .3, WH - .33, PZ); sc.add(b); }
-  const FAKE = wall(HX + .3, 0, .6, 6, 0); // fake wall: looks identical, zero collision!
-  const SECW = [HX, HX + .6, -3, 3, WH]; COL.push(SECW); let secIn = false;
-  FAKE.forEach(m => { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = 1; });
-  wall(HX + .3, 12.5, .6, 19, 1, staticW);
-  /* secret room behind fake wall (x: 16.6..25, z: -5..5) */
+  // A sealed gallery face, with a recessed window on the room side.
+  const hallZ = 7, roomZ = 2.65;
+  let secIn = false;
+  // One-sided gallery finish. From BONUS the full opening looks into the live hall.
+  const finish=new T.Mesh(new T.PlaneGeometry(8,WH),lam(0xd6d6cb));
+  finish.position.set(HX,WH/2,1);finish.rotation.y=-Math.PI/2;sc.add(finish);
+  // Both faces share the same continuous trim. The opening sits above the baseboard.
+  wallTrim(HX+.3,1,.6,8,staticW);
+  COL.push([HX, HX + .6, -3, 5, WH]);
+  wall(HX + .3, 13.5, .6, 17, 1, staticW);
   wall(25.3, 0, .6, 10.6, 1, staticW); wall(20.8, -5.3, 9.4, .6, 1, staticW); wall(20.8, 5.3, 9.4, .6, 1, staticW);
   batchGroup(staticW).forEach(m => { if (m.isMesh) SOLID.push(m); });
   wall(0, 7, 9, .5); wall(0, -7, 9, .5);
@@ -167,7 +176,7 @@ window.JLGame = function (o) {
   const galleryPlinth = (p,nm) => {
     block(p[0], p[1], 1.1, 1.1, .8, 0xD6D6CB, 1, 0); { const sg2 = p[0] > 0 ? -1 : 1, pl = new T.Mesh(new T.PlaneGeometry(.96, .26), new T.MeshBasicMaterial({ map: ctex(384, 104, c => { c.fillStyle = '#10110E'; c.fillRect(0, 0, 384, 104); c.fillStyle = '#fff'; c.fillRect(5, 5, 374, 94); c.fillStyle = '#10110E'; c.font = '900 44px Archivo, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(nm, 192, 54, 356); }) })); pl.position.set(p[0] + sg2 * .56, .52, p[1]); pl.rotation.y = sg2 * Math.PI / 2; sc.add(pl); }
   };
-  [[-9.5, -14, 0], [9.5, -14, 1], [-9.5, 0, 2], [9.5, 0, 3], [-9.5, 14, 6], [9.5, 14, 5]].forEach(p => {
+  [[9.5, -14, 1], [-9.5, 0, 2], [9.5, 0, 3], [-9.5, 14, 6], [9.5, 14, 5]].forEach(p => {
     galleryPlinth(p, ['MY_FILES', 'RECYCLE_BIN', 'FLOPPY_A', 'MY_COMPUTER', 'CURSOR.CUR', 'WAIT.ANI', 'MISSING.TEX'][p[2]]);
     const g = new T.Group(); ICON[p[2]](g); batchGroup(g); g.position.set(p[0], 2.1, p[1]); sc.add(g);
     SPIN.push(g); PUSH.push({ g, bx: p[0], by: 2.1, bz: p[1], ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, sp: 0 });
@@ -179,7 +188,40 @@ window.JLGame = function (o) {
 
   const guitarCenter=[20.8,0];
   galleryPlinth(guitarCenter,'GUITAR.EXE');
-
+  const boardCenter=[-9.5,-14];
+  galleryPlinth(boardCenter,'SKATE.EXE');
+  // A quarter circle tangent to the floor and the wall. No cap or grind edge.
+  const coveRadius=1.32,bankStart=HX-coveRadius,coveHalf=2.08,coveLane=coveHalf-.27;
+  const clamp01=x=>Math.max(0,Math.min(1,x));
+  const smooth=x=>{x=clamp01(x);return x*x*(3-2*x)};
+  function bankY(x,z){
+    const d=Math.abs(x);
+    if(d<=bankStart||d>HX||Math.abs(z-Math.sign(x)*10.5)>coveHalf)return 0;
+    const u=d-bankStart;
+    return coveRadius-Math.sqrt(Math.max(0,coveRadius*coveRadius-u*u));
+  }
+  for(const side of [-1,1]){
+    // Extrude a single floor-to-wall section. Both ends are flat vertical cuts.
+    const section=new T.Shape();
+    section.moveTo(bankStart,0);
+    for(let i=1;i<=48;i++){
+      const a=i*Math.PI/96;
+      section.lineTo(bankStart+coveRadius*Math.sin(a),coveRadius*(1-Math.cos(a)));
+    }
+    section.lineTo(HX,0);section.closePath();
+    const geo=new T.ExtrudeGeometry(section,{depth:2*coveHalf,bevelEnabled:false});
+    const n=geo.attributes.normal,pos=geo.attributes.position;
+    for(let j=0;j<n.count;j++){
+      if(Math.abs(n.getZ(j))>.5||n.getY(j)<-.1)continue;
+      const y=.34*(1-pos.getY(j)/coveRadius);
+      n.setXYZ(j,-1/Math.hypot(1,y),y/Math.hypot(1,y),0);
+    }
+    const base=new T.Mesh(geo,lam(0xD6D6CB));
+    base.position.z=side*(10.5-coveHalf);
+    if(side<0)base.rotation.y=Math.PI;
+    sc.add(base);
+  }
+  const ledgeZ=HZ-.44; // existing START taskbar edge
   /* #4: floating desktop icons of varied sizes and heights across the whole courtyard */
   [
     [-7, 5.8, 12, 0, 1.6], [8.5, 7.6, 10, 4, 2.3], [-11, 9.2, 3, 3, 2.6], [11.5, 5.2, -4, 2, 1.5],
@@ -253,7 +295,8 @@ window.JLGame = function (o) {
       step++; mNext += sd; step%=BARS*16; } };
   
   const setMusic = on => {
-    musicOn=!!on;volume.hidden=!musicOn;
+    musicOn=!!on;volume.hidden=!musicOn;guitarMuted=!musicOn;
+    if(guitarMuted)dampStrings(true);
     if (musicOn) {
       try {
         if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
@@ -426,7 +469,15 @@ window.JLGame = function (o) {
     const s = SL[k], nx = Math.sin(s[2]), nz = Math.cos(s[2]), m = new T.Mesh(new T.PlaneGeometry(PW, PH), new T.MeshBasicMaterial({ map: tex }));
     m.userData.art = true; m.position.set(s[0] + nx * .03, PY, s[1] + nz * .03); m.rotation.y = s[2]; sc.add(m);
     return { w, m, paint, img, fx: s[0] + nx * 2.4, fz: s[1] + nz * 2.4 }; });
-  const FKP = P.find((p, k) => SL[k][0] > 0 && Math.abs(SL[k][1]) < .1) || null; /* the film window that hangs across the fake wall hides with it */
+  {
+    const panel = (a,b,y,h,color) => {
+      const m = block(HX+.34,(a+b)/2,.52,b-a,h,color,0,0,staticW);
+      m.position.y += y;
+    };
+    const l=roomZ-PW/2, r=roomZ+PW/2, sill=PY-PH/2, top=PY+PH/2;
+    panel(-3,l,0,WH,0xd6d6cb); panel(r,5,0,WH,0xd6d6cb);
+    panel(l,r,0,sill,0x10110e); panel(l,r,top,WH-top,0xd6d6cb);
+  }
   /* single reusable GPU video plane for full-length artwork playback (no per-frame 2D canvas redraw) */
   /* small pool of GPU video planes: the nearest artwork plays, its neighbours are buffered ahead so playback starts at once */
   let artNear = null, artC = null, artCt = 0, vpT = 0, cur = null; const VP = [];
@@ -474,28 +525,7 @@ window.JLGame = function (o) {
   const bonus=new T.Mesh(new T.PlaneGeometry(5.1,1.7),new T.MeshBasicMaterial({map:bonusMap}));
   bonus.position.set(24.96,5.07,0);bonus.rotation.y=-Math.PI/2;sc.add(bonus);
 
-  // Stereo LED strips on the wall facing the player during performance.
-  const meters=[-1,1].map(side=>{
-    const map=ctex(96,512,c=>{
-      c.fillStyle='#10110e';c.fillRect(0,0,96,512);
-      for(let i=0;i<20;i++){
-        c.fillStyle=i>17?'#ff4535':i>14?'#ffda22':'#c8ff16';
-        c.fillRect(10,478-i*24,76,18);
-      }
-    });
-    const panel=new T.Mesh(new T.PlaneGeometry(.58,3.1),new T.MeshBasicMaterial({map}));
-    panel.rotation.y=Math.PI;panel.position.set(20.8+side*2.92,1.95,4.96);sc.add(panel);
-    const mask=new T.Mesh(new T.PlaneGeometry(.58,3.1),new T.MeshBasicMaterial({color:INK}));
-    panel.add(mask);return mask;
-  });
-  function pulseMeters(energy,index){
-    meters.forEach((mask,i)=>{
-      const bars=2+i+Math.round(energy*(17-i-((index+3*i)%5)));
-      mask.scale.y=(512-24*bars-12)/512;
-      mask.position.set(0,1.55*(1-mask.scale.y),.008);
-    });
-  }
-  pulseMeters(0,0);
+
 
   /* route start sign: GAME STARTS HERE, classic route + current record (redrawn by drawLb) */
   const stC = document.createElement('canvas'); stC.width = 1024; stC.height = 560; const stT = new T.CanvasTexture(stC); stT.encoding = T.sRGBEncoding; stT.anisotropy = ANI;
@@ -543,97 +573,960 @@ window.JLGame = function (o) {
   for(const x of [-.157,-.095])part(guitar,new T.CylinderGeometry(.017,.018,.023,8),IVORY,x,-.112,.045).rotation.x=Math.PI/2;
   slab(guitar,IVORY,-.064,-.094,.034,.09,.013,.006).rotation.z=.4;
   stand.position.set(guitarCenter[0],0,guitarCenter[1]);stand.rotation.y=-Math.PI/2;
-  slab(deck,0xca7531,0,.117,0,.32,.036,.89);
-  slab(deck,INK,0,.14,0,.321,.011,.894);
+  // Rounded maple laminate, upturned kicks and a shallow concave grip.
+  const ply=(color,y,thickness,width,length)=>{
+    const shape=new T.Shape(),r=width*.49,h=length/2-r;
+    shape.moveTo(-r,-h);shape.absarc(0,-h,r,Math.PI,2*Math.PI,false);
+    shape.lineTo(r,h);shape.absarc(0,h,r,0,Math.PI,false);shape.closePath();
+    const geo=new T.ExtrudeGeometry(shape,{depth:thickness,bevelEnabled:false,curveSegments:8});
+    geo.rotateX(-Math.PI/2);
+    const pos=geo.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const kick=Math.max(0,Math.abs(pos.getZ(i))-.39);
+      pos.setY(i,pos.getY(i)+kick*.46+.32*pos.getX(i)**2);
+    }
+    geo.computeVertexNormals();
+    const m=new T.Mesh(geo,lam(color));m.position.y=y;deck.add(m);
+  };
+  ply(LIME,.107,.012,.34,1.18);ply(0xe3a463,.119,.018,.34,1.18);ply(INK,.137,.008,.325,1.166);
   for(const s of [-1,1]){
-    slab(deck,LIME,0,.169,s*.505,.31,.04,.15).rotation.x=-s*.38;
-    slab(deck,chrome,0,.069,s*.31,.315,.034,.043);
+    slab(deck,chrome,0,.099,s*.32,.096,.022,.11);
+    slab(deck,INK,0,.078,s*.32,.06,.036,.057);
+    part(deck,new T.CylinderGeometry(.019,.019,.327,10),chrome,0,.053,s*.32).rotation.z=Math.PI/2;
     for(const side of [-1,1]){
-      part(deck,new T.CylinderGeometry(.055,.055,.053,12),LIME,side*.14,.057,s*.31).rotation.z=Math.PI/2;
-      slab(deck,IVORY,side*.063,.147,s*.31,.014,.006,.014);
+      for(const [r,w,x,c] of [[.053,.052,.143,IVORY],[.033,.009,.17,LIME],[.016,.012,.175,INK]])
+        part(deck,new T.CylinderGeometry(r,r,w,16),c,side*x,.053,s*.32).rotation.z=Math.PI/2;
+      for(const dz of [-.031,.031])slab(deck,chrome,side*.045,.147,s*.32+dz,.013,.005,.013);
     }
   }
-  for(let i=-1;i<=1;i++)slab(deck,LIME,0,.147,i*.046,.226,.004,.018).rotation.y=-.35;
+  for(let i=-1;i<=1;i++)slab(deck,LIME,0,.149,i*.052,.225,.005,.023).rotation.y=-.38;
   for(const g of [guitar,deck,stand]){batchGroup(g);sc.add(g);}
   const fretLight=slab(guitar,LIME,.7,0,.055,.013,.082,.005);
   fretLight.visible=false;
-  let beforeGuitar;
+  // Sample just the upper body after locomotion. Keep the instrument at the
+  // moving pelvis height without inheriting the legs' twisting motion.
+  function guitarLayer(root,model){
+    const hips=root.getObjectByName('mixamorigHips'),clip=A.guitar.getClip();
+    const tracks=clip.tracks.filter(t=>/Spine|Neck|Head|Shoulder|Arm|Hand/.test(t.name))
+      .map(t=>[root.getObjectByName(t.name.split('.')[0]),t.createInterpolant()]);
+    const hipTrack=clip.tracks.find(t=>t.name==='mixamorigHips.quaternion').createInterpolant();
+    const correction=new T.Quaternion(),base=new T.Quaternion();
+    const vec=()=>new T.Vector3(),rot=new T.Quaternion(),parentQ=new T.Quaternion();
+    // Solve in world space so both player rigs can turn and travel freely.
+    function aim(bone,from,to){
+      bone.parent.getWorldQuaternion(parentQ).invert();
+      rot.setFromUnitVectors(from.normalize().applyQuaternion(parentQ),to.normalize().applyQuaternion(parentQ));
+      bone.quaternion.premultiply(rot);
+    }
+    function arm(side){
+      const bone=s=>root.getObjectByName('mixamorig'+side+s);
+      const upper=bone('Arm'),lower=bone('ForeArm'),hand=bone('Hand'),finger=bone('HandIndex3'),thumb=bone('HandThumb3');
+      const a=vec(),b=vec(),c=vec(),axis=vec(),bend=vec(),tmp=vec(),goal=vec(),tip=vec();
+      return (x,y,z,dx,dy,dz)=>{
+        model.localToWorld(goal.set(x,y,z));
+        model.localToWorld(tip.set(x+dx,y+dy,z+dz));
+        upper.getWorldPosition(a);lower.getWorldPosition(b);hand.getWorldPosition(c);
+        const u=a.distanceTo(b),v=b.distanceTo(c);
+        // Preserve the sampled finger curl and solve the wrist from the contact point.
+        const reach=finger.getWorldPosition(tmp).distanceTo(c);
+        goal.sub(tip).setLength(reach).add(tip);
+        axis.subVectors(goal,a);
+        const d=Math.max(Math.abs(u-v)+.001,Math.min(axis.length(),u+v-.001));
+        axis.normalize();
+        const along=(u*u-v*v+d*d)/(2*d);
+        // The picking elbow clears the outer bout. The other stays below the neck.
+        if(side==='Right')bend.set(-1,-.25,.82);else bend.set(.18,-1,-.65);
+        bend.transformDirection(model.matrixWorld);
+        bend.addScaledVector(axis,-bend.dot(axis)).normalize().multiplyScalar(Math.sqrt(Math.max(0,u*u-along*along))).addScaledVector(axis,along);
+        aim(upper,b.sub(a),bend);
+        lower.getWorldPosition(b);hand.getWorldPosition(c);
+        aim(lower,c.sub(b),tmp.subVectors(goal,b));
+        hand.getWorldPosition(c);
+        aim(hand,finger.getWorldPosition(tmp).sub(c),tip.sub(c));
+        if(side==='Left'){
+          // Keep the thumb behind the neck as the elbow changes direction.
+          axis.subVectors(finger.getWorldPosition(tmp),c).normalize();
+          bend.set(.65,0,-1).transformDirection(model.matrixWorld).projectOnPlane(axis);
+          aim(hand,thumb.getWorldPosition(tmp).sub(c).projectOnPlane(axis),bend);
+        }
+      };
+    }
+    const left=arm('Left'),right=arm('Right');
+    let equipTime=0,time=0,fret=.65,prior=0,stroke=0,from=0,direction=1,pulse=0,spread=0,sway=0;
+    const head=root.getObjectByName('mixamorigHead'),chest=root.getObjectByName('mixamorigSpine2');
+    const pickup=model===guitar?{p:model.position.clone(),r:model.quaternion.clone(),size:model.scale.x}:null;
+    model.scale.setScalar(1);
+    return (dt,remaining,index)=>{
+      const hit=remaining>0;
+      const local=model===guitar;
+      const attack=hit&&(remaining>prior+.001||remaining===prior);
+      if(attack){
+        direction=prior>.12?-direction:1;
+        from=stroke;
+      }
+      const chord=local&&held.size>1;
+      spread+=((chord?1:0)-spread)*(1-Math.exp(-22*dt));
+      pulse+=(Number(hit||local&&held.size>0)-pulse)*(1-Math.exp(-9*dt));
+      sway+=dt*(2.5+2*pulse);
+      prior=remaining;
+      time=(time+dt*(hit?1.12:.38))%clip.duration;
+      correction.copy(hips.quaternion).conjugate().multiply(base.fromArray(hipTrack.evaluate(time)));
+      for(const [bone,sampler] of tracks)if(bone){
+        bone.quaternion.fromArray(sampler.evaluate(time));
+        if(bone.parent===hips)bone.quaternion.premultiply(correction);
+      }
+      const phase=1-Math.min(1,Math.max(0,remaining/.38));
+      // One attack per key, alternating direction on fast repeats.
+      const pick=Math.min(1,phase/.21),recover=Math.max(0,(phase-.21)/.79);
+      stroke=hit?(from+(direction-from)*pick*(2-pick))*(1-recover)**2:0;
+      const nod=Math.sin(Math.PI*phase)**2;
+      const rock=Math.sin(sway)*(.018+.035*pulse);
+      chest.rotation.z+=rock;
+      chest.rotation.y+=.04*stroke;
+      head.rotation.z-=rock*.65;
+      head.rotation.x+=.075+.135*nod;head.rotation.y-=.105;
+      chest.rotation.x+=.038*nod;
+      model.rotation.set(.019*nod,.085+.015*Math.sin(time*2),.245+rock*.55-.029*nod);
+      model.position.set(-.175+hips.position.x*.01,hips.position.y*.01+.018,.205+hips.position.z*.01);
+      equipTime=hit?1:equipTime+dt;
+      if(pickup&&equipTime<.36){
+        const u=Math.min(1,equipTime/.36),w=u*u*(3-2*u);
+        model.position.lerp(pickup.p,1-w);
+        model.position.y+=.12*Math.sin(u*Math.PI);
+        model.quaternion.slerp(pickup.r,1-w);
+        model.scale.setScalar(1+(pickup.size-1)*(1-w));
+      }else model.scale.setScalar(1);
+      model.updateWorldMatrix(true,false);
+      const x=.755-.94*(1-Math.pow(2,-[0,3,5,6,7,8,10][index]/12));
+      fret+=(Math.min(.721,x+.012)-fret)*(1-Math.exp(-34*dt));
+      const grip=.044+.045*Math.max(0,(fret-.55)/.171);
+      left(fret-grip,-.119,.101,grip,.13-.009*spread,-.038);
+      const sweep=stroke*(local&&palm?.55:1+.23*spread);
+      const lift=.012*Math.abs(sweep);
+      right(-.18+.011*sweep,.093-.039*sweep,.137+lift,.111,-.085-.027*sweep,-.074);
+    };
+  }
+  let localLayer;
   let gear='',roll=0,heading=0,pushMix=0,gearReady=false,hitTime=0,activeChord='',gearRoot;
+  const skate={};
+  // Give the rider a point of contact with the floor even at the apex of a trick.
+  const wheelShade=new T.Mesh(new T.PlaneGeometry(.94,1.84),new T.MeshBasicMaterial({
+    map:ctex(64,128,c=>{
+      c.scale(1,2);
+      const falloff=c.createRadialGradient(32,32,0,32,32,32);
+      falloff.addColorStop(0,'rgba(4,3,48,.83)');falloff.addColorStop(.58,'rgba(4,3,48,.47)');
+      falloff.addColorStop(1,'rgba(4,3,48,0)');c.fillStyle=falloff;c.fillRect(0,0,64,64);
+    }),transparent:true,depthWrite:false
+  }));
+  wheelShade.visible=false;sc.add(wheelShade);
+  const resetSkate=()=>Object.assign(skate,{vert:null,curve:null,slope:0,bend:0,boost:false,plant:0,stepPhase:0,exitCam:0,camLift:0,inset:0,mountYaw:null,mountView:null,rollbackSpeed:0,stopping:false,charge:0,braking:0,slide:0,popSpeed:6.25,load:0,queued:null,queuedSpin:false,buffer:0,spinPhase:0,reach:0,fromLedge:false,tail:0,manual:false,grind:false,lockEdge:false,bail:0,balance:0,drift:0,blocked:null,airHit:false,turns:1,move:0,phase:0,steer:0,travel:heading,mount:0,off:false,shove:false,flip:false,kick:1,power:0,spin:0,pop:false,landing:0,lead:0,follow:0});
+  const bailDuration=2.28;
+  function loseBoard(impact=false){
+    const k=skate;
+    if(k.bail)return;
+    // Carry a missed landing forward; a wall impact or fall from the cabinet
+    // has its own constraint, so never carry the rider through the obstacle.
+    k.impact=impact;k.airHit=false;
+    k.skid=impact?Math.min(5.2,3.4+.17*roll):
+      k.grind||me.position.y>.05||Math.abs(me.position.x)>bankStart-.45?0:Math.min(5.4,roll*.74);
+    k.fly=Math.min(1,roll/9);k.stopping=false;k.buffer=k.spinPhase=k.load=k.charge=k.slide=k.braking=0;k.spill=k.grind?-1.18:0;k.vert=null;k.curve=null;k.slope=0;
+    k.plant=0;k.bail=.001;k.grind=k.manual=k.lockEdge=k.pop=k.shove=k.flip=false;
+    k.spin=k.balance=k.steer=k.landing=0;k.kick=1;k.lead=0;
+    vx=vz=spd=roll=pushMix=0;trickName.textContent='WIPEOUT';
+  }
+  function leaveEdge(){
+    const k=skate;
+    heading=k.travel=Math.sin(heading)>0?2.19:-2.19;
+    k.grind=false;k.balance=0;air=true;jvy=2.4;
+    vx=Math.sin(heading)*roll;vz=Math.cos(heading)*roll;
+  }
+  function balanceMode(){
+    const k=skate;
+    if(k.rollbackSpeed||k.off||k.stopping||k.mount<1||k.bail)return;
+    if(k.curve){
+      if(['flight','down'].includes(k.curve.mode)){
+        k.curve.manual=!k.curve.manual;
+        trickName.textContent=k.curve.manual?'MANUAL…':'AIR';
+      }
+      return;
+    }
+    if(k.load>0||k.buffer>0){k.queueEdge=!k.queueEdge;return}
+    if(k.vert)return;
+    if(air){k.lockEdge=!k.lockEdge;trickName.textContent=k.lockEdge?'BALANCE…':'OLLIE';return}
+    if(k.grind){leaveEdge();return}
+    if(roll<1&&!k.manual){note('PUSH FIRST');return}
+    k.manual=!k.manual;k.balance=k.drift=0;k.kick=1;pushMix=0;
+  }
+  function balanceTick(k,ix,dt){
+    k.drift+=dt;
+    k.balance+=dt*(k.balance*1.22+.42*Math.cos(3.25*k.drift)+.22+ix*1.95);
+    if(Math.abs(k.balance)>=1)loseBoard();
+  }
+  // Wheel centres follow a smaller circle than the concrete. Solve for the chord
+  // between both trucks. At entry only the front axle is on the transition.
+  const truck=.32,wheel=.053,axleRadius=coveRadius-wheel;
+  const rideRadius=Math.sqrt(axleRadius**2-truck**2)+wheel;
+  const launchAngle=1.17,arcEnd=rideRadius*launchAngle;
+  function contactPose(s){
+    if(s<=-truck)return {d:s,y:0,a:0};
+    if(s>=rideRadius*Math.asin(truck/axleRadius)){
+      const a=s/rideRadius;
+      return {d:rideRadius*Math.sin(a),y:coveRadius-rideRadius*Math.cos(a),a};
+    }
+    const d=s<0?s:rideRadius*Math.sin(s/rideRadius);
+    let a=0;
+    for(let i=0;i<5;i++){
+      const front=Math.max(0,d+truck*Math.cos(a)-wheel*Math.sin(a));
+      a=Math.asin((axleRadius-Math.sqrt(axleRadius**2-front**2))/(2*truck));
+    }
+    return {d,y:truck*Math.sin(a)+wheel*(1-Math.cos(a)),a};
+  }
+
+  function enterCove(side,z,s){
+    const k=skate,entry=side*Math.PI/2,angle=Math.atan2(Math.sin(k.travel-entry),Math.cos(k.travel-entry));
+    const lane=z-side*10.5;
+    const dir=Math.abs(angle)>.075?Math.sign(angle):Math.abs(k.steer)>.15?-Math.sign(k.steer):1;
+    k.curve={side,entry,angle,dir,z,s,pump:k.boost||k.charge>.1,velocity:roll*Math.cos(angle),along:roll*Math.sin(angle),mode:'up',age:0,
+      drift:Math.max(-coveLane-lane,Math.min(coveLane-lane,Math.cos(k.travel)*3.15))};
+    k.entryDouble=!!(k.load&&k.queuedTwice);k.entrySpin=!!(k.load&&k.queuedSpin);k.entryTrick=k.load?k.queued:null;k.kick=1;k.intent=k.slide=k.braking=0;k.plant=pushMix=k.balance=k.exitCam=k.load=k.charge=0;k.manual=false;
+    rideCove(0,performance.now());
+  }
+  function rideCove(dt,now,brake=0){
+    const k=skate,v=k.curve;
+    k.onPath=true;k.lead*=Math.exp(-dt*12);
+    const damp=rate=>1-Math.exp(-rate*dt);
+    // Integrate along the arc, preserving the exact contact point across frame rates.
+    for(let rest=dt;rest>1e-7;){
+      const h=Math.min(1/180,rest);rest-=h;
+      if(v.mode==='flight'){
+        v.age=Math.min(v.duration,v.age+h);
+        if(v.age>=v.duration){
+          v.mode='down';v.s=arcEnd;v.velocity=-v.launch*.985;
+          k.vert=null;air=false;jvy=0;
+        }
+        continue;
+      }
+      const a=contactPose(v.s).a;
+      // The contact path is parameterised by board travel, not hip travel.
+      // Apply gravity per metre of elevation once, including during slow rollback.
+      const stretch=1+.65*Math.sin(a);
+      v.velocity-=h*(13.8*Math.sin(a)+.6*Math.sign(v.velocity))/stretch;
+      if(brake>.15&&v.velocity>0)v.velocity=Math.max(0,v.velocity-16*h*brake);
+      if(v.mode==='up'&&v.velocity<=0){v.mode='reverse';v.velocity=-.35;}
+      v.s+=h*v.velocity/stretch;
+      if(v.s>=arcEnd){
+        v.s=arcEnd;v.launch=v.velocity;
+        if(v.launch<3.85){v.mode='reverse';v.velocity=-.6;continue}
+        v.mode='flight';v.speed=Math.min(8.25,v.launch*.91+(v.pump?1.22:0));v.duration=2*v.speed/19;
+        air=k.pop=true;jvy=v.speed;k.vert=v;
+        k.turns=1;k.move=k.phase=k.spin=k.spinPhase=k.landing=0;k.flip=k.shove=k.lockEdge=false;
+        trickName.textContent='AIR';
+        if(k.entryTrick){jump(k.entryTrick);if(k.entryDouble)jump(k.entryTrick);k.entryTrick=null;}
+        if(k.entrySpin){jump('spin');k.entrySpin=false;}
+      }
+      if(v.s<=-truck){v.s=-truck;break}
+    }
+    const flight=v.mode==='flight',down=v.mode==='down',back=v.mode==='reverse';
+    const pose=contactPose(v.s),t=flight?v.age/v.duration:down?1:0;
+    const turn=smooth((t-.115)/.77),reach=smooth((v.s+truck)/(arcEnd+truck));
+    const x=bankStart+pose.d-(flight?(.41+.22*Math.abs(v.speed/8.25))*Math.sin(Math.PI*t)**2:0);
+    const y=pose.y+(flight?v.age*(v.speed-9.5*v.age):0);
+    const carve=down?(v.guide||0)*smooth(1-reach):0;
+    const laneZ=v.side*10.5,driftZ=v.z+v.drift*(.17*reach+(.66+.17*(1-reach)*2)*smooth(t));
+    const exitZ=driftZ-v.side*.31*carve;
+    me.position.set(v.side*x,y,Math.max(laneZ-coveLane,Math.min(laneZ+coveLane,exitZ)));
+    if(flight)jvy=v.speed-19*v.age;
+    heading=v.entry+v.angle*(1-reach)*(down?-1:1)+v.dir*Math.PI*turn-.43*carve;
+    k.travel=heading;k.slope=flight?launchAngle*(smooth((t-.695)/.305)-1+smooth(t/.305)):pose.a*(down?1:-1);
+    k.bend+=((flight?.14:.32+.54*Math.sin(pose.a))-k.bend)*damp(14);
+    if(down)k.steer=carve;
+    else k.steer*=Math.exp(-dt*7);
+    roll=spd=Math.hypot(v.velocity,v.along*(1-reach));vx=vz=0;
+    // Keep the approach direction into takeoff. Pan through the apex, never follow the flip.
+    if(lkId===null&&now-lookAt>1650){
+      const anticipation=.46*smooth((v.velocity-2.4)/2.9);
+      const pan=flight?.46+1.02*smooth(t/.94):down?1.48:reach*anticipation;
+      yaw=lerpA(yaw,v.entry-Math.PI+v.angle*(1-smooth(t*2))+v.dir*pan,damp(11));
+      pitch+=(.31-pitch)*damp(3);
+    }
+    if(v.s<=-truck&&(down||back)){
+      k.curve=null;k.slope=0;k.travel=heading;
+      if(back){k.rollbackSpeed=roll;k.kick=1;}
+      else{
+        k.exitCam=.92;k.exitTurn=v.dir*(Math.PI-1.48)-v.angle-.43*carve;
+        if(v.nextPop&&!v.missed){
+          k.buffer=.14;k.queued=v.nextTrick;k.queuedSpin=v.nextSpin;k.queuedTwice=v.nextDouble;
+          k.queueEdge=false;
+        }
+      }
+      if(v.missed)loseBoard();
+      else if(down&&v.manual&&roll>1){k.manual=true;k.balance=k.drift=0;k.kick=1;pushMix=0;}
+    }
+  }
+  // Integrate steering and wheel grip together. Sampling only the last
+  // heading of each frame shortens the turn radius on slower displays.
+  function carveStep(k,face,steer,rate,dt,speed){
+    const turn=speed/(1.2+.258*speed)*(k.load?1.08:1)*(1+.72*Math.abs(k.slide));
+    const grip=(25-.84*speed)/(1+1.8*Math.abs(k.slide));
+    const sr=Math.exp(-rate*dt),gr=Math.exp(-grip*dt);
+    const tail=Math.abs(grip-rate)<1e-5?dt*gr:(sr-gr)/(grip-rate);
+    const lag=Math.atan2(Math.sin(face-k.travel),Math.cos(face-k.travel));
+    const change=turn*(steer*dt+(k.steer-steer)*(1-sr)/rate);
+    const trail=lag*gr-turn*(steer*(1-gr)/grip+(k.steer-steer)*tail);
+    k.travel=face-change-trail;
+    return face-change;
+  }
+  const skateDrive=(dt,ix,iy,now)=>{
+    skate.onPath=false;
+    const k=skate, damp=rate=>1-Math.exp(-rate*dt);
+    if(k.bail){
+      const drift=t=>Math.sin(Math.min(1,t/.38)*Math.PI/2);
+      me.position.z+=k.spill*(drift(k.bail+dt)-drift(k.bail));
+      spd=k.skid*(1-smooth(k.bail/.38));
+      // Rebound along the incoming line on a direct hit. Feed this through
+      // the same collision sweep as riding, including at inside corners.
+      const driftSpeed=k.impact?-spd:spd;
+      vx=Math.sin(k.travel)*driftSpeed;vz=Math.cos(k.travel)*driftSpeed;
+      k.bail+=dt;
+      if(k.bail>=bailDuration){
+        const parked=.24+.38*k.fly;
+        resetSkate();k.camStart=null;k.viewY=me.position.y;k.start={x:.48,z:parked};k.angle=-.32;
+      }
+      return;
+    }
+    // Accept a short pre-landing tap; consume it only after a clean landing.
+    if(k.buffer>0){
+      k.buffer=Math.max(0,k.buffer-dt);
+      if(!air&&!k.curve&&!k.stopping&&!k.off&&!k.bail){
+        k.buffer=0;k.load=.07;k.charge=0;
+      }
+    }
+    if(k.load>0){
+      const holding=(keys[' ']||jumpId!==null)&&!k.stopping;
+      k.charge=holding?Math.min(1,k.charge+dt*2.7):k.charge;
+      k.load=Math.max(holding?.034:0,k.load-dt);
+      if(!k.load&&!k.curve&&!k.off&&!k.stopping&&!air){
+        k.releasing=true;jump();k.releasing=false;
+        if(k.queued){jump(k.queued);if(k.queuedTwice)jump(k.queued);}
+        if(k.queuedSpin)jump('spin');
+        if(k.queueEdge)balanceMode();
+      }
+    }
+    if(k.curve){
+      if(k.vert&&k.vert.age<k.vert.duration*.52){
+        const v=k.vert,lane=v.z-v.side*10.5;
+        v.drift=Math.max(-coveLane-lane,Math.min(coveLane-lane,v.drift+ix*v.side*dt*1.75));
+      }
+      // Line up the next carve while coming down. Keep the camera on the
+      // same side of the wall until the wheels have rolled onto flat ground.
+      const path=k.curve;
+      if(path.mode==='down'||(path.mode==='flight'&&path.age>path.duration*.54)){
+        k.intent=ix;
+        path.guide=(path.guide||0)+(ix-(path.guide||0))*damp(11);
+      }
+      rideCove(dt,now,iy);return;
+    }
+    if(k.grind||k.manual){
+      balanceTick(k,ix,dt);if(k.bail)return;
+      if(k.grind){
+        if(lkId===null&&now-lookAt>950){
+          yaw=lerpA(yaw,-Math.sign(Math.sin(heading))*2.32,damp(7));
+          pitch+=(.255-pitch)*damp(6);
+        }
+        k.lead+=(roll*.074-k.lead)*damp(8);
+        if(iy>.4){leaveEdge();return}
+        if(Math.abs(me.position.x)>13.45){
+          heading=k.travel=Math.sign(Math.sin(heading))*1.88;
+          k.grind=false;k.balance=0;air=true;jvy=.55;
+        }else{
+          roll=Math.max(1.7,roll-dt*.4);spd=roll;vx=Math.sin(heading)*roll;vz=0;
+          return;
+        }
+      }
+      if(k.manual&&(roll<.65||iy>.25||air||k.off)){k.manual=false;k.balance=0;}
+      ix=0;iy=Math.max(0,iy);
+    }
+    if(k.rollbackSpeed>0){
+      // A short roll back is still rideable. Keep both feet on the deck
+      // until the rear wheels slow enough for a step off.
+      const brake=iy>.14||k.stopping;
+      k.rollbackSpeed=Math.max(0,k.rollbackSpeed-dt*(brake?12:5.8));
+      spd=k.rollbackSpeed;roll=0;
+      k.intent=-ix;k.steer+=(-ix-k.steer)*damp(12);
+      heading-=k.steer*Math.min(2.15,spd*1.35)*dt;
+      k.travel=heading;
+      vx=-Math.sin(heading)*spd;vz=-Math.cos(heading)*spd;
+      k.plant+=(1-smooth(spd/1.65)-k.plant)*damp(16);pushMix=k.plant*.92;
+      k.bend+=(.23*smooth(spd/3)-k.bend)*damp(10);
+      A.push.time=.58+1.28*.524;
+      if(lkId===null&&now-lookAt>1650)yaw=lerpA(yaw,heading-Math.PI,damp(4));
+      return;
+    }
+    if(k.stopping){
+      if(roll>.35){iy=1;ix=0;}
+      else{k.off=true;k.stopping=false;trickBar.hidden=true;}
+    }
+    if(k.mount<1||k.off){
+      k.mount=Math.max(0,Math.min(1,k.mount+dt*(k.off?-1.72:1.48)));
+      k.plant=smooth((k.mount-.09)/.52);
+      A.push.timeScale=0;A.push.time=.58+1.28*.524;
+      if(lkId!==null||now-lookAt<650)k.camStart=null;
+      if(!k.off&&k.camStart!=null)
+        yaw=lerpA(k.camStart,k.mountView??heading-Math.PI,smooth(k.mount/.78));
+      vx=vz=spd=roll=0;pushMix=.92*k.plant;
+      if(k.off&&!k.mount)releaseGear();
+      return;
+    }
+    const brake=iy>.14,boost=!brake&&(keys.shift||(!DESK&&iy<-.78));
+    const moving=clamp01(roll/3.3);
+    k.braking+=((brake&&!air&&!k.manual?moving*iy:0)-k.braking)*damp(brake?15:8);
+    // Hard carving with the brake held breaks traction. Ease back into grip
+    // when released; straight braking still stops the board quickly.
+    const skid=brake&&!air&&!k.manual&&!k.stopping?moving*ix*iy:0;
+    k.slide+=(skid-k.slide)*damp(skid?13:9);
+    // Against a wall the push cannot advance. Keep one foot on the ground
+    // until the nose has turned enough to make a glancing exit possible.
+    if(k.blocked!=null&&(air||Math.cos(heading-k.blocked)<.79||(!boost&&iy>=-.14)))k.blocked=null;
+    const drive=k.blocked==null&&!brake&&!k.manual&&!air&&(boost||iy<-.14);
+    const steer=Math.abs(ix)<.105?0:Math.max(-1,Math.min(1,ix));
+    k.boost=!!(boost&&drive);
+    k.intent=steer;
+    // Integrate the change in steering over the frame. A released stick must
+    // stop carving promptly, including on displays with a slower refresh.
+    const steerRate=steer?(steer*k.steer<0?17:10):roll>.52?21:13;
+    const steerDelta=(steer-k.steer)*damp(steerRate);
+    const turnInput=steer-steerDelta/(steerRate*dt||1);
+    if(!air&&roll>.12)heading=carveStep(k,heading,steer,steerRate,dt,roll);
+    k.steer+=steerDelta;
+    // At rest, pin the front foot over the truck. The rear foot steps on the floor.
+    const grounded=!air&&!k.manual&&bankY(me.position.x,me.position.z)<.015;
+    const planted=grounded&&!drive&&roll<.52&&!k.load;
+    k.plant+=((planted?1:0)-k.plant)*damp(planted?12:20);
+    if(k.plant<.001)k.plant=0;
+    if(planted&&roll<.12){
+      const turn=Math.abs(turnInput)>.06?turnInput:0;
+      const start=k.stepPhase,end=start+dt*Math.abs(turn)*2.55;
+      const stride=end-start+.67*(Math.sin(2*Math.PI*end)-Math.sin(2*Math.PI*start))/(2*Math.PI);
+      k.stepPhase=end%1;
+      heading-=Math.sign(turn)*k.plant*stride*2.56/2.55;
+      k.travel=heading;
+    }else k.stepPhase=0;
+    const cap=boost?10.6:4.65;
+    const slope=bankY(me.position.x,me.position.z);
+    if(air||brake||slope>.02||k.load&&roll>.5){
+      k.kick=1;pushMix*=Math.exp(-dt*(air?32:16));
+    }
+    else if(k.plant>.7&&drive&&k.kick===1){
+      // Start from the supporting foot; do not wind the whole leg back through the deck.
+      k.kick=.37;k.power=boost?1:Math.min(1,-iy)*.76;
+    }
+    else if(k.kick>=1&&drive&&roll<cap-(boost?1.28:.55)){
+      k.kick=0;k.power=boost?1:Math.min(1,-iy)*.76;
+    }
+    const prev=k.kick;
+    k.kick=Math.min(1,prev+dt/(boost?.55:.73));
+    const stroke=t=>smooth((t-.395)/.23);
+    if(!air){
+      const pump=k.load&&drive&&roll>.5&&roll<cap;
+      const impulse=brake?0:pump?dt*(boost?7.4:3.6):(stroke(k.kick)-stroke(prev))*k.power*((boost?4.74:4.35)-.12*roll);
+      const friction=brake?(13.2-6.9*Math.abs(k.slide))*iy:(k.load?.29:.36)+.006*roll*roll+.24*k.steer*k.steer;
+      roll=Math.max(0,Math.min(Math.max(cap,roll),roll+impulse)-dt*friction);
+      // Preserve small positive impulses on high-refresh displays.
+      if(roll<.05&&impulse<=0)roll=0;
+    }
+    A.push.timeScale=0;
+    A.push.time=.58+1.28*(k.plant>.08&&!drive?.524:k.kick);
+    pushMix+=(Math.min(1,k.kick*6,(1-k.kick)*6)-pushMix)*damp(air?24:18);
+    if(!drive&&!k.load&&k.plant>.08)pushMix=Math.max(pushMix,k.plant*.92);
+    const targetBend=air?0:Math.min(1,(roll/11)**2*.58+(brake?roll*.115:0)+Math.abs(k.steer)*roll*.047+slope*.35);
+    k.bend=k.load>0?Math.max(k.bend,smooth((.092-k.load)/.063)):k.bend+(targetBend-k.bend)*damp(10);
+    spd=roll;vx=Math.sin(k.travel)*roll;vz=Math.cos(k.travel)*roll;
+    if(air&&k.pop&&!k.airHit&&!k.lockEdge){
+      // Air steering shifts the landing line only. Spins stay on their own button.
+      const offset=-ix*Math.sin(Math.PI*k.phase)*Math.min(2,roll*.24);
+      vx+=Math.cos(k.travel)*offset;vz-=Math.sin(k.travel)*offset;
+    }
+    const free=lkId!==null||now-lookAt<1650;
+    k.follow=free?0:k.follow+(1-k.follow)*damp(3.6);
+    const follow=k.follow*Math.max(Math.min(1,roll/2),k.plant*Math.abs(k.steer));
+    let chase=k.travel-Math.PI-.12*k.steer*Math.min(1,roll/6);
+    if(k.exitCam>0){
+      k.exitCam=Math.max(0,k.exitCam-dt);
+      chase-=k.exitTurn*smooth(k.exitCam/.92);
+    }
+    // Keep the automatic chase view alongside a wall until there is room
+    // behind the rider. Remember the side when steering straight away from it.
+    if(!secIn&&!free&&k.exitCam<=0){
+      const side=Math.sign(me.position.x),space=HX-Math.abs(me.position.x);
+      if(space<5.1&&side*Math.sin(chase)>0){
+        const room=Math.max(0,Math.min(1,(space-.43)/4.8));
+        const normal=side*Math.PI/2;
+        const delta=Math.atan2(Math.sin(chase-normal),Math.cos(chase-normal));
+        if(!k.wallView||Math.abs(delta)>Math.acos(room))k.wallView=Math.sign(delta)||1;
+        if(Math.abs(delta)<Math.acos(room))chase=normal+k.wallView*Math.acos(room);
+      }else k.wallView=0;
+    }
+    // Keep the camera inside the gallery while leaving the taskbar.
+    if(me.position.z>HZ-5){
+      const limit=(HZ-.38-me.position.z)/5.5-.65*smooth((me.position.z-HZ+3)/2.45);
+      if(Math.cos(chase)>limit)chase=Math.sign(Math.sin(chase)||1)*Math.acos(Math.max(-1,limit));
+    }
+    const desired=lerpA(yaw,chase,follow*damp(k.exitCam>0?8:5.8));
+    // A carve on landing must not add a second full-speed camera turn.
+    yaw+=Math.max(-3.85*dt,Math.min(3.85*dt,desired-yaw));
+    if(!free)pitch+=(.34-pitch)*follow*damp(2.4);
+    const lookAhead=follow*roll*.067;
+    k.lead+=(lookAhead-k.lead)*damp(6);
+  };
+  const deckDuration=k=>k.turns===2?(k.shove?.226:.244):(k.shove?.36:.39);
+  // Accelerate at the flick, keep rotating through the middle, slow only for the catch.
+  const singleAngle=p=>smooth((p-.085)/.8);
+  const doubleAngle=p=>p<.32?p*p/.5376:p>1.68?2-(2-p)**2/.5376:(p-.16)/.84;
+  function continueDouble(k){
+    // Invert the rising half of doubleAngle: keep the current orientation at the second tap.
+    const a=singleAngle(k.move);
+    k.move=a<.16/.84?Math.sqrt(.5376*a):.16+.84*a;
+    k.turns=2;
+  }
+  const skatePose=dt=>{
+    const k=skate;
+    if(!air&&!k.curve){
+      const x=me.position.x,z=me.position.z,dx=.32*Math.sin(heading),dz=.32*Math.cos(heading);
+      k.slope=-Math.atan2(bankY(x+dx,z+dz)-bankY(x-dx,z-dz),.64);
+    }else if(!k.curve)k.slope*=Math.exp(-dt*13);
+    if(k.pop&&!air){
+      if(k.airHit){
+        k.airHit=false;loseBoard(true);
+      }else if((k.spin&&k.spinPhase+dt/.49<.9)||((k.flip||k.shove)&&k.move+dt/deckDuration(k)<k.turns-.1)){
+        if(k.curve){k.curve.missed=true;k.pop=false;k.spin=0;}
+        else loseBoard();
+      }
+      else{
+        k.pop=false;k.landing=.27;k.spin=k.spinPhase=0;
+        // Holding a balance intent into a clean, flat landing links tricks into a manual.
+        if(k.lockEdge&&!k.grind&&roll>1&&me.position.y<.05){
+          k.manual=true;k.balance=k.drift=0;k.kick=1;pushMix=0;
+        }
+        k.lockEdge=false;
+      }
+    }
+    if(k.pop){
+      // Deck and rider have separate clocks. Starting one never resets the other.
+      if(k.flip||k.shove)k.move=Math.min(k.turns,k.move+dt/deckDuration(k));
+      if(k.spin){
+        k.spinPhase=Math.min(1,k.spinPhase+dt/.49);
+        if(k.vert&&k.phase<.25)k.spinPhase=Math.min(k.spinPhase,smooth(k.phase/.25)*.31);
+      }
+    }
+    meter.hidden=!(k.manual||k.grind);
+    if(!meter.hidden){
+      needle.style.left=(50+46*k.balance)+'%';
+      trickName.textContent=k.grind?'START · 50-50':'MANUAL';
+    }
+    k.landing=Math.max(0,k.landing-dt);
+    if(!k.bail&&!k.manual&&!k.grind&&!k.pop&&!k.landing){
+      const label=k.load?'OLLIE':Math.abs(k.slide)>.58?'POWERSLIDE':roll<.1?(DESK?'SHIFT · PUSH':'↑ PUSH'):k.boost?'PUSH':'';
+      if(trickName.textContent!==label)trickName.textContent=label;
+    }
+    const v=k.vert?.speed||k.popSpeed;
+    const t=k.pop?clamp01((v-jvy)/(2*v)):0;
+    k.phase=t;
+    const manualPitch=k.manual?1+.21*k.balance:0;
+    k.tail+=(manualPitch-k.tail)*(1-Math.exp(-dt*(k.manual?20:29)));
+    drawSkate(k,t,deck,gearRoot,A,roll,pushMix,true,dt);
+    const {x,y,z}=me.position;
+    wheelShade.visible=!falling&&!k.grind&&y>=0&&y<2.2&&Math.abs(x)<bankStart&&Math.abs(z)<HZ-.42;
+    if(wheelShade.visible){
+      wheelShade.position.set(x,.018,z);
+      wheelShade.rotation.set(-Math.PI/2,k.travel,0,'YXZ');
+      wheelShade.scale.set(1+y*.38,1+y*.08,1);
+      wheelShade.material.opacity=.51*(1-smooth(y/2.2))*(1-smooth((Math.abs(x)-bankStart+.54)/.54))*smooth(k.mount);
+    }
+  };
+  function drawSkate(k,t,deck,gearRoot,A,roll,pushMix,local,dt){
+    k.reach=(k.reach||0)+(Number(!!(k.manual||k.grind))-(k.reach||0))*(1-Math.exp(-dt*19));
+    const arc=Math.sin(Math.PI*t);
+    // Prepare for impact, absorb quickly, then extend more slowly than the initial compression.
+    const contact=1-k.landing/.27;
+    const compress=k.pop?.22*smooth((t-.78)/.22):contact<.29?.22+.78*smooth(contact/.29):1-smooth((contact-.29)/.71);
+    const snap=k.load?smooth(1-k.load/.034):k.pop&&!k.onPath?1-smooth(t/.26):0;
+    const tilt=(k.slope||0)-.24*snap-(k.onPath?.075:.32)*Math.sin(2*Math.PI*t)*arc-.08*arc;
+    const lean=k.steer*Math.min(1,roll/5)*(1-.85*arc)*(1-.45*Math.abs(k.slide||0));
+    k.carve=lean;
+    k.driveStroke=pushMix*Math.sin(Math.PI*2*(k.kick-.28))*(1-(k.plant||0));
+    const ease=u=>u*u*(3-2*u),m=ease(k.mount),step=Math.sin(Math.PI*k.mount);
+    const doing=k.pop&&(k.flip||k.shove);
+    // Preserve the first flick. The second turn passes through the midpoint
+    // at speed and only the final catch brings the board back under the feet.
+    const progress=k.move;
+    const trick=k.turns===2?doubleAngle(progress):singleAngle(progress);
+    const flip=k.flip&&k.pop?trick*2*Math.PI:0;
+    const sweep=k.shove&&k.pop?trick*Math.PI:0;
+    // The board is symmetric end to end. Its half turn finishes before the catch.
+    const lift=doing?Math.pow(Math.max(0,Math.sin(Math.min(.5,k.move,k.turns-k.move)*Math.PI)),.62):0;
+    k.float=arc;k.flick=lift;
+    k.tuck=Math.max(lift,(k.spin?.86:.62)*arc);k.press=compress;k.rise=step;
+    if(local){
+      const spin=k.spin?(.64*k.spinPhase+.36*smooth(k.spinPhase)):0;
+      // The feet turn onto a stationary deck. Rotating the parent here would
+      // spin the skateboard through the planted leg when approaching from behind.
+      k.mountTurn=k.mountYaw==null||k.off?0:lerpA(heading,k.mountYaw,1-smooth(k.mount/.48))-heading;
+      me.rotation.y=heading-.82*k.slide+k.spin*2*Math.PI*spin;
+    }
+    // Roll the deck around its centre, keeping the wheels on the floor during turns.
+    const bank=lean*.075+flip+(k.grind?k.balance*.13:0);
+    const settle=smooth((k.mount-.31)/.46);
+    k.pitch=tilt-.24*k.tail;k.edge=bank-flip;
+    k.tailRise=.32*Math.sin(.24*Math.max(snap,k.tail))+.053*(1-Math.cos(.24*Math.max(snap,k.tail)));
+    deck.rotation.set(k.pitch,k.angle*(1-settle)+sweep,bank);
+    deck.position.set(k.start.x*(1-settle)+.12*Math.sin(bank),
+      .12*(1-Math.cos(bank))+.17*Math.abs(lean*.075)+k.tailRise,
+      k.start.z*(1-settle));
+    // Compensate the measured toe height difference in the Mixamo ride stance.
+    const stance=m*(1-pushMix);
+    const bankPitch=k.slope||0;
+    gearRoot.rotation.set(bankPitch*.79-.087*stance-.15*k.tail-arc*.075+.07*k.driveStroke-.14*(k.braking||0),
+      (k.mountTurn||0)-.12*lean+.085*k.driveStroke+.38*(k.slide||0),lean*.27-(k.balance||0)*.33);
+    gearRoot.position.y=.145*m-.046*stance+.17*Math.abs(lean*.075)+.105*step;
+    // Keep the hips low as the knees fold; leave the vertical arc to physics.
+    gearRoot.scale.y=1;
+    gearRoot.position.y-=(.095-.055*Math.abs(Math.sin(bankPitch)))*compress+.017*lift+.085*step;
+    const bend=(k.bend||0)*(1-.55*pushMix)*(k.pop?.45:1);
+    k.planted=(k.plant||0)*m;
+    gearRoot.position.y-=.074*k.planted;
+    k.crouch=bend;gearRoot.position.y-=bend*.132;
+    gearRoot.position.y+=.075*k.tail;
+    gearRoot.position.z=gearRoot.position.y*Math.sin(bankPitch)+.055*k.driveStroke-.07*compress;
+    const stride=k.planted*Math.sin(k.stepPhase*Math.PI)**2*Math.abs(k.steer);
+    gearRoot.position.x=-.045*lean+.035*k.driveStroke-.055*step+.047*stride;
+    gearRoot.position.y+=.022*stride-.046*Math.sin(2*Math.PI*k.mount);
+    k.stepX=deck.position.x;
+    k.stepZ=deck.position.z;
+    gearRoot.position.z+=.085*pushMix*(1-k.planted)-.036*arc;
+    gearRoot.position.y*=Math.cos(k.slope||0);
+    if(k.bail){
+      const u=Math.min(1,k.bail/.57);
+      gearRoot.rotation.set(0,0,0);gearRoot.position.x=gearRoot.position.y=gearRoot.position.z=0;
+      const scatter=1-(1-u)**3;
+      const hop=Math.abs(Math.sin(Math.PI*2*u))*(1-u);
+      deck.position.set(.48*scatter,.17*hop,(.24+.38*(k.fly||0))*scatter);
+      deck.rotation.set(-.31*hop,-.32*scatter,.28*hop);
+    }
+    A.idle.setEffectiveWeight(1-m);
+
+  };
+  function playFall(k,actions,mx){
+    if(!k.bail){
+      for(const a of k.fallActions||[])a.setEffectiveWeight(0);
+      return;
+    }
+    k.fallActions??=['bail','recover'].map(n=>{
+      const a=mx.clipAction(A[n].getClip());a.reset().play();a.timeScale=0;return a;
+    });
+    const [down,up]=k.fallActions,t=k.bail;
+    const blend=Math.min(1,Math.max(0,(t-.68)/.24));
+    const enter=Math.min(1,t/.105),exit=Math.min(1,Math.max(0,(t-2.04)/.24));
+    down.time=Math.min(2.2,t*2.28);up.time=Math.max(0,Math.min(4.19,(t-.68)*2.68));
+    down.setEffectiveWeight((1-blend)*enter);up.setEffectiveWeight(blend*(1-exit));
+    actions.idle.setEffectiveWeight(exit);(k.ride||actions.ride).setEffectiveWeight(1-enter);
+  }
+  // Retain the captured skating pose and its knee plane while adjusting ankle height.
+  function skateContacts(root,rider=me){
+    const v=()=>new T.Vector3(),delta=new T.Quaternion(),q=new T.Quaternion();
+    function align(bone,from,to){
+      bone.parent.getWorldQuaternion(q).invert();
+      delta.setFromUnitVectors(from.applyQuaternion(q).normalize(),to.applyQuaternion(q).normalize());
+      bone.quaternion.premultiply(delta);
+    }
+    const plane=new T.Euler(),chest=root.getObjectByName('mixamorigSpine2'),head=root.getObjectByName('mixamorigHead');
+    const legs=['Left','Right'].map((side,id)=>{
+      const get=n=>root.getObjectByName('mixamorig'+side+n);
+      const hip=get('UpLeg'),knee=get('Leg'),foot=get('Foot'),toe=get('ToeBase'),arm=get('Arm'),elbow=get('ForeArm');
+      const a=v(),b=v(),c=v(),target=v(),axis=v(),bend=v(),tmp=v(),pole=v(),orient=new T.Quaternion();
+      return k=>{
+        if(k.bail)return;
+        const lift=k.tuck,step=k.rise;
+        const reach=id?0:Math.sin(Math.PI*clamp01((k.mount-.04)/.44));
+        if(k.crouch){arm.rotation.x+=(id?-1:1)*k.crouch*.35;}
+        if(k.crouch){arm.rotation.z+=(id?1:-1)*.32*k.crouch;}
+        if(k.reach){arm.rotation.z+=(id?1:-1)*.63*k.reach;arm.rotation.x+=(k.balance||0)*.4;}
+        const weight=k.planted||0, kick=k.kick||0;
+        const drag=(k.braking||0)*(1-Math.abs(k.slide||0));
+        arm.rotation.z+=(id?1:-1)*(.19*step+.41*lift+.15*k.press);
+        arm.rotation.x+=(id?1:-1)*(.24*k.float+.18*k.steer);
+        // Let the shoulders open as the rider leaves the ground. The elbows retain the clip's flex.
+        const spread=Math.min(1,.34*Math.abs(k.slide||0)+.38*(k.braking||0)+.76*k.float+.28*lift+.44*k.press+.36*Math.abs(k.steer)*k.crouch+.57*k.crouch*k.crouch+
+          .83*k.reach+.28*Math.abs(k.slope||0));
+        if(spread>.001&&arm&&elbow){
+          arm.getWorldPosition(a);elbow.getWorldPosition(b);
+          tmp.subVectors(b,a).normalize();
+          pole.set(id?-.36:.23,-.31+(id?-1:1)*(.24*k.steer+.53*(k.balance||0))+(id?.18:-.14)*k.float,
+            id?-1:1).applyQuaternion(rider.quaternion).normalize();
+          align(arm,tmp,pole.lerp(tmp,1-spread).normalize());
+        }
+        hip.getWorldPosition(a);knee.getWorldPosition(b);foot.getWorldPosition(c);foot.getWorldQuaternion(orient);
+        // Reference the unflipped board. Break contact for the flick and catch it before landing.
+        const lock=smooth((k.mount-(id?.38:.13))/(id?.45:.32));
+        let sole=lock*(1-k.flick);
+        const flick=k.flick*(k.flip?(id?-.035:.19):k.shove?(id?-.12:.09):0);
+        const clear=k.flick*(k.flip?.25:k.shove?.175:.025)+k.float*(id?.072:.035);
+        plane.set(k.pitch,0,k.edge);
+        tmp.set((id?.045:-.03)+flick,(id?.276:.25)+clear,(id?-.265:.185)+(id?-1:1)*.04*lift).applyEuler(plane);
+        tmp.y+=k.tailRise;
+        if(!id&&k.mount<1){tmp.x+=k.stepX;tmp.z+=k.stepZ;}
+        target.copy(c).lerp(rider.localToWorld(tmp),lock);
+        if(id){
+          const push=smooth((kick-.035)/.29)*(1-smooth((kick-.66)/.27))*(1-weight);
+          sole*=1-Math.max(push,weight,drag);
+          if(push>0){
+            const liftOff=.16*(1-smooth((kick-.18)/.2))+.23*smooth((kick-.59)/.19);
+            target.lerp(rider.localToWorld(tmp.set(-.31,.13+liftOff,.29-.91*smooth((kick-.34)/.335))),push);
+          }
+          if(drag>.001){
+            target.lerp(rider.localToWorld(tmp.set(-.29,.136,-.39)),drag);
+          }
+          if(weight>.001){
+            const stride=Math.sin(Math.PI*k.stepPhase)**2*Math.abs(k.steer);
+            target.lerp(rider.localToWorld(tmp.set(-.34-.035*stride,.134+.12*stride,
+              -.05+.078*Math.sin(2*Math.PI*k.stepPhase)*k.steer)),weight);
+          }
+        }
+        target.y+=reach*(id?.115:.165);
+        const u=a.distanceTo(b),w=b.distanceTo(c);
+        axis.subVectors(target,a);
+        const d=Math.min(axis.length(),u+w-.0001);axis.normalize();
+        const run=(u*u-w*w+d*d)/(2*d);
+        // Preserve the original knee direction before shortening the leg.
+        // Projecting the thigh straight onto the new ankle axis folds it backwards on a flick.
+        pole.subVectors(c,a).normalize();
+        bend.subVectors(b,a).projectOnPlane(pole).normalize();
+        delta.setFromUnitVectors(pole,axis);bend.applyQuaternion(delta);
+        if(id){
+          // Open the rear knee outwards as the tail rises, away from the front truck.
+          const tuck=clamp01(k.crouch+1.75*lift+k.press*.77+Number(!!k.manual)*.5);
+          pole.set(-1,.62+.84*k.press*Math.abs(Math.sin(k.pitch)),-.82).applyEuler(plane).applyQuaternion(rider.quaternion).projectOnPlane(axis).normalize();
+          bend.lerp(pole,tuck).normalize();
+        }
+        bend.multiplyScalar(Math.sqrt(Math.max(0,u*u-run*run))).addScaledVector(axis,run);
+        align(hip,tmp.subVectors(b,a),bend);
+        knee.getWorldPosition(b);foot.getWorldPosition(c);
+        align(knee,tmp.subVectors(c,b),axis.subVectors(target,b));
+        foot.quaternion.copy(knee.getWorldQuaternion(q).invert()).multiply(orient);
+        foot.rotation.x+=lift*(id?-.12:.19);
+        // Constrain the sole normal, retaining the clip's toe direction across the board.
+        if(toe&&sole>.001){
+          toe.getWorldPosition(b);foot.getWorldPosition(c);tmp.subVectors(b,c);
+          pole.set(0,1,0).applyEuler(plane).applyQuaternion(rider.quaternion);
+          const drop=Math.min(tmp.length()*.88,id?.116:.09);
+          bend.copy(tmp).projectOnPlane(pole).setLength(Math.sqrt(tmp.lengthSq()-drop*drop)).addScaledVector(pole,-drop);
+          align(foot,tmp,bend.lerp(tmp,1-sole));
+        }
+      };
+    });
+    return k=>{
+      if(!k.bail){
+        const turn=(.68*k.steer+.32*(k.intent??k.steer))*Math.max(k.planted||0,k.crouch||0,Math.min(1,Math.abs(k.steer)));
+        head.rotation.y-=turn*.46+.22*(k.slide||0);
+        chest.rotation.y-=turn*.25-.29*(k.slide||0);
+        chest.rotation.x+=(k.crouch||0)*.32+k.press*.15+.18*k.tuck;
+        chest.rotation.z-=turn*.115;
+        chest.rotation.y-=.17*k.driveStroke+.15*k.carve;
+        head.rotation.y+=.10*k.driveStroke;
+        head.rotation.x-=.24*k.crouch+.17*k.tuck+.12*k.press;
+        chest.rotation.y+=.26*Math.sin(2*Math.PI*k.phase)*k.tuck;
+        // Lead the rotation with the upper body and open the shoulders for the catch.
+        if(k.spin&&k.pop){
+          const lead=Math.sin(Math.PI*2*k.spinPhase)*k.spin;
+          chest.rotation.y+=.32*lead;head.rotation.y+=.22*lead;
+        }
+      }
+      for(const solve of legs)solve(k);
+    };
+  }
+  let poseLegs;
+  const glowMap=ctex(128,128,c=>{
+    const grad=c.createRadialGradient(64,64,0,64,64,64);
+    grad.addColorStop(0,'#eaff8d');grad.addColorStop(.33,'#c8ff16ad');grad.addColorStop(1,'#c8ff1600');
+    c.fillStyle=grad;c.fillRect(0,0,128,128);
+  });
+  const glowDir=new T.Vector3(),boardStand=new T.Group();sc.add(boardStand);
+  for(const [g,loc,item] of [[stand,guitarCenter,'guitar'],[boardStand,boardCenter,'board']]){
+    const glow=new T.Sprite(new T.SpriteMaterial({map:glowMap,transparent:true,depthWrite:false}));
+    glow.scale.set(2.35,2.65,1);sc.add(glow);
+    const ring=new T.Mesh(new T.RingGeometry(.44,.48,48),new T.MeshBasicMaterial({color:LIME,side:T.DoubleSide,transparent:true,depthWrite:false}));
+    ring.rotation.x=-Math.PI/2;ring.position.set(loc[0],.812,loc[1]);sc.add(ring);
+    g.position.set(loc[0],0,loc[1]);
+    PUSH.push({g,item,ring,glow,bx:loc[0],by:0,bz:loc[1],ox:0,oy:0,oz:0,vx:0,vy:0,vz:0,sp:0});
+  }
   const rack=()=>{
     stand.add(guitar);guitar.scale.setScalar(1.45);guitar.position.set(-.15,1.62,0);guitar.rotation.set(0,0,1.24);
-    sc.add(deck);deck.position.set(1.55,0,15.5);deck.rotation.set(0,-.96,0);
+    boardStand.add(deck);deck.position.set(0,1.96,0);deck.rotation.set(-1.28,0,.29,'YZX');deck.scale.setScalar(1.52);
   };
   rack();
   const pads=document.createElement('div');
+  const gearStyle=document.createElement('style');
+  gearStyle.textContent=`
+    .jl-tool{position:absolute;z-index:23;left:50%;transform:translateX(-50%);bottom:calc(60px + env(safe-area-inset-bottom));width:min(390px,96%);padding:4px;box-sizing:border-box;background:#c0c0c0;color:#111;font:bold 12px Tahoma,Arial,sans-serif;box-shadow:inset 1px 1px white,inset -1px -1px black,inset -2px -2px #808080;touch-action:none;user-select:none}
+    ${DESK?'@media(min-width:960px){.jl-tool{left:auto;right:14px;bottom:14px;transform:none;width:clamp(330px,35%,390px)}}':''}
+    ${matchMedia('(pointer:fine)').matches?'@media(max-width:959px){.jl-tool.jl-skate{left:auto;right:10px;bottom:10px;transform:none;width:min(315px,39%)}.jl-tool.jl-skate .jl-row button{font-size:10px;padding:0 1px;white-space:normal}.jl-tool.jl-skate .jl-row button strong{display:block}}@media(max-width:739px){.jl-tool.jl-skate .jl-row{display:grid;grid-template-columns:repeat(3,1fr)}.jl-tool.jl-skate .jl-row button{height:32px}.jl-tool.jl-skate .jl-row button:last-child{grid-column:span 2}}':''}
+    .jl-tool[hidden]{display:none!important}
+    .jl-tool .jl-title,.jl-tool .jl-row{display:flex;align-items:center;justify-content:space-between;gap:3px;margin-bottom:3px}
+    .jl-tool .jl-title{background:#000080;color:white;padding:0 6px;height:24px}
+    .jl-tool .jl-title a{color:white;font:12px Arial,sans-serif;line-height:24px}
+    .jl-tool button{appearance:none;box-sizing:border-box;border:0;border-radius:0;padding:0 5px;height:44px;background:#c0c0c0;color:#111;font:bold 12px Tahoma,Arial,sans-serif;cursor:pointer;touch-action:none;box-shadow:inset 1px 1px #fff,inset -1px -1px #111,inset 2px 2px #dfdfdf,inset -2px -2px #808080}
+    .jl-tool button:active,.jl-tool button.is-down,.jl-tool button[aria-pressed=true]{background:#c8ff16;box-shadow:inset 1px 1px #111,inset -1px -1px white,inset 2px 2px #808080;padding-top:2px}
+    .jl-tool>button{width:calc(100% / 7);padding:0;font-size:14px;vertical-align:top}
+    .jl-tool strong[hidden]{display:none}.jl-tool strong{display:block;font:bold 11px/15px Tahoma,Arial;color:#000080}
+    .jl-tool .jl-row button{min-width:76px;height:${DESK?32:40}px}
+    .jl-tool.jl-skate .jl-row{margin:0}
+    .jl-tool.jl-skate button{flex:auto;height:44px;min-width:0;padding:0 3px;font-size:clamp(10px,3vw,12px)}
+  `;
+  pads.append(gearStyle);
+  function toolWindow(el,title,exit){
+    el.classList.add('jl-tool');
+    const head=document.createElement('div'),row=document.createElement('div'),leave=document.createElement('button');
+    head.className='jl-title';head.textContent=title;row.className='jl-row';
+    leave.type='button';leave.textContent=(DESK?'E · ':'')+exit;leave.setAttribute('aria-keyshortcuts','E');
+    leave.onclick=()=>{leave.blur();if(gear&&!chatOn)takeGear(gear)};
+    row.append(leave);el.append(head,row);return {head,row};
+  }
   pads.className='jl-chords';
-  pads.style.cssText='position:absolute;z-index:23;bottom:calc(139px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(460px,97%);background:#10110e;color:#eee;padding:5px;box-sizing:border-box;text-align:center;font:bold 12px/22px monospace;touch-action:none';
-  pads.style.bottom=DESK?'28px':'calc(72px + env(safe-area-inset-bottom))';
+  const {head,row:strip}=toolWindow(pads,'GUITAR.EXE','RETURN');
   pads.hidden=true;box.appendChild(pads);
   const caption=document.createElement('div');pads.appendChild(caption);
   const chords=['B5','D5','E5','F5','F♯5','G5','A5'];
-  const guitarBuffers=[];
-  let chordVoice=null,chordRequest=0,heldBy=null,lastFret=0;
+  const recordings=['heavy-c','D2','E2','F2','Fs2','G2','A2'];
+  const chordBuffers=new Map(),localHits=new Uint32Array(chords.length);
+  const voices=new Set();
+  // Measured K-weighted levels of the seven recordings, relative to their common target.
+  // Keep the pick transient intact and compensate the quieter upper-string sustain separately.
+  const chordTrim=[
+    [-.85,-.10,-.01,-.58,-.81,.11],[-.70,.19,-.10,-.63,-.55,1.29],
+    [0,-.33,0,-.14,.08,-.39],[-.25,.21,-.12,-.54,-.66,-.69],
+    [.24,-.16,-.57,.40,1.29,1.76],[.14,-.20,-.62,.33,1.44,1.86],
+    [-.25,-.33,-.17,-.53,-.45,.11]
+  ];
+  const chordTimes=[.24,.84,1.85,3.12,4.8,6.85];
+  let guitarBus;
+  let guitarMuted=false,chordRequest=0,palm=false,lastFret=0;
   const padButtons=[];
   const chordKey=e=>/^(Digit|Numpad)[1-7]$/.test(e.code)?+e.code.slice(-1)-1:
     /^[1-7]$/.test(e.key)?+e.key-1:-1;
   const keyOwner=e=>e.code||e.key;
+  const held=new Map(),takes=new Uint8Array(14);
+  const mode=document.createElement('button');
+  mode.type='button';mode.setAttribute('aria-keyshortcuts','V');
+  const credit=document.createElement('a');
+  credit.href=o.base+'chords/drop-b/session.txt';credit.target='_blank';credit.rel='noopener';
+  credit.textContent='♪ MusicRadar';head.append(credit);
+  caption.style.cssText='overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0';
+  strip.prepend(mode,caption);
+  function refreshKeys(){
+    const notes=[...new Set(held.values())];
+    padButtons.forEach((b,j)=>b.setAttribute('aria-pressed',String(notes.includes(j))));
+    mode.textContent=(DESK?'V · ':'')+(palm?'CHUG':'OPEN');
+    mode.setAttribute('aria-pressed',String(palm));
+    caption.textContent=notes.length?notes.map(i=>chords[i]).join('+'):(DESK?'KEYS 1–7':'POWER CHORDS');
+    fretLight.visible=!!notes.length;
+    if(notes.length){
+      lastFret=notes[notes.length-1];
+      fretLight.position.x=.755-.94*(1-Math.pow(2,-[0,3,5,6,7,8,10][lastFret]/12));
+    }
+  }
+  mode.onclick=()=>{palm=!palm;refreshKeys();mode.blur()};
   function releaseChord(owner){
-    if(owner!==heldBy||owner===null)return;
-    heldBy=null;
-    padButtons[lastFret].style.background='#eeeee4';
-    fretLight.visible=false;
-    if(chordVoice)muteVoice(Math.max(actx.currentTime,chordVoice.started+.075));
+    const note=held.get(owner);
+    if(!held.delete(owner))return;
+    refreshKeys();
+    if([...held.values()].includes(note))return;
+    if(LV)raw({t:'chordOff',i:note});
+    // Releasing a key only releases the fret display. The recording keeps ringing.
   }
-  function muteVoice(t){
-    const {src,level}=chordVoice;
-    level.gain.setTargetAtTime(0,t,.015);src.stop(t+.09);chordVoice=null;
+  function fadeVoice(v,delay,decay){
+    const t=actx.currentTime+delay;
+    if(v.level.gain.cancelAndHoldAtTime)v.level.gain.cancelAndHoldAtTime(t);else v.level.gain.cancelScheduledValues(t);
+    v.level.gain.setTargetAtTime(0,t,decay);
+    v.src.stop(Math.min(v.endAt??Infinity,t+decay*7));
   }
-  function dampStrings(){
+  function dampStrings(all=false){
     chordRequest++;
-    if(chordVoice)muteVoice(actx.currentTime);
+    for(const v of voices)if(all||!v.player)fadeVoice(v,0,.025);
   }
   function loadChord(i){
     if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();
-    return guitarBuffers[i] ||= fetch(o.base+'chords/'+i+'.mp3').then(r=>{
-      if(!r.ok)throw Error('guitar audio unavailable');
-      return r.arrayBuffer();
-    }).then(b=>actx.decodeAudioData(b)).catch(()=>{guitarBuffers[i]=null;return null});
+    if(!chordBuffers.has(i)){
+      const sample=fetch(o.base+'chords/drop-b/'+recordings[i]+'.mp3').then(r=>{
+        if(!r.ok)throw Error('guitar audio unavailable');
+        return r.arrayBuffer();
+      }).then(data=>actx.decodeAudioData(data)).catch(()=>{chordBuffers.delete(i);return null});
+      chordBuffers.set(i,sample);
+    }
+    return chordBuffers.get(i);
   }
-  async function playChord(i){
-    dampStrings();const id=chordRequest;
+  const guitarGain=player=>(musicOn?+volume.value/100:.55)*(player?
+    .78*Math.max(.17,1/(1+me.position.distanceTo(player.grp.position)*.11)):1);
+  async function playChord(i,player=null,muted=false,take=0){
+    if(guitarMuted||document.hidden||(player&&!musicOn))return;
+    const id=chordRequest;
+    const hits=player?(player.hits??=new Uint32Array(chords.length)):localHits;
+    const seq=++hits[i];
     try{
       const ready=loadChord(i);
       if(actx.state==='suspended')await actx.resume();
       const buffer=await ready;
-      if(!alive||gear!=='guitar'||id!==chordRequest)return;
+      if(seq!==hits[i]||!alive||guitarMuted||document.hidden||(player?OTH.get(player.q.id)!==player:
+        gear!=='guitar'||id!==chordRequest))return;
       if(!buffer)throw Error('missing sample');
-      const src=actx.createBufferSource(),level=actx.createGain();
-      src.buffer=buffer;src.connect(level);level.connect(actx.destination);
-      level.gain.value=.65;chordVoice={src,level,started:actx.currentTime};src.start();
-      // A short tap may finish before the sample decodes. Keep its attack audible.
-      if(heldBy===null)muteVoice(actx.currentTime+.075);
-    }catch(e){if(alive&&gear==='guitar'&&id===chordRequest)caption.textContent='AUDIO UNAVAILABLE';}
+      for(const v of voices)if(v.player===player&&v.note===i&&!v.fading){
+        v.fading=true;fadeVoice(v,.008,.023);
+      }
+      if(voices.size>=32){const oldest=voices.values().next().value;fadeVoice(oldest,0,.01);voices.delete(oldest);}
+      const src=actx.createBufferSource(),level=actx.createGain(),mix=actx.createGain();
+      src.buffer=buffer;src.connect(level);level.connect(mix);if(!guitarBus){
+        guitarBus=actx.createDynamicsCompressor();
+        guitarBus.threshold.value=-5;guitarBus.knee.value=4;guitarBus.ratio.value=12;
+        guitarBus.attack.value=.003;guitarBus.release.value=.13;guitarBus.connect(actx.destination);
+      }
+      mix.connect(guitarBus);
+      const v={src,level,mix,player,note:i};voices.add(v);
+      src.onended=()=>{voices.delete(v);mix.disconnect();};
+      mix.gain.value=guitarGain(player);
+      // Every key plays its own recorded attack and decay at the original file rate.
+      const at=actx.currentTime,length=muted?[.22,.235,.205][take]:buffer.duration;
+      const trim=chordTrim[i],peak=(muted?.47:.39)*10**(trim[0]/20);
+      level.gain.setValueAtTime(0,at);
+      level.gain.linearRampToValueAtTime(peak,at+.001);
+      if(muted){
+        level.gain.setValueAtTime(peak,at+.105);
+      }else{
+        for(let j=0;j<chordTimes.length;j++){
+          const t=chordTimes[j],ring=Math.exp(-.24*Math.max(0,t-.82));
+          level.gain.exponentialRampToValueAtTime(.39*ring*10**(trim[j]/20),at+t);
+        }
+      }
+      level.gain.exponentialRampToValueAtTime(.0001,at+length);
+      v.endAt=at+length;src.start(at,0);src.stop(v.endAt);
+    }catch(e){if(!player&&alive&&gear==='guitar'&&id===chordRequest)caption.textContent='AUDIO UNAVAILABLE';}
   }
-  const silenceGuitar=()=>{dampStrings();releaseChord(heldBy)};
+  const silenceGuitar=()=>{
+    if(LV)for(const i of new Set(held.values()))raw({t:'chordOff',i});
+    dampStrings();held.clear();refreshKeys()
+  };
   on(window,'blur',silenceGuitar);
   on(document,'visibilitychange',()=>{if(document.hidden)silenceGuitar()});
   const strike=(i,owner)=>{
     if(gear!=='guitar'||chatOn||dcb)return;
-    heldBy=owner;lastFret=i;
-    activeChord=chords[i];caption.textContent=DESK?'KEYS 1–7  /  '+activeChord:activeChord;playChord(i);
-    [...pads.querySelectorAll('button')].forEach((b,j)=>b.style.background=i===j?'#c8ff16':'#eeeee4');
-    fretLight.visible=true;
-    fretLight.position.x=.755-.94*(1-Math.pow(2,-[0,3,5,6,7,8,10][i]/12));
+    held.set(owner,i);refreshKeys();
+    const ix=i+(palm?7:0),take=takes[ix];
+    takes[ix]=(take+1)%3;
+    activeChord=chords[i];playChord(i,null,palm,take);
+    if(LV)raw({t:'chord',i,palm,take});
     hitTime=.38;
   };
   chords.forEach((c,i)=>{
     const b=document.createElement('button');b.type='button';
-    b.style.cssText='width:14.28%;height:54px;border:1px solid #10110e;color:#10110e;background:#eeeee4;font:bold 14px monospace;cursor:pointer;touch-action:none;user-select:none;padding:0';
-    if(DESK){
-      const key=document.createElement('strong');key.textContent=i+1;
-      key.style.cssText='display:block;font:900 22px/26px monospace';
-      b.append(key);b.setAttribute('aria-keyshortcuts',String(i+1));
-    }
+    const key=document.createElement('strong');key.textContent=i+1;
+    b.append(key);b.setAttribute('aria-keyshortcuts',String(i+1));
     b.append(c);padButtons.push(b);pads.appendChild(b);
     b.onpointerdown=e=>{
       if(e.button!==0)return;
@@ -643,47 +1536,110 @@ window.JLGame = function (o) {
     b.onclick=e=>{if(e.detail===0&&!e.pointerType){strike(i,b);releaseChord(b)}};
   });
   on(window,'keyup',e=>{if(gear==='guitar')releaseChord(keyOwner(e))},true);
+  // Real wheel and deck recordings. Decode only when the board is first picked up.
+  const wheelClips = {};
+  let wheelLoop=null, boardAir=false, boardAirTime=0;
+  function primeBoardAudio(){
+    try {
+      if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)();
+      if(actx.state==='suspended')actx.resume().catch(()=>{});
+      for(const name of ['roll','pop','land']){
+        if(wheelClips[name])continue;
+        wheelClips[name]=true;
+        fetch(o.base+'skate/'+name+'.mp3').then(r=>{if(!r.ok)throw Error('missing skate clip');return r.arrayBuffer()})
+          .then(bytes=>actx.decodeAudioData(bytes)).then(b=>{if(alive)wheelClips[name]=b}).catch(()=>{wheelClips[name]=null});
+      }
+    } catch(e){}
+  }
+  function boardClip(name,gain,rate,loop=false){
+    const buffer=wheelClips[name];
+    if(!buffer?.duration||actx.state!=='running')return null;
+    const node=actx.createBufferSource(), level=actx.createGain();
+    node.buffer=buffer;node.loop=loop;node.playbackRate.value=rate;
+    level.gain.value=gain;node.connect(level);level.connect(actx.destination);node.start();
+    return {node,level};
+  }
+  function boardAudioTick(dt){
+    if(gear!=='board'||document.hidden||!actx){
+      if(wheelLoop){wheelLoop.level.gain.setTargetAtTime(0,actx.currentTime,.012);wheelLoop.node.stop(actx.currentTime+.08);wheelLoop=null}
+      boardAir=false;boardAirTime=0;return;
+    }
+    const speed=Math.min(1,(skate.rollbackSpeed||Math.abs(roll))/8), v=guitarMuted?0:Number(volume.value)/100;
+    if(air)boardAirTime+=dt;
+    if(air!==boardAir){
+      if(v&&air&&jvy>0)boardClip('pop',v*.68,1.09+speed*.1);
+      if(!air){if(v&&boardAirTime>.105)boardClip('land',v*Math.min(.93,.4+boardAirTime*.75),1.05-speed*.11);boardAirTime=0}
+      boardAir=air;
+    }
+    if(!wheelLoop&&v&&speed>.02&&!air)wheelLoop=boardClip('roll',0,1,true);
+    if(wheelLoop){
+      wheelLoop.node.playbackRate.setTargetAtTime(.66+speed*.66,actx.currentTime,.06);
+      wheelLoop.level.gain.setTargetAtTime(air||speed<.02?0:v*.48*Math.sqrt(speed),actx.currentTime,.025);
+    }
+  }
+  on(document,'visibilitychange',()=>{if(document.hidden)boardAudioTick(0)});
   const releaseGear=()=>{
     if(!gear)return;
     if(gear==='guitar'){
-      silenceGuitar();pulseMeters(0,0);[yaw,pitch,me.rotation.y]=beforeGuitar;
-      jb.hidden=false;fretLight.visible=false;
+      silenceGuitar();localLayer=null;
+
+      fretLight.visible=false;
     }
-    gear='';lkShow();roll=vx=vz=pushMix=0;gearRoot.position.y=0;activeChord='';hitTime=0;
-    pads.hidden=true;db.hidden=DESK;rack();
-    for(const k of ['guitar','ride','push'])A[k].stop().setEffectiveWeight(0);
+    if(gear==='board'){meter.hidden=true;trickBar.hidden=true;vx=vz=0;hint.style.top=hint.style.bottom='';hint.hidden=true;}
+    if(gear==='board'){gearRoot.rotation.set(0,0,0);gearRoot.scale.y=1;me.rotation.y=heading;}
+    gear='';lkShow();roll=pushMix=0;gearRoot.position.x=gearRoot.position.y=gearRoot.position.z=0;activeChord='';hitTime=0;
+    if(!DESK)jb.style.bottom='';
+    wheelShade.visible=false;pads.hidden=true;db.hidden=DESK;rack();
+    if(LV)sendPose(true);
+    skate.fallActions=null;for(const k of ['ride','push','bail','recover'])A[k].stop().setEffectiveWeight(0);
   };
   const takeGear=k=>{
+    if(gear==='board'){
+      if(!air&&!skate.bail&&!skate.grind&&!skate.curve&&skate.mount===1){skate.stopping=true;skate.manual=false;skate.load=skate.charge=0;}
+      return;
+    }
     if(gear){releaseGear();return;}
     if(!gearReady||RN||seat||pendingSeat||air||falling)return;
-    stopDance();dWant=false;emote=null;vx=vz=0;db.hidden=true;gear=k;lkShow();
+    stopDance();dWant=false;emote=null;if(k==='board')vx=vz=0;db.hidden=true;gear=k;lkShow();if(k==='board')primeBoardAudio();
     if(k==='guitar'){
-      beforeGuitar=[yaw,pitch,me.rotation.y];
-      jb.hidden=true;
-      yaw=me.position.x<21?Math.PI+.20:Math.PI-.25;pitch=.12;
-      me.add(guitar);guitar.scale.setScalar(1);me.rotation.y=yaw;guitar.position.set(-.145,.81,.179);guitar.rotation.set(0,-.035,.091);
-      pads.hidden=false;caption.textContent=DESK?'PLAY WITH KEYS 1–7':'POWER CHORDS';if(window.AudioContext||window.webkitAudioContext)chords.forEach((_,i)=>loadChord(i));
-      pads.querySelectorAll('button').forEach(b=>b.style.background='#eeeee4');
-      A.guitar.reset().play();
+      if(!DESK)jb.style.bottom='calc(194px + env(safe-area-inset-bottom))';
+      me.attach(guitar);localLayer=guitarLayer(gearRoot,guitar);
+      if(LV)sendPose(true);
+      pads.hidden=false;refreshKeys();if(window.AudioContext||window.webkitAudioContext)recordings.forEach((_,i)=>loadChord(i));
+
+
     }else{
-      me.add(deck);deck.position.set(0,0,0);deck.rotation.set(0,0,0);
-      heading=me.rotation.y=yaw+Math.PI;gearRoot.position.y=.145;
+      // Leave the pedestal facing open floor even when approached head-on.
+      const away=Math.atan2(me.position.x-boardCenter[0],me.position.z-boardCenter[1]);
+      heading=Math.cos(yaw+Math.PI-away)<.2?away:yaw+Math.PI;resetSkate();
+      skate.mountYaw=me.rotation.y;
+      const back=heading-Math.PI;
+      const fromStand=Math.atan2(Math.sin(away-heading),Math.cos(away-heading));
+      const shoulder=Math.sign(Math.sin(yaw-back))||1;
+      skate.mountView=back+(Math.abs(fromStand)<1.08?(fromStand>0?-1:fromStand<0?1:shoulder)*(1.08-Math.abs(fromStand)):0);
+      skate.camStart=yaw;
+      skate.start={x:.23,z:.11};skate.angle=-.165;
+      skate.viewY=me.position.y;pitch=.34;
+      if(!DESK)jb.style.bottom='calc(148px + env(safe-area-inset-bottom))';
+      me.add(deck);deck.rotation.order='XYZ';deck.scale.setScalar(1);trickBar.hidden=false;if(LV)sendPose(true);
+
       A.ride.reset().play();A.push.reset().play();
-      note(DESK?'W PUSH · S BRAKE · A/D TURN · SPACE JUMP':'↑ PUSH · ↓ BRAKE · ↔ TURN');
+      hint.style.top='calc(86px + env(safe-area-inset-top))';hint.style.bottom='auto';
+      note(DESK?'SHIFT PUSH · S BRAKE · SPACE → Z/X/C':'↑ PUSH · ↓ BRAKE · JUMP → TRICK');
     }
   };
   const loadGear=async g=>{
     try{
-      const clips=await fetch(o.base+'gear.json').then(r=>r.json());if(!alive)return;
+      const clips=Object.assign({},...await Promise.all(['gear','bail'].map(n=>fetch(o.base+n+'.json').then(r=>r.json()))));if(!alive)return;
       for(const [k,c] of Object.entries(clips)){
         const tracks=c.tr.map(t=>new (/quaternion$/.test(t.n)?T.QuaternionKeyframeTrack:T.VectorKeyframeTrack)(t.n,t.t,t.v));
         A[k]=mixer.clipAction(new T.AnimationClip(k,c.d,tracks)).setEffectiveWeight(0);
       }
-      gearRoot=g;gearReady=true;
+      gearRoot=g;poseLegs=skateContacts(g);gearReady=true;
     }catch(e){console.warn('Gallery gear unavailable',e);}
   };
   let falling = false, fallVy = 0, errShown = false, respT = 0;
-  const respawn = () => {releaseGear();abortRun(); clearTimeout(respT); falling = false; fallVy = 0; air = false; jvy = 0; vx = vz = 0; errShown = false; errBox.style.display = 'none'; me.position.set(0, 0, 17); me.rotation.y = Math.PI; yaw = 0; pitch = .2; };
+  const respawn = () => {secIn=false;releaseGear();abortRun(); clearTimeout(respT); falling = false; fallVy = 0; air = false; jvy = 0; vx = vz = 0; errShown = false; errBox.style.display = 'none'; me.position.set(0, 0, 17); me.rotation.y = Math.PI; yaw = 0; pitch = .2; };
   errBox.querySelector('.gresp').onclick = respawn;
   const WALK = 1.6, RUN = 5.0, RUNCLIP = 4.3, WALKCLIP = 1.6, CPH = { walk: 0, run: 0 }; let gph = 0;
   const gait = (a, wk, rn, sp, ph, dt) => { const wr = rn / Math.max(.001, rn + wk), dw = a.walk.getClip().duration, dr = a.run.getClip().duration, cyc = (1 - wr) * dw / Math.max(.55, sp / WALKCLIP) + wr * dr / Math.max(.7, sp / RUNCLIP); ph = (ph + dt / cyc) % 1; a.walk.timeScale = 0; a.run.timeScale = 0; a.walk.time = ((ph + CPH.walk) % 1) * dw; a.run.time = ((ph + CPH.run) % 1) * dr; return ph; };
@@ -788,7 +1744,6 @@ window.JLGame = function (o) {
     if(seat.ph==='down'){seat.rise=true;return;}
     if(seat.ph==='sit')phase('up');
   };
-  const smooth=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u);};
   // Quarter-clip anchor samples from the skinned shoe and shin envelopes.
   const shoePath={
     visitor:{down:[18.8,19.05,19.30,19.49,19.54],up:[19.54,19.44,19.25,19.02,18.8]},
@@ -876,7 +1831,56 @@ window.JLGame = function (o) {
   const addOther = q => { if (!proto || OTH.has(q.id) || OTH.size >= 30) return; mark('player joined'); const g = T.SkeletonUtils.clone(proto), grp = new T.Group(), mat = new T.MeshLambertMaterial({ color: tint(q), skinning: true, wireframe: !!wireOn });
     g.traverse(m => { if (m.isMesh) { m.material = mat; m.frustumCulled = false; } }); if (!isGh(q.id)) rigOn(g); const bub = bubble(); grp.add(g); const tag = label(nk(q), ncol(q)); grp.add(tag); grp.add(bub); grp.position.set(q.x, q.y, q.z); grp.rotation.y = q.r; sc.add(grp);
     const mx = new T.AnimationMixer(g), a = {}; ['idle', 'walk', 'run'].forEach(k => { a[k] = mx.clipAction(CL[k]); a[k].play(); a[k].setEffectiveWeight(k === 'idle' ? 1 : 0); });
-    OTH.set(q.id, { grp, tag, q: { id:q.id,nick: q.nick, cc: q.cc, st: q.st }, mx, a, bub, ar: mkAir(mx), as: { runw: 0, lt: -1, w: 0, tf: 0 }, nick: q.nick, hue: q.hue, admin: q.admin, air: 0, aw: 0, x: q.x, y: q.y, z: q.z, r: q.r, s:Math.max(0,q.s||0),dn:q.s<0?-q.s-1:-1,epoch:q.epoch,cs:0 }); onl(); };
+    OTH.set(q.id, { grp, board:q.board,stance:q.stance, guitar:!!q.guitar, tag, q: { id:q.id,nick: q.nick, cc: q.cc, st: q.st }, mx, a, bub, ar: mkAir(mx), as: { runw: 0, lt: -1, w: 0, tf: 0 }, nick: q.nick, hue: q.hue, admin: q.admin, air: 0, aw: 0, x: q.x, y: q.y, z: q.z, r: q.r, s:Math.max(0,q.s||0),dn:q.s<0?-q.s-1:-1,epoch:q.epoch,cs:0 }); onl(); };
+  function showBoard(p,dt){
+    const root=p.mx.getRoot();
+    if(!p.board||!gearReady){
+      if(p.skater){
+        p.grp.remove(p.skater.deck);p.skater.ride.stop();p.skater.push.stop();for(const a of p.skater.fallActions||[])a.stop();
+        root.rotation.set(0,0,0);root.position.x=root.position.y=root.position.z=0;p.skater=null;
+      }
+      return false;
+    }
+    if(!p.skater){
+      const copy=deck.clone();copy.rotation.order='XYZ';copy.scale.setScalar(1);copy.name='Skateboard';p.grp.add(copy);
+      p.skater={deck:copy,ride:p.mx.clipAction(A.ride.getClip()).reset().play(),
+        push:p.mx.clipAction(A.push.getClip()).reset().play(),legs:skateContacts(root,p.grp),
+        start:{x:.23,z:.11},angle:-.165,landing:0,phase:0};
+    }
+    const k=p.skater,[kind,phase,steer,kick,mix,mount]=p.board;
+    if(!kind&&k.pop)k.landing=.27;
+    k.landing=Math.max(0,k.landing-dt);
+    const blend=1-Math.exp(-dt*23);
+    const prev=k.pop;
+    k.mount=(k.mount??mount)+(mount-(k.mount??mount))*blend;k.steer=steer;k.flip=kind===2;k.shove=kind===3;k.pop=kind>=1&&kind<=3;
+    k.manual=kind===4;k.grind=kind===5;k.bail=kind===6?phase*bailDuration:0;
+    k.balance=k.manual||k.grind?steer:0;
+    if(k.manual||k.grind)k.steer=0;
+    // Interpolate packet samples without blending through the reset between two strokes.
+    const follow=(value,next)=>value==null||next<value-.35?next:value+(next-value)*blend;
+    const twice=p.stance?.[7]===1;
+    if(twice&&prev&&k.turns===1)continueDouble(k);
+    k.turns=twice?2:1;
+    k.move=k.pop&&prev?follow(k.move,kick*k.turns):kick*k.turns;k.kick=k.pop?1:follow(k.kick,kick);
+    k.stepPhase=!kind?phase:0;
+    k.plant=!kind&&p.s<.52&&kick===1?clamp01(mix/.92):0;
+    k.bend=!kind?Math.min(1,(p.cs/11)**2*.5+Math.abs(steer)*p.cs*.05):0;
+    const x=p.grp.position.x,z=p.grp.position.z,dx=.32*Math.sin(p.grp.rotation.y),dz=.32*Math.cos(p.grp.rotation.y);
+    k.slope=k.pop?0:-Math.atan2(bankY(x+dx,z+dz)-bankY(x-dx,z-dz),.64);
+    if(p.stance){
+      const [pitch,bend,plant,fly]=p.stance;k.onPath=!!p.stance[4];k.braking=p.stance[5]||0;k.slide=p.stance[6]||0;
+      k.pitchSmooth=(k.pitchSmooth??pitch)+(pitch-(k.pitchSmooth??pitch))*(1-Math.exp(-dt*24));
+      k.slope=k.pitchSmooth;k.bend=bend;k.plant=plant;k.fly=fly;
+    }
+    k.phase=k.pop?(prev?follow(k.phase,phase):phase):0;
+    k.tail=(k.tail||0)+((k.manual?1+.21*k.balance:0)-(k.tail||0))*(1-Math.exp(-dt*22));
+    for(const a of Object.values(p.ar))a.setEffectiveWeight(0);
+    p.a.walk.setEffectiveWeight(0);p.a.run.setEffectiveWeight(0);
+    drawSkate(k,k.phase,k.deck,root,p.a,p.cs,mix,false,dt);
+    k.ride.setEffectiveWeight(Math.max(0,1-p.a.idle.getEffectiveWeight()-mix));
+    k.push.timeScale=0;k.push.time=.58+1.28*(k.plant>.08?.524:kick);k.push.setEffectiveWeight(mix);
+    playFall(k,p.a,p.mx);p.mx.update(dt);k.legs(k);return true;
+  }
   const dropOther = id => { const p = OTH.get(id); if (p) { sc.remove(p.grp); OTH.delete(id); onl(); } };
   /* admission: ask the gate for a seat (layer) before opening the socket; queue ticket when full; old server = direct socket */
   let qT = 0, qTk = '', qFail = 0, qLimit=6,qEl = null, qGen = 0, LV = false;
@@ -912,6 +1916,18 @@ window.JLGame = function (o) {
       if(m.t==='owner'){ownTag=m.i;refreshBoard();return;}
       if(m.t==='busy'){if(m.intent===intent){cancelSeat();note('OCCUPIED');}return;}
       if(m.t==='seats'){syncSeats(m.seats);return;}
+      if(m.t==='chordOff'){
+        const p=OTH.get(m.id);
+        p?.heldNotes?.delete(m.i);
+        return;
+      }
+      if(m.t==='chord'){
+        const p=OTH.get(m.id);
+        if(p&&Number.isInteger(m.i)&&m.i>=0&&m.i<chords.length){
+          (p.heldNotes??=new Set()).add(m.i);p.fret=m.i;p.strumUntil=performance.now()+380;playChord(m.i,p,m.palm===true,[1,2].includes(m.take)?m.take:0);
+        }
+        return;
+      }
       if(m.t==='poses'){m.poses.forEach(pose);return;}
       if(m.t==='rs'){if(RN&&RN.online){RN.id=m.id;switchRoute(m.routeId);raw({t:'gh',routeId:m.routeId,tok:tokOf()});}return;}
       if(['rr','gh','lb'].includes(m.t)&&(m.rulesVersion!==2||m.routeId!==routeId)&&m.t!=='rr')return;
@@ -1126,7 +2142,7 @@ const covered=(g,newer)=>{
     if(!idle||!a.isRunning()){a.stop();v.gesture=null;return 0;}
     const w=Math.min(1,a.time/.13,(1.3-a.time)/.16);a.setEffectiveWeight(w);return w;
   };
-  const pose=m=>{const p=OTH.get(m.id);if(p)Object.assign(p,{x:m.x,y:m.y,z:m.z,r:m.r,s:Math.max(0,m.s),dn:m.s<0?-m.s-1:-1,epoch:m.epoch,air:m.a});};
+  const pose=m=>{const p=OTH.get(m.id);if(p)Object.assign(p,{x:m.x,y:m.y,z:m.z,r:m.r,s:Math.max(0,m.s),dn:m.s<0?-m.s-1:-1,epoch:m.epoch,air:m.a,board:m.board,stance:m.stance,guitar:!!m.guitar});};
   let npill=null,nickRemaining=0,nickAt=0;
   const saveNick=v=>{myNick=v;try{localStorage.setItem('jl-nick',v);}catch{}};
   const hideNick=()=>{npill?.remove();npill=null;};
@@ -1236,7 +2252,15 @@ const covered=(g,newer)=>{
   };
   const sendPose=(sync=false)=>{
     const f=v=>Math.round(v*100)/100,p=me.position;
-    const packet={t:'p',x:f(p.x),y:f(p.y),z:f(p.z),r:f(me.rotation.y),s:dance>=0?-(dance+1):f(spd),a:air||falling?1:0};
+    const packet={t:'p',guitar:gear==='guitar',x:f(p.x),y:f(p.y),z:f(p.z),r:f(me.rotation.y),s:dance>=0?-(dance+1):f(spd),a:air||falling?1:0};
+    if(gear==='board'){
+      const k=skate;
+      const kind=k.bail?6:k.grind?5:k.manual?4:k.pop?(k.flip?2:k.shove?3:1):0;
+      packet.stance=[f(k.slope),f(k.bend),f(k.plant),f(k.fly||0),Number(!!k.onPath),f(k.braking),f(k.slide)];
+      if((kind===2||kind===3)&&k.turns===2)packet.stance.push(1);
+      packet.board=[kind,f(k.bail?k.bail/bailDuration:k.pop?k.phase||0:k.stepPhase),
+        f(k.grind||k.manual?k.balance:k.steer),f(k.pop?k.move/k.turns:k.kick),f(pushMix),f(k.mount)];
+    }
     const key=JSON.stringify(packet),now=performance.now();
     if(!sync&&key===lastPose&&now-lastSent<2000)return;
     lastPose=key;lastSent=now;raw({...packet,sync});
@@ -1287,9 +2311,9 @@ const covered=(g,newer)=>{
     if(gear)return gear==='guitar'?'return':'dismount';
     if(PR?.inside)return null;if(seat)return 'sofa';
     if(gearReady&&!air&&!falling&&!pendingSeat&&me.position.y<.3){
-      const close=g=>Math.hypot(g.position.x-me.position.x,g.position.z-me.position.z)<1.85;
+      const close=g=>{const [x,z]=g===stand?guitarCenter:boardCenter;return Math.hypot(x-me.position.x,z-me.position.z)<1.85};
       if(secIn&&close(stand))return 'guitar';
-      if(!secIn&&close(deck))return 'board';
+      if(!secIn&&close(boardStand))return 'board';
     }
     if(secIn)return null;
     const add=(k,x,y,z,reach)=>{
@@ -1314,23 +2338,45 @@ const covered=(g,newer)=>{
     const key=belongs(contact)?'contact':belongs(mpGroup)?'player':belongs(sofaMesh)?'sofa':belongs(wallTerminal)?'tag':NPC&&belongs(NPC.grp)?'npc':null;
     if(key&&eligible.has(key)){const old=near;near=key;btn.click();near=old;}
   };
-  on(cv, 'pointerdown', e => { e.preventDefault();  try { cv.setPointerCapture(e.pointerId); } catch (x) {} if (DESK && e.pointerType === 'mouse' && !noLock) { mdn = { x: e.clientX, y: e.clientY, t: performance.now(), far: 0 }; if (!locked && ready) { try { const q = cv.requestPointerLock(); if (q && q.catch) q.catch(() => {}); } catch (x) { noLock = true; } } }
+  const endLook = () => {
+    lkId=null; lk=null; cv.style.cursor='';
+    if(document.pointerLockElement===cv)document.exitPointerLock();
+  };
+  on(cv, 'pointerdown', e => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch {}
     const r = cv.getBoundingClientRect(), left = e.pointerType !== 'mouse' && e.clientX - r.left < r.width * .5;
     const d = { x: e.clientX, y: e.clientY, t: performance.now(), far: 0 };
     if (left && mvId === null) { mvId = e.pointerId; mo = d; joy.classList.add('on'); joy.style.left = e.clientX + 'px'; joy.style.top = e.clientY + 'px'; knob.style.transform = ''; }
-    else if (lkId === null) { lkId = e.pointerId; lk = d; lk.px = e.clientX; lk.py = e.clientY; if (e.pointerType === 'mouse') cv.style.cursor = 'none'; } });
+    else if (lkId === null) { lkId = e.pointerId; lk = d; lk.px = e.clientX; lk.py = e.clientY; if (e.pointerType === 'mouse') {
+      cv.style.cursor = 'none';
+      if(ready && cv.requestPointerLock) {
+        try { cv.requestPointerLock()?.catch(()=>{}); } catch {}
+      }
+    } } });
   on(cv, 'pointermove', e => { if (e.pointerId === mvId) { let dx = (e.clientX - mo.x) / 48, dy = (e.clientY - mo.y) / 48; const m = Math.hypot(dx, dy); mo.far = Math.max(mo.far, m * 48); if (m > 1) { dx /= m; dy /= m; } jx = dx; jy = dy; knob.style.transform = `translate(${dx * 30}px,${dy * 30}px)`; }
-    else if (e.pointerId === lkId) { const ms = e.pointerType === 'mouse' ? .68 : 1; yaw -= (e.clientX - lk.px) * .0062 * ms; pitch = Math.max(PMIN, Math.min(PMAX, pitch + (e.clientY - lk.py) * .0045 * ms)); lookAt = performance.now(); lk.px = e.clientX; lk.py = e.clientY; lk.far = Math.max(lk.far, Math.hypot(e.clientX - lk.x, e.clientY - lk.y)); if(lk.far>4)learn(1);if (DESK && lk.far > 4 && !looked) { looked = true; lkShow(); } } });
-  const up = e => { let d = null; if (e.pointerId === mvId) { d = mo; mvId = null; jx = jy = 0; joy.classList.remove('on'); joy.style.left = joy.style.top = ''; knob.style.transform = ''; } else if (e.pointerId === lkId) { d = lk; lkId = null; cv.style.cursor = ''; } if (d && e.type === 'pointerup' && d.far < 9 && performance.now() - d.t < 350) tap(e); };
+    else if (e.pointerId === lkId) {
+      const mouse=e.pointerType==='mouse', relative=mouse && document.pointerLockElement===cv;
+      lk.relative=relative;
+      const dx=relative?e.movementX:e.clientX-lk.px, dy=relative?e.movementY:e.clientY-lk.py;
+      const ms=mouse ? .68 : 1;
+      yaw-=dx*.0062*ms; pitch=Math.max(PMIN,Math.min(PMAX,pitch+dy*.0045*ms));
+      lookAt=performance.now(); lk.px=e.clientX; lk.py=e.clientY;
+      lk.far=relative?lk.far+Math.abs(dx)+Math.abs(dy):Math.max(lk.far,Math.hypot(e.clientX-lk.x,e.clientY-lk.y));
+      if(lk.far>4){
+        learn(1); if(DESK&&!looked){looked=true;lkShow();}
+        const r=cv.getBoundingClientRect(), edge=mouse?10:28;
+        lk.edge=relative?0:e.clientX<=r.left+edge && dx<=0?-1:e.clientX>=r.right-edge && dx>=0?1:0;
+      }
+    } });
+  const up = e => { let d = null; if (e.pointerId === mvId) { d = mo; mvId = null; jx = jy = 0; joy.classList.remove('on'); joy.style.left = joy.style.top = ''; knob.style.transform = ''; } else if (e.pointerId === lkId) { if(e.type==='lostpointercapture' && document.pointerLockElement===cv)return; d=lk; endLook(); } if (d && e.type === 'pointerup' && d.far < 9 && performance.now() - d.t < 350) tap(e); };
   on(cv, 'pointerup', up); on(cv, 'pointercancel', up); on(cv, 'lostpointercapture', up); on(window, 'pointerup', up); on(window, 'pointercancel', up);
-  const relAll = () => { if (mvId !== null) { mvId = null; jx = jy = 0; joy.classList.remove('on'); joy.style.left = joy.style.top = ''; knob.style.transform = ''; } lkId = null; };
+  const relAll = () => { if (mvId !== null) { mvId = null; jx = jy = 0; joy.classList.remove('on'); joy.style.left = joy.style.top = ''; knob.style.transform = ''; } endLook(); };
   const tchk = e => { if (![...e.touches].some(t => t.target === cv)) relAll(); }; on(window, 'touchend', tchk, { passive: true }); on(window, 'touchcancel', tchk, { passive: true }); on(window, 'blur', relAll); on(document, 'visibilitychange', relAll);
   if (DESK) { btn.style.bottom = 'auto'; btn.style.top = '64%'; }
   { let okF = true; try { const c = document.createElement('canvas'); c.width = c.height = 24; const x = c.getContext('2d', { willReadFrequently: true }); x.font = '18px sans-serif'; x.fillStyle = '#000'; x.textBaseline = 'top'; x.fillText(String.fromCodePoint(127468, 127466), 0, 2); const p = x.getImageData(0, 0, 24, 24).data; okF = false; for (let k = 0; k < p.length; k += 4) if (p[k + 3] > 80 && (Math.abs(p[k] - p[k + 1]) > 40 || Math.abs(p[k + 1] - p[k + 2]) > 40)) { okF = true; break; } } catch (e) {}
     if ((!okF || window.JL_FLAGS) && window.FontFace) new FontFace('JLFlags', 'url(' + o.base + 'flags.woff2)', { unicodeRange: 'U+1F1E6-1F1FF' }).load().then(f => { if (!alive) return; document.fonts.add(f); FLF = 'JLFlags, '; for (const el of [clog, chist, hud]) el.style.fontFamily = 'JLFlags, Archivo, sans-serif';
       if (me._q) { me.remove(me._tag); me._tag = label(nk(me._q), '#fff'); me.add(me._tag); } OTH.forEach(p => { if (p.q && p.tag) { p.grp.remove(p.tag); p.tag = label(nk(p.q), '#fff'); p.grp.add(p.tag); } }); }).catch(() => {}); }
   const kk = e => /^Key[A-Z]$/.test(e.code || '') ? e.code.slice(3).toLowerCase() : (e.key || '').toLowerCase();
-  let mdn = null, looked = false; const lkHint = document.createElement('div'); lkHint.textContent = 'HOLD A MOUSE BUTTON AND DRAG TO LOOK AROUND'; lkHint.style.cssText = 'position:absolute;left:50%;top:64px;transform:translateX(-50%);z-index:4;display:none;padding:6px 12px;background:#ffffe1;color:#10110E;border:1.5px solid #10110E;font:700 12px Archivo,sans-serif;white-space:nowrap;pointer-events:none'; box.appendChild(lkHint);
+  let looked = false; const lkHint = document.createElement('div'); lkHint.textContent = 'HOLD A MOUSE BUTTON AND DRAG TO LOOK AROUND'; lkHint.style.cssText = 'position:absolute;left:50%;top:64px;transform:translateX(-50%);z-index:4;display:none;padding:6px 12px;background:#ffffe1;color:#10110E;border:1.5px solid #10110E;font:700 12px Archivo,sans-serif;white-space:nowrap;pointer-events:none'; box.appendChild(lkHint);
   on(box, 'contextmenu', e => e.preventDefault());
   let fullHelp=false,mastered={};try{mastered=JSON.parse(localStorage.getItem('jl-help')||'{}')||{};}catch{}
   const tips=DESK?['WASD move','Drag to look','Space jump','E interact','F dance']:['Left stick moves','Swipe right side to look','Tap Jump','Tap a prompt','Tap Dance'];
@@ -1339,29 +2385,174 @@ const covered=(g,newer)=>{
   const learn=i=>{if(!mastered[i]){mastered[i]=true;try{localStorage.setItem('jl-help',JSON.stringify(mastered));}catch{}lkShow();}};
   const tools=document.createElement('div');tools.style.cssText='position:absolute;right:10px;top:calc(108px + env(safe-area-inset-top));z-index:5;display:grid;gap:5px';box.appendChild(tools);
   const tool=(t,f)=>{const b=document.createElement('button');b.style.cssText='font:bold 12px Tahoma,Arial;background:silver;color:black;border:2px outset white;padding:5px';b.textContent=t;b.onclick=f;tools.appendChild(b);return b;};
-  tool('?',()=>{fullHelp=!fullHelp;lkShow();});tool('View',()=>{camZt=1;pitch=.2;yaw=me.rotation.y-(gear==='guitar'?0:Math.PI);});
+  tool('?',()=>{fullHelp=!fullHelp;lkShow();});tool('View',()=>{camZt=1;pitch=.2;yaw=me.rotation.y-Math.PI;});
   const volume=document.createElement('input');volume.type='range';volume.min=0;volume.max=100;volume.value=55;volume.setAttribute('aria-label','Personal volume');volume.hidden=true;
   volume.style.cssText='position:absolute;right:0;top:100%;width:88px;accent-color:#c8ff16;touch-action:none';tools.appendChild(volume);
+  // Three frames from the live WebGL canvas. Nothing is sent to the server.
+  let burst=null,photoOpen=false;
+  const photo=tool('Photo',startBurst);
+  photo.title='Photo strip (P)';photo.setAttribute('aria-keyshortcuts','P');
+  const photoBox=document.createElement('div');
+  photoBox.hidden=true;
+  photoBox.style.cssText='position:absolute;inset:0;z-index:35;background:#0008;place-items:center;font:bold 14px Tahoma,Arial;color:#10110e';
+  photoBox.innerHTML='<div role="dialog" aria-label="Photo strip" style="width:min(520px,92%);padding:5px;background:silver;border:2px outset white;box-shadow:4px 4px #10110e"><div style="display:flex;align-items:center;justify-content:space-between;background:#000080;color:white;padding:3px 4px 3px 8px">PHOTO.EXE<button type="button" aria-label="Close photo">×</button></div><div class="jl-print" style="margin:6px auto;display:flex;justify-content:center;background:#333"></div><div style="display:flex;gap:4px"><button type="button">1</button><button type="button">2</button><button type="button">3</button><button type="button">ALL</button><button type="button" style="margin-left:auto">SAVE PNG</button></div></div>';
+  box.append(photoBox);
+  const [closePhoto,...photoActions]=photoBox.querySelectorAll('button');
+  for(const b of [closePhoto,...photoActions])b.style.cssText='min-width:32px;min-height:32px;padding:4px 7px;border:2px outset white;background:silver;color:black;font:bold 13px Tahoma,Arial;touch-action:manipulation';
+  photoActions[4].style.marginLeft='auto';
+  const print=photoBox.querySelector('.jl-print');
+  function startBurst(){
+    if(RN){note('FINISH THE RUN FIRST');return}
+    if(!ready||photoOpen||burst||chatOn||dcb||document.hidden)return;
+    burst={frames:[],next:0,date:new Date()};photo.textContent='1/3';photo.blur();
+  }
+  function dismissPhoto(){
+    photoBox.hidden=true;photoBox.style.display='none';photoOpen=false;burst=null;
+    print.replaceChildren();photo.textContent='Photo';
+  }
+  closePhoto.onclick=dismissPhoto;
+  photoBox.onclick=e=>{if(e.target===photoBox)dismissPhoto()};
+  function printPhoto(n){
+    const frames=burst.frames,all=n===3,vertical=frames[0].width>=frames[0].height;
+    const nx=all&&!vertical?3:1,ny=all&&vertical?3:1;
+    const w=frames[0].width,h=frames[0].height,gap=Math.max(6,Math.round(w*.014));
+    const page=document.createElement('canvas'),width=w*nx+gap*(nx+1);
+    const font=Math.max(12,Math.round(width/30)),bar=font*2;
+    page.width=width;page.height=h*ny+gap*(ny+1)+bar;
+    const c=page.getContext('2d');
+    c.fillStyle='#eeeee4';c.fillRect(0,0,width,page.height);
+    c.fillStyle='#000080';c.fillRect(0,0,width,bar);
+    c.font='bold '+font+'px monospace';c.textBaseline='middle';c.fillStyle='white';
+    c.fillText('▣ JILROCK GALLERY',gap,bar/2);
+    c.textAlign='right';c.fillStyle='#c8ff16';
+    c.fillText(burst.date.toLocaleDateString('sv-SE'),width-gap,bar/2);
+    (all?frames:[frames[n]]).forEach((frame,i)=>c.drawImage(frame,gap+i%nx*(w+gap),bar+gap+Math.floor(i/nx)*(h+gap),w,h));
+    page.style.cssText='display:block;max-width:100%;max-height:min(60vh,calc(100dvh - 175px));object-fit:contain';
+    print.replaceChildren(page);
+    photoActions.forEach((b,i)=>b.style.background=i===n||i===4?'#c8ff16':'silver');
+  }
+  photoActions.forEach((b,i)=>b.onclick=()=>{
+    if(i<4){printPhoto(i);return}
+    const a=document.createElement('a');a.download='JILROCK-'+burst.date.getTime()+'.png';
+    a.href=print.firstChild.toDataURL('image/png');a.click();
+  });
+  function captureFrame(now){
+    if(!burst||photoOpen||now<burst.next)return;
+    const frame=document.createElement('canvas'),ratio=Math.min(1,1440/Math.max(cv.width,cv.height));
+    frame.width=Math.round(cv.width*ratio);frame.height=Math.round(cv.height*ratio);
+    frame.getContext('2d').drawImage(cv,0,0,frame.width,frame.height);
+    burst.frames.push(frame);burst.next=now+240;
+    if(burst.frames.length<3){photo.textContent=(burst.frames.length+1)+'/3';return}
+    resetInput();
+    photoOpen=true;photoBox.hidden=false;photoBox.style.display='grid';printPhoto(3);closePhoto.focus({preventScroll:true});
+  }
   const mute=tool('Sound',()=>{setMusic(!musicOn);mute.textContent=musicOn?'Mute':'Sound';});
-  if (DESK) { on(document, 'pointerlockchange', () => { locked = document.pointerLockElement === cv; lkId = null; if (locked && !mdn) document.exitPointerLock(); lkShow(); });
-    on(window, 'mouseup', e => { const d = mdn; mdn = null; if (locked && !e.buttons) document.exitPointerLock(); });
-    on(document, 'pointerlockerror', () => { noLock = true; lkShow(); });
-    on(cv, 'mousemove', e => { if (!locked) return; const mx = Math.max(-160, Math.min(160, e.movementX || 0)), my = Math.max(-160, Math.min(160, e.movementY || 0)); yaw -= mx * .0024; pitch = Math.max(PMIN, Math.min(PMAX, pitch + my * .0018)); lookAt = performance.now(); if (lk && lkId !== null) lk.far += Math.abs(mx) + Math.abs(my); if (!looked) { looked = true; lkShow(); } });
+  on(document,'pointerlockchange',()=>{
+    const was=locked; locked=document.pointerLockElement===cv;
+    if(locked && lkId===null)document.exitPointerLock();
+    if(was&&!locked && lk?.relative)endLook();
+    lkShow();
+  });
+  if (DESK) {
     on(window, 'blur', () => { for (const k in keys) keys[k] = 0; }); }
-  on(window, 'keydown', e => { if(e.target.closest?.('input,textarea,[contenteditable]'))return;if (e.key === 'F2') { e.preventDefault(); dgToggle(); return; } if (dcb || chatOn || e.metaKey || e.ctrlKey) return; const k = kk(e); if(gear==='guitar'&&chordKey(e)>=0){e.preventDefault();if(!e.repeat)strike(chordKey(e),keyOwner(e));return;} if (e.key === 'Alt') { e.preventDefault(); keys.alt = 1; return; } if (e.altKey && !/^(w|a|s|d|arrowup|arrowdown|arrowleft|arrowright| )$/.test(k)) return;
+  on(window, 'keydown', e => { if(e.target.closest?.('input,textarea,[contenteditable]'))return;if (e.key === 'F2') { e.preventDefault(); dgToggle(); return; } if (dcb || chatOn || e.metaKey || e.ctrlKey) return; if(photoOpen){if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();dismissPhoto()}return}
+    const k = kk(e);if(k==='p'&&!e.repeat&&!e.altKey){startBurst();return} if(gear==='guitar'&&k==='v'){e.preventDefault();if(!e.repeat)mode.click();return;}if(gear==='guitar'&&chordKey(e)>=0){e.preventDefault();if(!e.repeat)strike(chordKey(e),keyOwner(e));return;} if (e.key === 'Alt') { e.preventDefault(); keys.alt = 1; return; } if (e.altKey && !/^(w|a|s|d|arrowup|arrowdown|arrowleft|arrowright| )$/.test(k)) return;
+    if(gear==='board'&&e.code==='KeyG'&&!e.altKey){e.preventDefault();if(!e.repeat)balanceMode();return}
+    if(gear==='board'&&!e.altKey&&['KeyZ','KeyX','KeyC'].includes(e.code)){
+      e.preventDefault();if(!e.repeat)jump(e.code==='KeyC'?'shove':e.code==='KeyZ'?'flip':'spin');return;
+    }
     if (errShown && (k === 'enter' || k === ' ' || k === 'e')) { e.preventDefault(); respawn(); return; }
     if ((k === 't' || k === 'enter') && LV) { e.preventDefault(); openChat(); return; } if(k==='?'){fullHelp=!fullHelp;lkShow();return;} if(k===' '){e.preventDefault();if(!e.repeat&&!keys[k])jump();}keys[k]=1; if (k === 'f' && !e.repeat) startDance();
     if (!RN&&k === 'e' && near) { e.preventDefault(); if (!e.repeat) btn.click(); } if (!RN&&k === 'q' && !btn2.hidden) btn2.click(); });
   on(window, 'keyup', e => { keys[kk(e)] = 0; if (e.key === 'Shift') keys.shift = 0; if (e.key === 'Alt') { keys.alt = 0; e.preventDefault(); /* Alt walks slowly; keep Windows from jumping to the browser menu */ } });
-  const jump = () => { if(gear==="guitar")return; if (seat && seat.ph !== 'walk') { standUp(); return; } if (!ready || falling || air) return; if(seat||pendingSeat)cancelSeat();learn(2);stopDance(); air = true; jvy = 6.6; emote = null; AST.runw = spd > 2.6 ? 1 : 0; };
+  const jump = trick => { if(gear==='board'){
+      if(skate.rollbackSpeed||skate.stopping||skate.off||skate.bail||skate.mount<1)return;
+      if(skate.curve&&!skate.vert){
+        const path=skate.curve;
+        if(path.mode==='down'&&path.s+truck<Math.abs(path.velocity)*.15){
+          if(!trick)path.nextPop=true;
+          else if(path.nextPop){
+            if(trick==='spin')path.nextSpin=true;
+            else{path.nextDouble=path.nextTrick===trick;path.nextTrick=trick;}
+          }
+          return;
+        }
+        if(trick&&skate.curve.mode==='up'&&skate.curve.s>arcEnd-.55){
+          if(trick==='spin')skate.entrySpin=true;else{skate.entryDouble=skate.entryTrick===trick;skate.entryTrick=trick;}
+        }
+        return;
+      }
+      if(!trick&&air&&!skate.curve&&!falling&&jvy<0&&me.position.y<.95){
+        skate.buffer=.17;skate.queued=null;skate.queuedTwice=false;skate.queuedSpin=skate.queueEdge=false;return;
+      }
+      if(skate.load>0||skate.buffer>0){
+        if(trick==='spin')skate.queuedSpin=true;else if(trick){skate.queuedTwice=skate.queued===trick;skate.queued=trick;}
+        return;
+      }
+      if(!trick&&!air&&!skate.grind&&!skate.releasing&&!falling){
+        skate.charge=0;skate.load=.092;skate.queued=null;skate.queuedTwice=false;skate.queuedSpin=skate.queueEdge=false;return;
+      }
+      if(trick){
+        if(!air||!skate.pop){note(DESK?'SPACE FIRST · THEN Z / X / C':'JUMP FIRST · THEN TRICK');return}
+        if(trick==='spin'){
+          if(skate.spin&&skate.spinPhase<1)return;
+          skate.spin=skate.vert?.dir||(skate.steer>.1?-1:1);
+          skate.spinPhase=0;
+        }else{
+          if((skate.flip||skate.shove)&&skate.move<skate.turns){
+            if(skate.turns===2||skate.move>.735||skate.flip!==(trick==='flip'))return;
+            continueDouble(skate);
+          }else{
+            skate.turns=1;skate.move=0;skate.flip=trick==='flip';skate.shove=trick==='shove';
+          }
+        }
+        const boardTrick=skate.flip?(skate.turns===2?'DOUBLE FLIP':'KICKFLIP'):skate.shove?(skate.turns===2?'360 SHOVE-IT':'SHOVE-IT'):'';
+        trickName.textContent=[skate.spin?'360°':'',boardTrick].filter(Boolean).join(' + ');
+        return;
+      }
+    } if (seat && seat.ph !== 'walk') { standUp(); return; } if (!ready || falling || air) return; if(seat||pendingSeat)cancelSeat();learn(2);stopDance(); air = true; jvy = 6.6;
+    if(gear==='board'){
+      jvy=skate.popSpeed=6.25+.95*skate.charge;skate.charge=0;skate.plant=0;skate.pop=true;skate.turns=1;skate.landing=skate.balance=skate.move=skate.spin=skate.spinPhase=0;
+      skate.fromLedge=skate.grind;
+      if(skate.grind){heading=skate.travel=heading>0?2.16:-2.16;}
+      skate.grind=skate.manual=skate.flip=skate.shove=skate.lockEdge=false;
+      trickName.textContent='OLLIE';
+    } emote = null; AST.runw = spd > 2.6 ? 1 : 0; };
   /* DANCE button above JUMP (touch layouts; on desktop the key is F) */
   const db = document.createElement('button'); db.type = 'button'; db.textContent = 'DANCE'; db.hidden = true;
   Object.assign(db.style, { position: 'absolute', right: 'calc(18px + env(safe-area-inset-right))', bottom:'calc(10px + env(safe-area-inset-bottom))',width:'60px',height:'34px',borderRadius:'0', border: '2px solid rgba(238,238,228,.75)', background: 'rgba(16,17,14,.3)', color: '#fff', font: '900 11px Archivo', letterSpacing: '.03em', touchAction: 'manipulation', zIndex: 3, padding: '0' });
   if(!DESK){db.style.left='calc(48% + 18px)';db.style.right='auto';db.style.bottom='calc(19px + env(safe-area-inset-bottom))';}box.appendChild(db); on(db, 'pointerdown', e => { e.preventDefault(); e.stopPropagation(); startDance(); });
+  const trickBar=document.createElement('div');
+  trickBar.hidden=true;
+  trickBar.className='jl-skate';
+  const skateTools=toolWindow(trickBar,'SKATE.EXE','DISMOUNT');
+  const trickName=document.createElement('span');
+  trickName.style.cssText='color:#c8ff16;font: bold 12px monospace';
+  skateTools.head.append(trickName);
+  for(const [id,label,key] of [['flip','FLIP','Z'],['spin','360','X'],['shove','SHOVE-IT','C']]){
+    const b=document.createElement('button'),shortcut=document.createElement('strong');
+    shortcut.textContent=key;shortcut.hidden=!DESK;b.type='button';b.append(shortcut,label);
+    b.setAttribute('aria-label',label);b.setAttribute('aria-keyshortcuts',key);
+    on(b,'pointerdown',e=>{e.preventDefault();e.stopPropagation();if(gear==='board')jump(id);});
+    on(window,'keydown',e=>{if(gear==='board'&&!chatOn&&!dcb&&e.code==='Key'+key&&!e.altKey&&!e.ctrlKey&&!e.metaKey)b.classList.add('is-down')});
+    on(window,'keyup',e=>{if(e.code==='Key'+key)b.classList.remove('is-down')});
+    on(window,'blur',()=>b.classList.remove('is-down'));
+    skateTools.row.insertBefore(b,skateTools.row.lastChild);
+  }
+  const balanceButton=document.createElement('button');
+  balanceButton.textContent=DESK?'G · BAL':'BAL';
+  balanceButton.title='Manual · Link on landing · Grind the START ledge';
+  on(balanceButton,'pointerdown',e=>{e.preventDefault();e.stopPropagation();balanceMode()});
+  skateTools.row.insertBefore(balanceButton,skateTools.row.lastChild);
+  const meter=document.createElement('div'),needle=document.createElement('div');
+  meter.hidden=true;meter.style.cssText='position:absolute;bottom:calc(100% + 6px);left:15%;width:70%;height:10px;border:2px solid #111;background:linear-gradient(90deg,#fc5637,#eee 24%,#c8ff16 45% 55%,#eee 76%,#fc5637)';
+  needle.style.cssText='position:absolute;top:-4px;height:18px;width:5px;background:#111;outline:1px solid white';
+  meter.appendChild(needle);trickBar.appendChild(meter);
+  box.appendChild(trickBar);
   let jumpId=null;
   on(jb,'pointerdown',e=>{e.preventDefault();if(jumpId!==null)return;jumpId=e.pointerId;try{jb.setPointerCapture(jumpId);}catch{}jump();});
-  for(const ev of ['pointerup','pointercancel','lostpointercapture'])on(jb,ev,e=>{if(e.pointerId===jumpId)jumpId=null;});
-  const resetInput=()=>{jumpId=null;relAll();jx=jy=0;for(const k in keys)keys[k]=0;};
+  for(const ev of ['pointerup','pointercancel','lostpointercapture'])on(jb,ev,e=>{if(e.pointerId===jumpId){jumpId=null;if(ev==='pointercancel')skate.load=skate.charge=0;}});
+  const resetInput=()=>{jumpId=null;skate.buffer=skate.load=skate.charge=0;relAll();jx=jy=0;for(const k in keys)keys[k]=0;};
   on(window,'blur',resetInput);
   on(window,'pagehide',()=>{resetInput();abortRun();});
   on(document,'visibilitychange',()=>{nickAt=performance.now();resetInput();if(document.hidden)abortRun();else{mNext=0;raw({t:'clock',sent:Date.now()});}});
@@ -1397,7 +2588,7 @@ const covered=(g,newer)=>{
     const script=document.createElement('script');script.src=o.base+'press.js?v=14';script.onload=mk;script.onerror=fail;document.head.appendChild(script);
   };
   const pressRetry=tool('Retry PRESS',()=>{pressRetry.hidden=true;loadPress();});pressRetry.hidden=true;loadPress();
-  sc.children.forEach(root => { if (root.userData.noOcl || root === me || root === staticW || root === staticP || root.isPoints || root.isLine || root.isLineSegments || PLM.indexOf(root) >= 0 || GL.m.indexOf(root) >= 0 || FAKE.indexOf(root) >= 0) return; const bb = new T.Box3().setFromObject(root); if (bb.isEmpty() || bb.max.y < .1 || (outside(root) && !root.userData.occ)) return;
+  sc.children.forEach(root => { if (root.userData.noOcl || root === me || root === staticW || root === staticP || root.isPoints || root.isLine || root.isLineSegments || PLM.indexOf(root) >= 0 || GL.m.indexOf(root) >= 0) return; const bb = new T.Box3().setFromObject(root); if (bb.isEmpty() || bb.max.y < .1 || (outside(root) && !root.userData.occ)) return;
     const c = bb.getCenter(new T.Vector3()), iw = Math.abs(c.x) < 4.9 && Math.abs(Math.abs(c.z) - 7) < .5 && bb.max.z - bb.min.z < .8, g = iw ? IW[c.z > 0 ? 0 : 1] : { m: [], o: 0, on: 0, cm: new Map() };
     const cl = q => { let r = g.cm.get(q); if (!r) { r = q.clone(); g.cm.set(q, r); } return r; };
     root.traverse(m => { if (!m.isMesh || m.isSkinnedMesh || !m.material) return; m.material = Array.isArray(m.material) ? m.material.map(cl) : cl(m.material); m._wg = g; g.m.push(m); OCL.push(m); }); });
@@ -1417,8 +2608,8 @@ const covered=(g,newer)=>{
     { let act = now - lookAt < 400 || CF.life > 0 || jx || jy || mvId !== null || lkId !== null || air || falling || chatOn; if (!act) for (const k in keys) if (keys[k]) { act = 1; break; } if (act) idleAt = now; if (!DESK && now - idleAt > 1500) { if (now - last < 30) return; } else if (minFrame && now - last < minFrame) return; }
     const dt = Math.min(.05, (now - last) / 1000); last = now; tm += dt; if (document.hidden) return;guestTick(now);
     let ix = jx + ((keys.d || keys.arrowright) ? 1 : 0) - ((keys.a || keys.arrowleft) ? 1 : 0), iy = jy + ((keys.s || keys.arrowdown) ? 1 : 0) - ((keys.w || keys.arrowup) ? 1 : 0);
+    if(lk?.edge && !locked){yaw-=lk.edge*dt*3.6;lookAt=performance.now();lk.far=10;}
     if(falling&&gear)releaseGear();
-    if(gear==='guitar')ix=iy=0;
     let mag = Math.min(1, Math.hypot(ix, iy)); if (mag < .12 || falling) mag = 0; if (!jx && !jy && keys.alt) mag = Math.min(mag, .5); if (seat && seat.ph !== 'walk') { if (mag && seat.ph !== 'up') standUp(); mag = 0; }
     if(mag){if(spd>.1)learn(0);if(pendingSeat)cancelSeat();}if (mag && hint.classList.contains('tip') && !hint._t) hint._t = setTimeout(() => { hint.hidden = true; }, 1600);
     const want = !mag ? 0 : ((keys.shift&&!jx&&!jy)||Math.hypot(jx,jy)>=.95) ? SPRINT : mag < .55 ? WALK : WALK + (RUN - WALK) * Math.min(1, (mag - .55) / .35); let dvx = 0, dvz = 0;
@@ -1427,25 +2618,82 @@ const covered=(g,newer)=>{
       const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw), mx = (rx * ix - fx * iy), mz = (rz * ix - fz * iy);
       const l = Math.hypot(mx, mz) || 1; dvx = mx / l * want; dvz = mz / l * want; }
     if(gear==='board'){
-      const turn=-ix*dt*(air?1.1:2.25);
-      heading+=turn;yaw+=turn;
-      if(!air)roll=Math.max(0,Math.min(8,roll+dt*(iy<-.12?-iy*5.4:iy>.12?-iy*10:-.92)));
-      pushMix+=((!air&&iy<-.12?1:0)-pushMix)*Math.min(1,dt*9);
-      me.rotation.y=heading;spd=roll;vx=Math.sin(heading)*roll;vz=Math.cos(heading)*roll;
+      skateDrive(dt,ix,iy,now);
     }else { const ac = Math.min(1, dt * (air ? 4 : mag ? 11 : 15)); vx += (dvx - vx) * ac; vz += (dvz - vz) * ac; spd = Math.hypot(vx, vz); if (spd > .25) me.rotation.y = lerpA(me.rotation.y, Math.atan2(vx, vz), Math.min(1, dt * 14)); }
-    if (!falling) { const X = me.position.x, Z = me.position.z; let gy = 0; for (let k = 0; k < COL.length; k++) { const c = COL[k]; if(seat&&c[4]===.433)continue;if (c[4] != null && c[4] > gy && c[4] <= me.position.y + .45 && X > c[0] - .2 && X < c[1] + .2 && Z > c[2] - .2 && Z < c[3] + .2) gy = c[4]; }
+    const onCurve=gear==='board'&&skate.onPath;
+    if (!falling&&!onCurve) { const X = me.position.x, Z = me.position.z; let gy = 0;
+      gy=bankY(X,Z);
+      // Ease into the existing cabinet edge during descent, keeping the launch line on a miss.
+      const approach=gear==='board'&&air&&skate.lockEdge&&me.position.y>=(jvy>0?.58:.83)&&
+        Math.abs(Z-ledgeZ)<.68&&Math.abs(X)<13.45&&roll>1.4&&Math.abs(Math.sin(heading))>.74;
+      if(approach){
+        const eta=(jvy+Math.sqrt(jvy*jvy+38*Math.max(0,me.position.y-.9)))/19;
+        const grip=smooth(1-eta/.22);
+        const align=1-Math.exp(-dt*grip*28);
+        heading=lerpA(heading,Math.sign(Math.sin(heading))*Math.PI/2,align);
+        skate.travel=lerpA(skate.travel,heading,align);
+        me.position.z+=(ledgeZ-.025-Z)*align;vz*=1-grip;
+      }
+      if(approach&&jvy<=0&&me.position.y+(jvy-19*dt)*dt<=.9){
+        skate.grind=true;skate.balance=skate.drift=skate.steer=pushMix=0;
+        skate.travel=heading=Math.sign(Math.sin(heading))*Math.PI/2;
+        me.position.z=ledgeZ-.025;me.position.y=.847;air=false;vx=roll*Math.sin(heading);vz=0;
+      }
+
+      for (let k = 0; k < COL.length; k++) { const c = COL[k]; if(seat&&c[4]===.433)continue;if (c[4] != null && c[4] > gy && c[4] <= me.position.y + .45 && X > c[0] - .2 && X < c[1] + .2 && Z > c[2] - .2 && Z < c[3] + .2) gy = c[4]; }
+      if(gear==='board'&&skate.grind)gy=.847;
       if (air) { jvy -= 19 * dt; me.position.y += jvy * dt; if (jvy <= 0 && me.position.y <= gy) { me.position.y = gy; air = false; } }
       else if (me.position.y > gy + .05) { air = true; jvy = 0; AST.runw = 0; } else me.position.y = gy;
       if (!air && me.position.y < .05 && !(PR && PR.holds(X, Z)) && (Math.abs(Z) > HZ + .7 || X < -HX - .7 || X > (Math.abs(Z) < 5.7 ? 25.7 : HX + .7))) { falling = true; fallVy = -1.5; } }
-    if (!falling && spd > .02) { const px = me.position.x, pz = me.position.z; let x = px + vx * dt, z = pz + vz * dt; const R = .42;
+    if (!falling && !onCurve && spd > .02) { const px = me.position.x, pz = me.position.z; let x = px + vx * dt, z = pz + vz * dt; const R = .42;
       for (let k = 0; k < COL.length; k++) { const c = COL[k]; if (c[4] != null && (me.position.y >= c[4] - .35 || (c[5] != null && me.position.y + 1.7 <= c[5]))) continue; const cx = Math.max(c[0], Math.min(c[1], x)), cz = Math.max(c[2], Math.min(c[3], z)), dx = x - cx, dz = z - cz, d2 = dx * dx + dz * dz;
         if (d2 < R * R) { if (d2 > 1e-6) { const d = Math.sqrt(d2); x = cx + dx / d * R; z = cz + dz / d * R; } else { x = px; z = pz; } } }
       const dr = Math.abs(z - PZ) < PG.hw - .42 && me.position.y < PG.h - 1.8, maxX = Math.abs(z) < 4.5 ? 24.4 : dr ? 70 : HX - R, inn = me.position.y < WH - .9 && Math.abs(pz) <= HZ - R + .02 && px >= -HX + R - .02 && px <= (Math.abs(pz) < 4.5 ? 24.4 : HX - R) + .02;
-      if (inn) { x = Math.max(-HX + R, Math.min(maxX, x)); z = Math.max(-HZ + R, Math.min(HZ - R, z)); } else { x = Math.max(-70, Math.min(70, x)); z = Math.max(-70, Math.min(70, z)); }
+      if(secIn){x=Math.max(HX+.6+R,Math.min(25-R,x));z=Math.max(-5+R,Math.min(5-R,z));}
+      else if (inn) { x = Math.max(-HX + R, Math.min(maxX, x)); z = Math.max(-HZ + R, Math.min(HZ - R, z)); } else { x = Math.max(-70, Math.min(70, x)); z = Math.max(-70, Math.min(70, z)); }
       const st = Math.hypot(x - px, z - pz); me.position.x = x; me.position.z = z;
+      // Ignore a brush with a corner. A hard, head-on hit in mid-air
+      // should shed forward speed, not carry it through to the landing.
+      if(gear==='board'&&air&&skate.pop&&!skate.airHit&&!skate.lockEdge&&roll>5.2&&dt>0){
+        const projection=((x-px)*vx+(z-pz)*vz)/(dt*(vx*vx+vz*vz)||1);
+        if(projection<.12){
+          skate.airHit=true;
+          roll=spd=vx=vz=0;
+        }
+      }
       /* #1: check if player stepped into unloaded floor hole */
       if (me.position.y < .1 && x > HOLE.x0 + .3 && x < HOLE.x1 - .3 && z > HOLE.z0 + .3 && z < HOLE.z1 - .3) { falling = true; fallVy = -1.5; air = false; }
-      if(gear==='board'&&st<spd*dt*.2)roll=0;
+      // A flat end is a solid side, not a second ramp.
+      if(!air&&Math.abs(x)>bankStart&&Math.abs(x)<=HX){
+        const centre=Math.sign(x)*10.5;
+        if(Math.abs(pz-centre)>coveHalf&&Math.abs(z-centre)<=coveHalf&&bankY(x,z)>me.position.y+.07){
+          z=me.position.z=centre+Math.sign(pz-centre)*(coveHalf+.001);
+          if(gear==='board')roll*=.75;
+        }
+      }
+      const before=bankY(px,pz),after=bankY(x,z);
+      if(!air&&!falling&&me.position.y<=before+.08){
+        if(gear==='board'&&!skate.bail&&!skate.off&&Math.abs(px)<bankStart+.39&&Math.abs(x)>=bankStart-truck&&Math.abs(x)>Math.abs(px)&&
+           Math.abs(z-Math.sign(x)*10.5)<coveLane&&Math.sin(skate.travel)*Math.sign(x)>.62){
+          enterCove(Math.sign(x),z,Math.abs(x)-bankStart);
+        }else if(before||after)me.position.y=after;
+      }
+      if(gear==='board'&&skate.bail&&Math.hypot(x-px,z-pz)<spd*dt*.8)skate.skid=0;
+      if(gear==='board'&&!skate.curve&&dt>0&&!air&&!skate.grind&&!skate.bail){
+        const progress=Math.hypot(x-px,z-pz)/Math.max(.0001,spd*dt);
+        if(progress<.35){
+          if(roll>5.2)loseBoard(true);
+          else if(!skate.rollbackSpeed){
+            skate.blocked=skate.travel;skate.kick=1;skate.power=0;
+            roll=spd=vx=vz=0;
+          }
+        }else if(progress<.97&&roll>.35){
+          // Glancing contact projects momentum onto the free wall tangent.
+          const tangent=Math.atan2(x-px,z-pz);
+          skate.travel=tangent;heading=lerpA(heading,tangent,.86);
+          roll*=Math.max(.5,progress);
+        }
+      }
       if(gear!=='board')fpd += st; if (gear!=='board'&&fpd > (spd > 3 ? 1.05 : .6)) { fpd = 0; fps = -fps; const f = FP[fpi++ % FP.length], a = me.rotation.y; f.position.x = x + Math.cos(a) * .14 * fps; f.position.z = z - Math.sin(a) * .14 * fps; f.rotation.z = a; } }
     if (falling) {
       fallVy -= 20 * dt; me.position.y += fallVy * dt;
@@ -1454,20 +2702,34 @@ const covered=(g,newer)=>{
     for (let k = 0; k < FP.length; k++) { const f = FP[k]; if (f.visible) { f.material.opacity -= dt * .07; if (f.material.opacity <= 0) f.visible = false; } }
 
     /* #5: pushable exhibits with spring-back */
-    if(gear!=='guitar'){stand.rotation.y=-Math.PI/2+.32*Math.sin(tm*.92);guitar.position.y=1.62+.065*Math.sin(tm*1.6);}
+    if(gear!=='guitar'){guitar.position.y=1.62+.065*Math.sin(tm*1.6);}
     for (let k = 0; k < PUSH.length; k++) {
       const p = PUSH[k], dx = p.bx + p.ox - me.position.x, dz = p.bz + p.oz - me.position.z, d = Math.hypot(dx, dz);
-      if (!falling && me.position.y < 1.2 && d < 1.38 && spd > .3) { const f = (1.38 - d) * 14 + spd * 2.2; p.vx += (dx / (d || 1)) * f; p.vz += (dz / (d || 1)) * f; p.vy += 3.2; p.sp = 9; }
+      if(p.item){
+        p.ring.visible=p.glow.visible=gear!==p.item;
+        if(!p.glow.visible)continue;
+        p.ring.material.opacity=.72+.22*Math.sin(tm*3);
+        p.glow.material.opacity=.66+.14*Math.sin(tm*3);
+        p.glow.position.set(p.bx+p.ox,1.96+p.oy,p.bz+p.oz);
+        p.glow.position.addScaledVector(glowDir.subVectors(p.glow.position,cam.position).normalize(),.44);
+        if(p.item==='board')deck.position.y=1.96+.09*Math.sin(tm*1.6);
+      }
+      if (!falling && me.position.y < 1.2 && d < 1.38 && spd > .3 && (!p.item||me.position.y>.45)) { const f = (1.38 - d) * 14 + spd * 2.2; p.vx += (dx / (d || 1)) * f; p.vz += (dz / (d || 1)) * f; p.vy += 3.2; p.sp = 9; }
       p.vx += -p.ox * 5.5 * dt; p.vz += -p.oz * 5.5 * dt; p.vy += -p.oy * 7 * dt;
       const damp = Math.pow(.18, dt); p.vx *= damp; p.vz *= damp; p.vy *= damp; p.sp *= Math.pow(.25, dt);
       p.ox += p.vx * dt; p.oz += p.vz * dt; p.oy = Math.max(0, p.oy + p.vy * dt);
       p.g.position.set(p.bx + p.ox, p.by + p.oy + (p.isCube ? Math.sin(tm * 1.6) * .08 : 0), p.bz + p.oz);
-      p.g.rotation.y += (.5 + p.sp) * dt; p.g.rotation.x = p.oz * .25; p.g.rotation.z = -p.ox * .25;
+      if(p.item){
+        // Show the hardware from the approach; spin only when bumped.
+        const home=p.item==='guitar'?-Math.PI/2+.32*Math.sin(tm*.92):.92+.32*Math.sin(tm);
+        p.g.rotation.y=p.sp>.5?p.g.rotation.y+p.sp*dt:lerpA(p.g.rotation.y,home,1-Math.exp(-dt*4));
+      }else p.g.rotation.y += (.5 + p.sp) * dt; p.g.rotation.x = p.item?0:p.oz * .25; p.g.rotation.z = p.item?0:-p.ox * .25;
     }
     /* #4: floating sky icons */
     for (let k = 0; k < FLOAT.length; k++) { const fl = FLOAT[k]; fl.g.position.y = fl.by + Math.sin(tm * 1.1 + fl.ph) * .35; fl.g.rotation.y = tm * fl.rs + fl.ph; }
     /* #3: music player proximity & bouncing equalizer */
     const dPlayer=Math.hypot(me.position.x-PLX,me.position.z-PLZ,me.position.y);
+    boardAudioTick(dt);
     if(mIn)mIn.gain.setTargetAtTime(musicOn&&transport.playing?(+volume.value/100)*Math.max(0,Math.min(1,(14-dPlayer)/12)):0,actx.currentTime,.06);const eqActive = musicOn || dPlayer < 5.5;
     for (let k = 0; k < EQ.length; k++) {
       const h = eqActive ? (.18 + Math.abs(Math.sin(tm * (5.5 + k * .7) + k * 1.3)) * .85) : .12;
@@ -1483,16 +2745,14 @@ const covered=(g,newer)=>{
       talkWeight(me,!emote&&!seat&&!air&&!falling&&spd<.15&&dance<0);for (const k in w) { w[k] += (tw[k] - w[k]) * Math.min(1, dt * 10); A[k].setEffectiveWeight(w[k] * (1 - eW * .92) * (1 - aW * .88) * (1 - dW * .98)); }
       aW = poseAir(AIR, AST, air, jvy, falling, dt);
       ['jump', 'wave'].forEach(k => { if (A[k]) A[k].setEffectiveWeight(emote === A[k] ? eW : Math.min(A[k].getEffectiveWeight(), eW)); });
-      if(gear){
+      if(gear==='board'){
         for(const k of ['idle','walk','run','wave','jump'])A[k]?.setEffectiveWeight(0);
         for(const a of Object.values(AIR))a.setEffectiveWeight(0);
-        if(gear==='board'){
-          A.ride.setEffectiveWeight(1-pushMix);A.push.setEffectiveWeight(pushMix);
-        }else{
-          if(hitTime>0){hitTime=Math.max(0,hitTime-dt);pulseMeters(hitTime/.38,lastFret);}A.guitar.setEffectiveWeight(1);A.guitar.timeScale=hitTime>0?2.2:.32;
-        }
+        skatePose(dt);A.ride.setEffectiveWeight(Math.max(0,1-A.idle.getEffectiveWeight()-pushMix));A.push.setEffectiveWeight(pushMix);playFall(skate,A,mixer);
+      }else if(localLayer&&hitTime>0){
+        hitTime=Math.max(0,hitTime-dt);
       }
-      gph = gait(A, w.walk, w.run, spd, gph, dt); mixer.update(dt);bindSeat(mixer,ND&&dance>=ND); }
+      gph = gait(A, w.walk, w.run, spd, gph, dt); mixer.update(dt);if(gear==='board')poseLegs(skate);else bindSeat(mixer,ND&&dance>=ND);localLayer?.(dt,hitTime,lastFret); }
     if(LV&&now-netT>100){netT=now;sendPose();}
     OTH.forEach(p => { const k = Math.min(1, dt * 10), g = p.grp; g.position.x += (p.x - g.position.x) * k; g.position.y += (p.y - g.position.y) * k; g.position.z += (p.z - g.position.z) * k; g.rotation.y = lerpA(g.rotation.y, p.r, k); p.cs += (p.s - p.cs) * k;
       const wi = Math.max(0, 1 - p.cs / 1.2), wr = Math.max(0, Math.min(1, (p.cs - WALK) / (RUN - WALK - 1.2))); { const yy = p.grp.position.y, v0 = (yy - (p.py == null ? yy : p.py)) / Math.max(dt, .001); p.py = yy; p.vy = (p.vy || 0) * .6 + v0 * .4; if (p.air && !p.as.pa) p.as.runw = p.cs > 2.6 ? 1 : 0; p.aw = poseAir(p.ar, p.as, !!p.air, p.vy, false, dt); } const seated=seats.find(a=>a?.id===p.q.id);
@@ -1515,7 +2775,19 @@ const covered=(g,newer)=>{
         g.position.set(slot.x,0,seatZ(slot.phase,t));g.rotation.y=Math.PI;
       }
       const gnd = (1 - p.aw * .88) * (1 - (p.dw || 0) * .98); p.a.idle.setEffectiveWeight(wi * gnd); p.a.run.setEffectiveWeight(wr * gnd); p.a.walk.setEffectiveWeight(Math.max(0, 1 - wi - wr) * gnd); if (p.bub.visible && now > p.bub.until) p.bub.visible = false;
-      p.ph = gait(p.a, Math.max(0, 1 - wi - wr), wr, p.cs, p.ph || 0, dt); p.mx.update(dt);bindSeat(p.mx,ND&&p.dn>=ND); });
+      if(!p.guitar&&p.instrument){g.remove(p.instrument);p.instrument=p.layer=null;}
+      if(showBoard(p,dt))return;
+      p.ph = gait(p.a, Math.max(0, 1 - wi - wr), wr, p.cs, p.ph || 0, dt); p.mx.update(dt);bindSeat(p.mx,ND&&p.dn>=ND);
+      if(p.guitar&&gearReady){
+        if(!p.instrument){
+          p.instrument=guitar.clone();p.instrument.children[guitar.children.indexOf(fretLight)].visible=false;
+          p.instrument.name='Guitar';g.add(p.instrument);
+          p.layer=guitarLayer(p.mx.getRoot(),p.instrument);
+        }
+        p.layer(dt,Math.max(0,((p.strumUntil||0)-now)/1000),p.fret||0);
+      }
+    });
+    for(const v of voices)if(!guitarMuted)v.mix.gain.setTargetAtTime(guitarGain(v.player),actx.currentTime,.05);
     if (NPC) { const g = NPC.grp, t = npcT, ddx = t.x - g.position.x, ddz = t.z - g.position.z, dd = Math.hypot(ddx, ddz), st = (dd > 4 ? 99 : 1.45 * (dd > .6 ? 1.25 : 1)) * dt; if (dd > .02) { const m2 = Math.min(1, st / dd); g.position.x += ddx * m2; g.position.z += ddz * m2; } NPC.mv = dd > .12; g.rotation.y = lerpA(g.rotation.y, NPC.mv ? Math.atan2(ddx, ddz) : t.r, Math.min(1, dt * 5));
       const slot=seats.find(a=>a?.id==='npc'),sitting=slot&&slot.phase!=='walk';
       const tw={sit:0,down:0,up:0,walk:NPC.mv?1:0};
@@ -1535,22 +2807,53 @@ const covered=(g,newer)=>{
     { const onPad = me.position.y < .3 && Math.abs(me.position.x - WPAD[0]) < .8 && Math.abs(me.position.z - WPAD[1]) < .8; if (onPad && !WPAD.on) setWire(!wireOn); WPAD.on = onPad; }
     if (ready) { runTick(dt); glitchTick(); sbTick(dt); secTick(dt); }
     if (!air) { const y = me.position.y; if (y > hiY) hiY = y; else if (y < hiY - 4) { if(hiY>5&&y>.5){ev('drop');abortRun();} hiY = y; } }
-    /* #2: fade fake wall when player enters secret room so camera is never blocked */
-    if (!secIn && air && me.position.y > .25 && me.position.y < 4.6 && vx > .4 && me.position.x > HX - .95 && Math.abs(me.position.z - 7) < 1.3) { secIn = true; SECW[4] = -1; me.position.x = HX + 1.5; me.position.z = 3.3; mark('secret'); const f = document.createElement('div'); f.style.cssText = 'position:absolute;inset:0;top:' + cv.offsetTop + 'px;z-index:26;background:#fff;pointer-events:none;transition:opacity .35s'; box.appendChild(f); requestAnimationFrame(() => { f.style.opacity = 0; }); setTimeout(() => f.remove(), 420); }
-    else if (secIn && me.position.x < HX - .7) { secIn = false; SECW[4] = WH; }
-    const inSec = secIn; if (!secDone && me.position.x > HX + 1.6 && Math.abs(me.position.z) < 4.6) secFound();
-    FAKE.forEach(m => { m.visible = !inSec; }); if (FKP) FKP.m.visible = !inSec;
-    /* camera */
-    tgt.set(me.position.x, me.position.y + (gear==='guitar'?.68:gear==='board'?1.05:1.55), me.position.z); const opi = Math.max(-.12, pitch), up = -.12 - Math.min(-.12, pitch), cp = Math.cos(opi); dir.set(Math.sin(yaw) * cp, Math.sin(opi), Math.cos(yaw) * cp);
-    camZ += (camZt - camZ) * Math.min(1, dt * 9); let dd = (gear==='guitar'?(DESK?3.12:2.85):gear==='board'?4.15:cam.aspect < 1 ? 5.6 : 6.4) * camZ; ray.set(tgt, dir); ray.far = dd + .3; cameraHits.length=0;const hit = ray.intersectObjects(CAMSOLID,true,cameraHits)[0]; if (hit && !falling) dd = Math.max(.9, hit.distance - .3);
-    /* inside the secret room the hidden fake wall still stops the camera, so it never flies out into the hall */
-    if (inSec && dir.x < -.01) dd = Math.min(dd, Math.max(.9, (HX + .95 - tgt.x) / dir.x));
+    // Map the same lateral offset between the two faces. Walking never opens the wall.
+    const jumping=air && me.position.y>.25 && me.position.y<4.6;
+    if (!secIn && jumping && vx>.4 && me.position.x>HX-.95 && Math.abs(me.position.z-hallZ)<PW/2) {
+      secIn=true; me.position.x=HX+1.5; me.position.z+=roomZ-hallZ; mark('secret'); const f = document.createElement('div'); f.style.cssText = 'position:absolute;inset:0;top:' + cv.offsetTop + 'px;z-index:26;background:#fff;pointer-events:none;transition:opacity .35s'; box.appendChild(f); requestAnimationFrame(() => { f.style.opacity = 0; }); setTimeout(() => f.remove(), 420); }
+    else if(secIn && jumping && (vx<-.4 || (gear==='board' && roll<.1 && Math.sin(heading)<-.45)) && me.position.x<HX+1.55 && Math.abs(me.position.z-roomZ)<PW/2){
+      secIn=false; me.position.x=HX-1.5; me.position.z+=hallZ-roomZ;
+    }
+    if (secIn && !secDone && me.position.x > HX + 1.6) secFound();
+    // Track the upper body with a damped aim point. The lens travels only a fraction
+    // of the vertical distance, rather than being strapped to the board.
+    let framing=0;
+    if(gear==='board'){
+      const k=skate;
+      const height=me.position.y;
+      const wall=k.curve,manualView=lkId!==null||now-lookAt<1650;
+      const gain=1-Math.exp(-dt*9);
+      k.camLift+=((wall&&!manualView?height:0)-k.camLift)*gain;
+      // Follow terrain, but only a fraction of an ollie. Start lowering the aim
+      // during descent so the wheels stay above the touch bar on impact.
+      const rise=!wall&&air&&k.pop?Math.max(0,(k.popSpeed*k.popSpeed-jvy*jvy)/38):0;
+      const drop=k.fromLedge&&!wall&&air&&k.pop?smooth((k.phase-.22)/.62):0;
+      const aim=height-.64*(rise+drop*Math.max(0,height-rise));
+      k.viewY+=(aim-k.viewY)*(1-Math.exp(-dt*(wall?11:air?8:11)));
+      k.inset+=((wall?wall.side*.49*Math.abs(Math.sin(k.slope)):0)-k.inset)*gain;
+      framing=manualView?0:k.camLift;
+      tgt.set(me.position.x-k.inset,(cam.aspect<1?1.16:1.39)+k.viewY-.46*framing,me.position.z);
+      tgt.x+=Math.sin(k.travel)*k.lead;tgt.z+=Math.cos(k.travel)*k.lead;
+    }else tgt.set(me.position.x,me.position.y+1.55,me.position.z);
+    const opi = Math.max(-.12, pitch-.066*framing), up = -.12 - Math.min(-.12, pitch), cp = Math.cos(opi); dir.set(Math.sin(yaw) * cp, Math.sin(opi), Math.cos(yaw) * cp);
+    camZ += (camZt - camZ) * Math.min(1, dt * 9); let dd = (gear==='board'?(cam.aspect<1?5.1:4.72)+skate.lead*.29+framing*.16:cam.aspect < 1 ? 5.6 : 6.4) * camZ; ray.set(tgt, dir); ray.far = dd + .3; cameraHits.length=0;const hit = ray.intersectObjects(CAMSOLID,true,cameraHits)[0]; if (hit && !falling) dd = Math.max(.9, hit.distance - .3);
+    // Keep the lens on the player's side even at contact with the recessed window.
+    if(secIn){
+      if(dir.x<-.01)dd=Math.min(dd,(HX+.72-tgt.x)/dir.x);
+      if(dir.x>.01)dd=Math.min(dd,(24.88-tgt.x)/dir.x);
+      if(Math.abs(dir.z)>.01)dd=Math.min(dd,(Math.sign(dir.z)*4.88-tgt.z)/dir.z);
+    }
+    if (!secIn && tgt.x<HX && dir.x>.01 && Math.abs(tgt.z-hallZ)<2) dd=Math.min(dd,(HX-.14-tgt.x)/dir.x);
     if (now - oclT > 90) { oclT = now;
       { ray.far = dd; const hs = ray.intersectObjects(PLM); v3.set(me.position.x, me.position.y + .4, me.position.z); ray.set(v3, v3b.copy(tgt).addScaledVector(dir, dd).sub(v3).normalize()); const hs2 = ray.intersectObjects(PLM); OCC.forEach(m => { m._o = 0; }); hs.concat(hs2).forEach(h => { h.object._o = 1; OCC.add(h.object); }); OCC.forEach(m => { m.material.colorWrite = m.material.depthWrite = !m._o; if (!m._o) OCC.delete(m); }); }
       { ray.set(tgt, dir); ray.far = dd; const h1 = ray.intersectObjects(OCL); ray.set(v3, v3b.copy(tgt).addScaledVector(dir, dd).sub(v3).normalize()); const h2 = ray.intersectObjects(OCL); WG.forEach(g => { g.o = 0; });
         for (const h of h1) { h.object._wg.o = 1; WG.add(h.object._wg); } for (const h of h2) { h.object._wg.o = 1; WG.add(h.object._wg); }
         WG.forEach(g => { if (g.on !== g.o) { g.on = g.o; mark('wall to wireframe'); for (const m of g.m) { const w = m.userData && m.userData.art ? !!g.o : (!!g.o || wireOn), mt = m.material; if (Array.isArray(mt)) mt.forEach(q => { q.wireframe = w; }); else mt.wireframe = w; } } if (!g.o) WG.delete(g); }); } }
-    dist = dd < dist ? dd : dist + (dd - dist) * Math.min(1, dt * 5); cam.position.copy(tgt).addScaledVector(dir, dist); if (!falling && cam.position.y < .35) cam.position.y = .35; { const ly = tgt.y + .2 - cam.position.y, lh = Math.max(.01, Math.hypot(tgt.x - cam.position.x, tgt.z - cam.position.z)), la = Math.min(1.45, Math.atan2(ly, lh) + up); cam.lookAt(cam.position.x + (tgt.x - cam.position.x) / lh, cam.position.y + Math.tan(la), cam.position.z + (tgt.z - cam.position.z) / lh); } me.visible = dist > 1.5;
+    if(gear==='board'&&lkId===null&&now-lookAt>1650){
+      const close=smooth((4.35-Math.min(dd,dist))/1.9);
+      tgt.y-=close*(cam.aspect<1?.23:.38);
+    }
+    dist = dd < dist ? dd : dist + (dd - dist) * Math.min(1, dt * 5); cam.position.copy(tgt).addScaledVector(dir, dist); if (!falling && cam.position.y < .35) cam.position.y = .35; { const ly = tgt.y + (gear==='board'?.01:.2) - cam.position.y, lh = Math.max(.01, Math.hypot(tgt.x - cam.position.x, tgt.z - cam.position.z)), la = Math.min(1.45, Math.atan2(ly, lh) + up); cam.lookAt(cam.position.x + (tgt.x - cam.position.x) / lh, cam.position.y + Math.tan(la), cam.position.z + (tgt.z - cam.position.z) / lh); } me.visible = dist > 1.5;
     /* snow */
     for (let k = 0; k < SN; k++) { const i = k * 3; sp[i + 1] -= sv[k] * dt; sp[i] += Math.sin(tm * .7 + k) * dt * .25; if (sp[i + 1] < 0) sp[i + 1] += 20;
       let dx = sp[i] - cam.position.x, dz = sp[i + 2] - cam.position.z; if (dx > 22) sp[i] -= 44; else if (dx < -22) sp[i] += 44; if (dz > 22) sp[i + 2] -= 44; else if (dz < -22) sp[i + 2] += 44; }
@@ -1596,7 +2899,7 @@ const covered=(g,newer)=>{
     if(RN||chatOn||dcb)btn2.hidden=true;
     if (me.position.y > 14.7 && me.position.z < -29.8 && !topSent) { topSent = true; ev('top'); } if (artNear) { artT += dt; if (artT > 25) { artT = -60; ev('art'); } } else if (artT > 0) artT = 0;
     if (nn !== near) { near = nn;
-      const gearLabel={guitar:'TAKE GUITAR',board:'RIDE SKATEBOARD',return:'RETURN GUITAR',dismount:'DISMOUNT'}[near];
+      const gearLabel={guitar:'TAKE GUITAR',board:'RIDE SKATEBOARD'}[near];
       if(gearLabel){btn.hidden=false;btn.textContent=KE+gearLabel;}
       else if (near === 'contact') { btn.hidden = false; btn.textContent = KE + 'OPEN CONTACT ↗'; }
       else if (near === 'press' || near === 'pressout') { btn.hidden = false; btn.textContent = KE + PR.label(near); }
@@ -1611,8 +2914,8 @@ const covered=(g,newer)=>{
         if (btn._cn !== near) { btn._cn = near; btn._ci = 0; } let ci = btn._ci | 0; if (!free(C[ci])) { ci = C.findIndex(free); if (ci < 0) { let ba = 1e12; ci = 0; C.forEach((c, k) => { if (!inb(c)) return; const a = ov(c); if (a < ba) { ba = a; ci = k; } }); } } btn._ci = ci; sx = C[ci][0]; sy = C[ci][1];
         sx = Math.max(8, Math.min(cw - bw - 8, sx)); sy = Math.max(60, Math.min(ch - 120, sy)); const q = btn._px; if (!q || q.n !== near || Math.hypot(sx - q.x, sy - q.y) > 260) btn._px = { x: sx, y: sy, n: near }; else { const k = Math.min(1, dt * 14); q.x += (sx - q.x) * k; q.y += (sy - q.y) * k; } const X = Math.round(btn._px.x), Y = Math.round(cv.offsetTop + btn._px.y - 18); btn.style.left = btn2.style.left = '0'; btn.style.top = btn2.style.top = '0'; btn.style.transform = 'translate(' + X + 'px,' + Y + 'px)'; btn2.style.transform = 'translate(' + X + 'px,' + (Y + 46) + 'px)'; }
       else { btn.style.left = btn2.style.left = '50%'; btn.style.transform = btn2.style.transform = 'translateX(-50%)'; btn.style.top = '64%'; btn2.style.top = 'calc(64% + 46px)'; } }
-    if (DG.on) { const tB = performance.now(); rd.render(sc, cam); dgFrame(now, tA, tB, performance.now()); } else rd.render(sc, cam); };
+    if (DG.on) { const tB = performance.now(); rd.render(sc, cam); dgFrame(now, tA, tB, performance.now()); } else rd.render(sc, cam); if(burst&&!photoOpen)captureFrame(now); };
   requestAnimationFrame(loop);
-  if (o.debug) o.debug({ DG,course,route:()=>routeId, dgToggle, gpu: GPUN, weak: WEAK, me, cam, P, rd, gv, vidMesh, VP, sit: () => btn.onclick(), state: () => ({ gear,gearReady,activeChord,roll,running:!!RN,secIn,seat: seat ? seat.ph : '', route: ROUTE_N, chat: [...clog.children].map(d => d.textContent), oair: [...OTH.values()].map(p => p.air), npc: NPC && [+NPC.grp.position.x.toFixed(1), +NPC.grp.position.z.toFixed(1), npcT.a], tags: WF.tags.map(g => g.s), nick: me._nick, others: [...OTH.values()].map(p => [+p.grp.position.x.toFixed(1), +p.grp.position.z.toFixed(1)]), air, x: me.position.x, y: me.position.y, z: me.position.z, spd, yaw, ready, wireOn, musicOn, falling, near: near && (near.w ? near.w.t : near), dance, dW, odance: [...OTH.values()].map(p => [p.dn, +(p.dw || 0).toFixed(2)]), art: artNear && artNear.w.k, vidOn: !!(cur && cur.mesh.visible), pool: VP.map(q => [q.art && q.art.w.k, q.v.readyState]), w }), set: (a, b) => { jx = a; jy = b; }, plats: () => COL.filter(c => c[5] != null).map(c => c.slice()), tp: (x, y, z) => { me.position.set(x, y, z); vx = vz = 0; air = false; jvy = 0; falling = false; }, dance: startDance, npcAct: (a2, sp, x, z, r) => { npcT = { x: x == null ? npcT.x : x, z: z == null ? npcT.z : z, r: r == null ? npcT.r : r, s: sp || 0, a: a2 }; }, look: (a, b) => { yaw = a; if (b != null) pitch = b; }, setWire, setMusic, respawn, npcSay: t => { if (NPC) NPC.bub.say(t); }, kick: () => { PUSH.forEach(p => { p.vx = 4; p.vz = -3; p.vy = 2; p.sp = 8; }); } });
-  return () => { alive=false;dampStrings();pads.remove();qGen++;clearTimeout(qT);clearInterval(tyT);clearInterval(clockTimer);clearTimeout(draftTimer);tools.remove();lkHint.remove();if (PR) PR.dispose(); db.remove(); fsb.remove(); fsx.remove(); hud.remove(); if (gt) gt.style.display = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} pad.remove(); dlg.remove(); clog.remove(); cbtn.remove(); clearTimeout(questionPendingTimer);panel.remove();cbar.remove(); chist.remove(); if (npill) npill.remove();  clearTimeout(noteT); if (ws) try { ws.close(); } catch (e) {} clearTimeout(respT); setMusic(false); if (actx) try { actx.close(); } catch (e) {} wbtn.remove(); btn2.remove(); errBox.remove(); offs.forEach(f => f()); if (gv) { VP.forEach(q => { q.v.pause(); q.v.removeAttribute('src'); q.v.load(); }); } VP.forEach(q => q.tex.dispose()); cache.forEach(c=>sc.add(c.staticP,c.dynamicP));sc.traverse(m => { try { if (m.geometry) m.geometry.dispose(); (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach(q => { if (q.map && q.map.dispose) q.map.dispose(); q.dispose(); }); } catch (e) {} }); rd.dispose(); try { rd.forceContextLoss(); } catch (e) {} };
+  if (o.debug) o.debug({ DG,course,route:()=>routeId, dgToggle, gpu: GPUN, weak: WEAK, me, cam, P, rd, gv, vidMesh, VP, sit: () => btn.onclick(), state: () => ({ gear,gearReady,activeChord,roll,skating:gear==='board'?{...skate,fallActions:undefined}:null,running:!!RN,secIn,seat: seat ? seat.ph : '', route: ROUTE_N, chat: [...clog.children].map(d => d.textContent), oair: [...OTH.values()].map(p => p.air), npc: NPC && [+NPC.grp.position.x.toFixed(1), +NPC.grp.position.z.toFixed(1), npcT.a], tags: WF.tags.map(g => g.s), nick: me._nick, others: [...OTH.values()].map(p => [+p.grp.position.x.toFixed(1), +p.grp.position.z.toFixed(1)]), air, x: me.position.x, y: me.position.y, z: me.position.z, spd, yaw, ready, wireOn, musicOn, falling, near: near && (near.w ? near.w.t : near), dance, dW, odance: [...OTH.values()].map(p => [p.dn, +(p.dw || 0).toFixed(2)]), art: artNear && artNear.w.k, vidOn: !!(cur && cur.mesh.visible), pool: VP.map(q => [q.art && q.art.w.k, q.v.readyState]), w }), set: (a, b) => { jx = a; jy = b; }, plats: () => COL.filter(c => c[5] != null).map(c => c.slice()), tp: (x, y, z) => { me.position.set(x, y, z); vx = vz = 0; air = false; jvy = 0; falling = false; }, dance: startDance, npcAct: (a2, sp, x, z, r) => { npcT = { x: x == null ? npcT.x : x, z: z == null ? npcT.z : z, r: r == null ? npcT.r : r, s: sp || 0, a: a2 }; }, look: (a, b) => { yaw = a; if (b != null) pitch = b; }, setWire, setMusic, respawn, npcSay: t => { if (NPC) NPC.bub.say(t); }, kick: () => { PUSH.forEach(p => { p.vx = 4; p.vz = -3; p.vy = 2; p.sp = 8; }); } });
+  return () => { alive=false;photoBox.remove();burst=null;dampStrings(true);pads.remove();trickBar.remove();qGen++;clearTimeout(qT);clearInterval(tyT);clearInterval(clockTimer);clearTimeout(draftTimer);tools.remove();lkHint.remove();if (PR) PR.dispose(); db.remove(); fsb.remove(); fsx.remove(); hud.remove(); if (gt) gt.style.display = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} pad.remove(); dlg.remove(); clog.remove(); cbtn.remove(); clearTimeout(questionPendingTimer);panel.remove();cbar.remove(); chist.remove(); if (npill) npill.remove();  clearTimeout(noteT); if (ws) try { ws.close(); } catch (e) {} clearTimeout(respT); setMusic(false); if (actx) try { actx.close(); } catch (e) {} wbtn.remove(); btn2.remove(); errBox.remove(); offs.forEach(f => f()); if (gv) { VP.forEach(q => { q.v.pause(); q.v.removeAttribute('src'); q.v.load(); }); } VP.forEach(q => q.tex.dispose()); cache.forEach(c=>sc.add(c.staticP,c.dynamicP));sc.traverse(m => { try { if (m.geometry) m.geometry.dispose(); (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach(q => { if (q.map && q.map.dispose) q.map.dispose(); q.dispose(); }); } catch (e) {} }); rd.dispose(); try { rd.forceContextLoss(); } catch (e) {} };
 };
