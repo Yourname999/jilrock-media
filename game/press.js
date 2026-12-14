@@ -47,6 +47,11 @@ window.JLPress = function (ctx) {
   let built = false, man = null; const WORKS = [];
   const resolve = s => { s = s.replace('{CDN}', CDN); return /^(https?:|\/|blob:|data:)/.test(s) ? s : base + s; };
   const ld = new T.TextureLoader();
+  const texture=(url,ok,progress,fail)=>ld.load(url,ok,progress,err=>{
+    const next=ctx.alternate?.(url);
+    if(alive&&next)ld.load(next,ok,progress,fail);
+    else fail?.(err);
+  });
   // Prime one newly created texture per frame before the camera turns through the door.
   const uploads=[];
   function upload(){
@@ -73,7 +78,7 @@ window.JLPress = function (ctx) {
     const pm = new T.MeshBasicMaterial({ color: 0x10110E }); mats.push(pm); const pic = new T.Mesh(new T.PlaneGeometry(w, h), pm); pic.position.set(0, -TB / 2, .006); pic.userData.art = true; g.add(pic);
     return { g, pic, pm, w, h, wx: x + Math.sin(ry) * 2.2, wz: z + Math.cos(ry) * 2.2 };
   };
-  const still = (f, src) => ld.load(resolve(src), t => { if (!alive) { t.dispose(); return; } t.encoding = T.sRGBEncoding; t.anisotropy = ANI; crop(t, f); texs.push(t); prime(t); f.poster = t; f.pm.map = t; f.pm.color.set(0xffffff); f.pm.needsUpdate = true;
+  const still = (f, src) => texture(resolve(src), t => { if (!alive) { t.dispose(); return; } t.encoding = T.sRGBEncoding; t.anisotropy = ANI; crop(t, f); texs.push(t); prime(t); f.poster = t; f.pm.map = t; f.pm.color.set(0xffffff); f.pm.needsUpdate = true;
     /* the plane follows the real picture: keep the height, correct the width if the file differs from the manifest */
     const im = t.image; if (im && im.width && im.height) { const ia = im.width / im.height, fa = f.w / f.h; if (f.fixed) { if (ia > fa) { t.repeat.x *= fa / ia; t.offset.x += (1 - fa / ia) / 2 * (f.zoom > 1 ? 1 / f.zoom : 1); } } else fit(f, ia); } });
   const crop = (t, f) => { const r = 1 / f.zoom; if (!(r < 1)) return; const fo = f.focus || [.5, .5], cl = v => Math.max(0, Math.min(1 - r, v)); t.wrapS = t.wrapT = T.ClampToEdgeWrapping; t.repeat.set(r, r); t.offset.set(cl(fo[0] - r / 2), cl(1 - fo[1] - r / 2)); };
@@ -91,7 +96,7 @@ window.JLPress = function (ctx) {
   const load=async()=>{
     if(loading||man||!alive)return;loading=true;retry.hidden=true;
     try{
-      const r=await fetch(base+'press/manifest.json',{signal:controller.signal});if(!r.ok)throw Error();
+      const r=await (ctx.fileData||fetch)(base+'press/manifest.json',{signal:controller.signal});if(!r.ok)throw Error();
       const m=await r.json();if(!alive)return;
       if(!Array.isArray(m.works)||!m.works.every(w=>w?.w&&w.h&&w.poster))throw Error();
       man=m;fillWorks();failed=false;
@@ -201,7 +206,7 @@ window.JLPress = function (ctx) {
     ebx(1.28,.69,.085,ink,0,.869,.059,town);
     const map=new T.MeshBasicMaterial({color:0x252597});mats.push(map);
     flat(town,1.22,.627,map,0,.869,.105);
-    ld.load(resolve('press/video/plate-6658.jpg'),t=>{
+    texture(resolve('press/video/plate-6658.jpg'),t=>{
       if(!alive){t.dispose();return;}
       t.encoding=T.sRGBEncoding;t.repeat.set(.285,.295);t.offset.set(.38,.495);t.anisotropy=ANI;
       texs.push(t);map.color.set(0xffffff);map.map=t;map.needsUpdate=true;

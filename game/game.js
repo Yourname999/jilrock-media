@@ -4,6 +4,34 @@ window.JLGame = function (o) {
   if(q('.gk'))q('.gk').style.display='none';
   const cv = q('canvas'), hint = q('.gh'), btn = q('.go2'), jb = q('.gj'), joy = q('.joy'), knob = joy.firstElementChild;
   let alive = true, gv = null; const offs = [];
+  // The script can load from the pinned mirror while an individual model,
+  // note or texture returns an error. Fail over per file, not just on startup.
+  const mirror=o.base?.startsWith('https://cdn.jsdelivr.net/gh/yourname999/jilrock-media@')
+    ?'https://yourname999.github.io/jilrock-media/game/':'';
+  const alternate=url=>mirror&&url?.startsWith(o.base)?mirror+url.slice(o.base.length):null;
+  async function fileData(url,options){
+    try{
+      const res=await fetch(url,options);
+      if(res.ok)return res;
+      throw Error('Gallery asset HTTP '+res.status);
+    }catch(err){
+      const next=alternate(url);
+      if(!next||!alive||options?.signal?.aborted)throw err;
+      const res=await fetch(next,options);
+      if(!res.ok)throw Error('Gallery asset HTTP '+res.status);
+      return res;
+    }
+  }
+  function loadModel(path,onProgress){
+    return new Promise((resolve,reject)=>{
+      const loader=new T.GLTFLoader(),url=o.base+path;
+      loader.load(url,resolve,onProgress,err=>{
+        const next=alternate(url);
+        if(alive&&next)loader.load(next,resolve,onProgress,reject);
+        else reject(err);
+      });
+    });
+  }
   const on = (el, ev, fn, opt) => { el.addEventListener(ev, fn, opt); offs.push(() => el.removeEventListener(ev, fn, opt)); };
   const INK = 0x10110E, IVORY = 0xEEEEE4, LIME = 0xC8FF16;
   const isMob = innerWidth < 760 || 'ontouchstart' in window, DESK = !isMob && matchMedia('(pointer:fine)').matches, KE = DESK ? '[E] ' : '';
@@ -893,7 +921,7 @@ window.JLGame = function (o) {
     const tex = new T.VideoTexture(v); tex.encoding = T.sRGBEncoding; tex.minFilter = T.LinearFilter; tex.magFilter = T.LinearFilter; if (JT.vrgba) tex.format = T.RGBAFormat;
     const mesh = new T.Mesh(new T.PlaneGeometry(PW * 344 / 360, PH * 637 / 700), new T.MeshBasicMaterial({ map: tex }));
     mesh.position.set(0, -PH * 23.5 / 700, .012); mesh.userData.art = true; mesh.visible = false;
-    const s = { v, tex, mesh, art: null, tries: 0 }; v.onloadedmetadata = () => vcrop(s); /* a failed load (the file host sometimes fumbles the first request) is retried a few times */ v.onerror = () => { const a = s.art, u = v.currentSrc || v.src; if (!a || s.tries++ >= 3) return; setTimeout(() => { if (alive && s.art === a && v.error) { v.src = u; v.load(); if (cur === s) v.play().catch(() => {}); } }, 900 * s.tries); }; v.onplaying = showVid; v.oncanplay = showVid; VP.push(s); return s; };
+    const s = { v, tex, mesh, art: null, tries: 0 }; v.onloadedmetadata = () => vcrop(s); /* a failed load (the file host sometimes fumbles the first request) is retried a few times */ v.onerror = () => { const a = s.art, u = v.currentSrc || v.src; if (!a || s.tries++ >= 3) return; setTimeout(() => { if (alive && s.art === a && v.error) { v.src = alternate(u)||u; v.load(); if (cur === s) v.play().catch(() => {}); } }, 900 * s.tries); }; v.onplaying = showVid; v.oncanplay = showVid; VP.push(s); return s; };
   for (let k = 0; k < (isMob?1:JT.vpool||3); k++) mkV();
   const adist = a => Math.hypot(a.fx - me.position.x, a.fz - me.position.z);
   const slotFor = (a,keep) => { let s = VP.find(q => q.art === a); if (s) return s; let fd = -1; for (const q of VP) { if (q === cur||keep?.includes(q.art)) continue; const d = q.art ? adist(q.art) : 1e9; if (d > fd) { fd = d; s = q; } }
@@ -3406,7 +3434,7 @@ window.JLGame = function (o) {
   function loadChord(i){
     if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();
     if(!chordBuffers.has(i)){
-      const sample=fetch(o.base+'chords/drop-b/'+recordings[i]+'.mp3').then(r=>{
+      const sample=fileData(o.base+'chords/drop-b/'+recordings[i]+'.mp3').then(r=>{
         if(!r.ok)throw Error('guitar audio unavailable');
         return r.arrayBuffer();
       }).then(data=>actx.decodeAudioData(data)).catch(()=>{chordBuffers.delete(i);return null});
@@ -3508,7 +3536,7 @@ window.JLGame = function (o) {
         const name=file.split('.')[0];
         if(wheelClips[name])continue;
         wheelClips[name]=true;
-        fetch(o.base+'skate/'+file)
+        fileData(o.base+'skate/'+file)
           .then(r=>{if(!r.ok)throw Error('missing skate clip');return r.arrayBuffer()})
           .then(bytes=>actx.decodeAudioData(bytes))
           .then(buffer=>{if(alive)wheelClips[name]=buffer})
@@ -3692,7 +3720,7 @@ window.JLGame = function (o) {
   const loadGear=async g=>{
     gearRoot=g;
     try{
-      const clips=await fetch(o.base+'guitar.json').then(r=>r.json());if(!alive)return;
+      const clips=await fileData(o.base+'guitar.json').then(r=>r.json());if(!alive)return;
       for(const [k,c] of Object.entries(clips)){
         const tracks=c.tr.map(t=>new (/quaternion$/.test(t.n)?T.QuaternionKeyframeTrack:T.VectorKeyframeTrack)(t.n,t.t,t.v));
         A[k]=mixer.clipAction(new T.AnimationClip(k,c.d,tracks)).setEffectiveWeight(0);
@@ -3705,7 +3733,7 @@ window.JLGame = function (o) {
   errBox.querySelector('.gresp').onclick = respawn;
   const WALK = 1.6, RUN = 5.0, RUNCLIP = 4.3, WALKCLIP = 1.6, CPH = { walk: 0, run: 0 }; let gph = 0;
   const gait = (a, wk, rn, sp, ph, dt) => { const wr = rn / Math.max(.001, rn + wk), dw = a.walk.getClip().duration, dr = a.run.getClip().duration, cyc = (1 - wr) * dw / Math.max(.55, sp / WALKCLIP) + wr * dr / Math.max(.7, sp / RUNCLIP); ph = (ph + dt / cyc) % 1; a.walk.timeScale = 0; a.run.timeScale = 0; a.walk.time = ((ph + CPH.walk) % 1) * dw; a.run.time = ((ph + CPH.run) % 1) * dr; return ph; };
-  Promise.all([new Promise((ok, no) => new T.GLTFLoader().load(o.base + 'xbot.glb', ok, e => { if (e.total) hint.textContent = 'LOADING ' + Math.round(e.loaded / e.total * 100) + '%'; }, no)), fetch(o.base + 'anims.json').then(r => r.json()), Promise.resolve(null), fetch(o.base + 'air.json').then(r => r.json())]).then(r => { if (!alive) return;
+  Promise.all([loadModel('xbot.glb',e=>{if(e.total)hint.textContent='LOADING '+Math.round(e.loaded/e.total*100)+'%';}), fileData(o.base + 'anims.json').then(r => r.json()), Promise.resolve(null), fileData(o.base + 'air.json').then(r => r.json())]).then(r => { if (!alive) return;
     const g = r[0].scene, joints = body = new T.MeshLambertMaterial({ color: 0x7d7d7d, skinning: true });
     g.traverse(m => { if (m.isMesh) { m.frustumCulled = false; m.material = /joint/i.test(m.material.name || m.name) ? joints : body; if (wireOn) m.material.wireframe = true; } }); if (T.SkeletonUtils) proto = T.SkeletonUtils.clone(g); me.add(g);
     rigOn(g);
@@ -3744,7 +3772,7 @@ window.JLGame = function (o) {
      moving or jumping ends it. Other players see the same dance: its number travels in the speed field of the position message as a negative value
      (a dancer stands still, so real speed is 0), which needs no server change. */
   let DNC = null, DNK = [], ND = 0, dnLoad = null, intent=0,pendingSeat=false,seats=[null,null,null,null],seat = null, dance = -1, dLast = -1, dAct = null, dW = 0, dWant = false;
-  const loadDances = () => dnLoad || (dnLoad = Promise.all([fetch(o.base + 'dances.json').then(r => r.json()), fetch(o.base + 'sits.json').then(r => r.json())]).then(([j0, j1]) => { ND = Object.keys(j0).length; const j = Object.assign({}, j0, j1); DNK = Object.keys(j); DNC = DNK.map(k => { const c = j[k], clip = new T.AnimationClip('dn_' + k, c.d, c.tr.map(t => /quaternion$/.test(t.n) ? new T.QuaternionKeyframeTrack(t.n, t.t, t.v) : new T.VectorKeyframeTrack(t.n, t.t, t.v))); clip.tracks.forEach(t => t.setInterpolation(T.InterpolateLinear));
+  const loadDances = () => dnLoad || (dnLoad = Promise.all([fileData(o.base + 'dances.json').then(r => r.json()), fileData(o.base + 'sits.json').then(r => r.json())]).then(([j0, j1]) => { ND = Object.keys(j0).length; const j = Object.assign({}, j0, j1); DNK = Object.keys(j); DNC = DNK.map(k => { const c = j[k], clip = new T.AnimationClip('dn_' + k, c.d, c.tr.map(t => /quaternion$/.test(t.n) ? new T.QuaternionKeyframeTrack(t.n, t.t, t.v) : new T.VectorKeyframeTrack(t.n, t.t, t.v))); clip.tracks.forEach(t => t.setInterpolation(T.InterpolateLinear));
       if(k==='down'||k==='up'){
         const down=k==='down',from=down?.45:.70,to=down?1.65:2;
         for(const t of clip.tracks){t.trim(from,to).shift(-from).scale((down?.5:.45)/(to-from));}
@@ -4028,8 +4056,8 @@ window.JLGame = function (o) {
       mark('speech bubble'); const x = c.getContext('2d'); x.clearRect(0, 0, 512, 256); let fs = txt.length > 110 ? 24 : txt.length > 60 ? 28 : 34, lines; for (;;) { x.font = '700 ' + fs + 'px Archivo, sans-serif'; lines = []; let l = ''; txt.split(' ').forEach(w => { const n = l ? l + ' ' + w : w; if (x.measureText(n).width > 470 && l) { lines.push(l); l = w; } else l = n; }); if (l) lines.push(l); if (lines.length * fs * 1.2 < 214 || fs < 17) break; fs -= 2; }
       const h = lines.length * fs * 1.2 + 30, y0 = 244 - h; let w = 0; lines.forEach(q => { w = Math.max(w, x.measureText(q).width); }); w = Math.min(500, w + 36); x.fillStyle = '#10110E'; x.fillRect(256 - w / 2 - 4, y0 - 4, w + 8, h + 8); x.fillStyle = '#ffffe1'; x.fillRect(256 - w / 2, y0, w, h); x.fillStyle = '#10110E'; x.textAlign = 'center'; x.textBaseline = 'middle'; lines.forEach((q, k) => x.fillText(q, 256, y0 + 15 + fs * .6 + k * fs * 1.2,470)); t.needsUpdate = true; s.visible = true; s.until = performance.now() + 3500 + txt.length * 70; }; return s; };
   /* JILROCK.EXE: owner's own low-poly model (Shift05.glb, 17 bones) with its own Idle/Walk/Dialogue + Mixamo sit retargeted (src/conv3.html) */
-  const loadNpc = () => Promise.all([new Promise((ok, no) => new T.GLTFLoader().load(o.base + 'jilrock.glb', ok, null, no)), fetch(o.base + 'jr_sit.json').then(r => r.json()),
-    fetch(o.base+'jr_gestures.json').then(r=>r.json()).catch(()=>({}))]).then(([gl, SJ, gestures]) => { if (!alive) return; const g = gl.scene, grp = new T.Group();
+  const loadNpc = () => Promise.all([loadModel('jilrock.glb'), fileData(o.base + 'jr_sit.json').then(r => r.json()),
+    fileData(o.base+'jr_gestures.json').then(r=>r.json()).catch(()=>({}))]).then(([gl, SJ, gestures]) => { if (!alive) return; const g = gl.scene, grp = new T.Group();
     g.traverse(m => { if (m.isMesh) { m.frustumCulled = false; const mp = m.material.map; if (mp) { mp.magFilter = T.LinearFilter; mp.minFilter = T.LinearMipmapLinearFilter; mp.needsUpdate = true; } m.material = new T.MeshBasicMaterial({ map: mp, skinning: true }); } });
     const mx = new T.AnimationMixer(g), a = {}, byN = n => gl.animations.find(c => c.name === n);
     const clips={};
@@ -4445,7 +4473,7 @@ const covered=(g,newer)=>{
   const tchk = e => { if (![...e.touches].some(t => t.target === cv)) relAll(); }; on(window, 'touchend', tchk, { passive: true }); on(window, 'touchcancel', tchk, { passive: true }); on(window, 'blur', relAll); on(document, 'visibilitychange', relAll);
   if (DESK) { btn.style.bottom = 'auto'; btn.style.top = '64%'; }
   { let okF = true; try { const c = document.createElement('canvas'); c.width = c.height = 24; const x = c.getContext('2d', { willReadFrequently: true }); x.font = '18px sans-serif'; x.fillStyle = '#000'; x.textBaseline = 'top'; x.fillText(String.fromCodePoint(127468, 127466), 0, 2); const p = x.getImageData(0, 0, 24, 24).data; okF = false; for (let k = 0; k < p.length; k += 4) if (p[k + 3] > 80 && (Math.abs(p[k] - p[k + 1]) > 40 || Math.abs(p[k + 1] - p[k + 2]) > 40)) { okF = true; break; } } catch (e) {}
-    if ((!okF || window.JL_FLAGS) && window.FontFace) new FontFace('JLFlags', 'url(' + o.base + 'flags.woff2)', { unicodeRange: 'U+1F1E6-1F1FF' }).load().then(f => { if (!alive) return; document.fonts.add(f); FLF = 'JLFlags, '; for (const el of [clog, chist, hud]) el.style.fontFamily = 'JLFlags, Archivo, sans-serif';
+    if ((!okF || window.JL_FLAGS) && window.FontFace) new FontFace('JLFlags', 'url(' + o.base + 'flags.woff2)' + (mirror?', url('+mirror+'flags.woff2)':''), { unicodeRange: 'U+1F1E6-1F1FF' }).load().then(f => { if (!alive) return; document.fonts.add(f); FLF = 'JLFlags, '; for (const el of [clog, chist, hud]) el.style.fontFamily = 'JLFlags, Archivo, sans-serif';
       if (me._q) { disposeLabel(me._tag); me._tag = label(nk(me._q), '#fff'); me.add(me._tag); } OTH.forEach(p => { if (p.q && p.tag) { disposeLabel(p.tag); p.tag = label(nk(p.q), '#fff'); p.grp.add(p.tag); } }); }).catch(() => {}); }
   const kk = e => /^Key[A-Z]$/.test(e.code || '') ? e.code.slice(3).toLowerCase() : (e.key || '').toLowerCase();
   let looked = false; const lkHint = document.createElement('div'); lkHint.textContent = 'HOLD A MOUSE BUTTON AND DRAG TO LOOK AROUND'; lkHint.style.cssText = 'position:absolute;left:50%;top:64px;transform:translateX(-50%);z-index:4;display:none;padding:6px 12px;background:#ffffe1;color:#10110E;border:1.5px solid #10110E;font:700 12px Archivo,sans-serif;white-space:nowrap;pointer-events:none'; box.appendChild(lkHint);
@@ -4489,7 +4517,7 @@ const covered=(g,newer)=>{
   photoPose.textContent=poseName();photoTake.textContent=takeName();
   const photoID=()=>LV?me._id:'solo';
   function loadPortraits(){
-    if(!portraitLoad)portraitLoad=fetch(o.base+'photo_poses.json').then(r=>{if(!r.ok)throw Error();return r.json();})
+    if(!portraitLoad)portraitLoad=fileData(o.base+'photo_poses.json').then(r=>{if(!r.ok)throw Error();return r.json();})
       .then(data=>{portraitData=data;return true;}).catch(()=>{portraitLoad=null;return false;});
     return portraitLoad;
   }
@@ -4863,12 +4891,20 @@ const covered=(g,newer)=>{
     pressBusy=true;
     const fail=()=>{pressBusy=false;if(alive)pressRetry.hidden=false;};
     const mk=()=>{if(!alive)return;try{
-      PR=window.JLPress({sc,COL,CAMSOLID,batchGroup,prepareTexture:t=>rd.initTexture(t),base:o.base,CDN,box,ANI,P,PV,PG,NAVY});
+      PR=window.JLPress({sc,COL,CAMSOLID,batchGroup,prepareTexture:t=>rd.initTexture(t),base:o.base,fileData,alternate,CDN,box,ANI,P,PV,PG,NAVY});
       if(!PR.ready)throw Error('PRESS');
       COL.splice(COL.indexOf(guard),1);pressRetry.hidden=true;
     }catch{PR=null;fail();}};
     if(window.JLPress)return mk();
-    const script=document.createElement('script');script.src=o.base+'press.js?v=15';script.onload=mk;script.onerror=fail;document.head.appendChild(script);
+    const script=document.createElement('script');script.src=o.base+'press.js?v=16';script.onload=mk;
+    script.onerror=()=>{
+      const next=alternate(script.src);
+      if(!alive||!next)return fail();
+      const retry=document.createElement('script');
+      retry.src=next;retry.onload=mk;retry.onerror=fail;
+      document.head.appendChild(retry);
+    };
+    document.head.appendChild(script);
   };
   const pressRetry=tool('Retry PRESS',()=>{pressRetry.hidden=true;loadPress();});pressRetry.hidden=true;loadPress();
   sc.children.forEach(root => { if (root.userData.noOcl || root === me || root === staticW || root === staticP || root.isPoints || root.isLine || root.isLineSegments || PLM.indexOf(root) >= 0 || GL.m.indexOf(root) >= 0) return; const bb = new T.Box3().setFromObject(root); if (bb.isEmpty() || bb.max.y < .1 || (outside(root) && !root.userData.occ)) return;
