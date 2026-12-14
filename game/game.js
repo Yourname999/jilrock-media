@@ -3342,6 +3342,36 @@ window.JLGame = function (o) {
     boardStand.add(deck);deck.position.set(0,1.96,0);deck.rotation.set(-1.28,0,.29,'YZX');deck.scale.setScalar(1.52);
   };
   rack();
+  // The holder is independent of avatar culling, visibility and pose batching.
+  let guitarOwner=null,guitarWait=0,resumeGuitar=false;
+  const guitarSign=new T.Group(),guitarCard=ctex(512,216,()=>{});
+  guitarSign.visible=false;guitarSign.position.set(guitarCenter[0],.804,guitarCenter[1]);
+  guitarSign.rotation.y=-Math.PI/2;
+  slab(guitarSign,INK,0,.012,0,.94,.024,.24);
+  slab(guitarSign,0x858580,0,.228,0,1.02,.43,.044);
+  const signFace=new T.Mesh(new T.PlaneGeometry(1.02,.43),new T.MeshBasicMaterial({map:guitarCard}));
+  signFace.position.set(0,.228,.023);guitarSign.add(signFace);sc.add(guitarSign);
+  const holderTip=document.createElement('div');
+  holderTip.setAttribute('role','status');holderTip.hidden=true;
+  holderTip.style.cssText='position:absolute;pointer-events:none;z-index:10;left:50%;transform:translateX(-50%);bottom:calc(72px + env(safe-area-inset-bottom));background:#060960;color:white;border:1px solid #fff;box-shadow:2px 2px #111;padding:6px 9px;text-align:center;font:bold 12px Tahoma,Arial,sans-serif;max-width:calc(100% - 150px);overflow-wrap:anywhere';
+  box.appendChild(holderTip);
+  const showHolder=who=>{
+    guitarSign.visible=!!who;
+    holderTip.textContent=who?'GUITAR IN USE · '+who.nick:'';
+    if(!who)holderTip.hidden=true;
+    if(!who)return;
+    const c=guitarCard.image.getContext('2d');
+    c.fillStyle='#111';c.fillRect(0,0,512,216);
+    c.fillStyle='#fff';c.fillRect(4,4,500,204);
+    c.fillStyle='#818180';c.fillRect(10,10,494,198);
+    c.fillStyle='#d6d6cb';c.fillRect(10,10,488,192);
+    c.fillStyle='#060960';c.fillRect(17,17,474,72);
+    c.fillStyle='#d3ff32';c.fillRect(37,38,29,29);
+    c.font='bold 44px Tahoma,Arial';c.fillStyle='#fff';c.textAlign='left';c.textBaseline='middle';
+    c.fillText('IN USE',85,56);
+    c.fillStyle='#111';c.textAlign='center';c.font='900 64px Archivo,Arial';
+    c.fillText(who.nick,254,147,451);guitarCard.needsUpdate=true;
+  };
   const pads=document.createElement('div');
   const gearStyle=document.createElement('style');
   gearStyle.textContent=`
@@ -3462,7 +3492,7 @@ window.JLGame = function (o) {
         await actx.resume();
       }
       const buffer=await ready;
-      if(seq!==hits[i]||!alive||guitarMuted||document.hidden||(player?OTH.get(player.q.id)!==player:
+      if(seq!==hits[i]||!alive||guitarMuted||document.hidden||(player?!player.guitar||OTH.get(player.q.id)!==player:
         gear!=='guitar'||id!==chordRequest))return;
       if(!buffer)throw Error('missing sample');
       for(const v of voices)if(v.player===player&&v.note===i&&!v.fading){
@@ -3677,7 +3707,7 @@ window.JLGame = function (o) {
     if(!gear)return;
     if(gear==='guitar'){
       silenceGuitar();localLayer=null;
-
+      if(LV&&guitarOwner?.id===me._id)raw({t:'guitar',op:'return'});
       fretLight.visible=false;
     }
     if(gear==='board'){meter.hidden=true;trickBar.hidden=true;vx=vz=0;hint.style.top=hint.style.bottom='';hint.hidden=true;}
@@ -3687,7 +3717,7 @@ window.JLGame = function (o) {
     pads.hidden=true;db.hidden=DESK;rack();
     if(LV)sendPose(true);
   };
-  const takeGear=k=>{
+  const takeGear=(k,granted=false)=>{
     if(gear==='board'){
       if(skate.grind)balanceMode();
       skate.stopping=true;skate.manual=skate.manualQueued=skate.press=skate.lockEdge=false;
@@ -3695,6 +3725,14 @@ window.JLGame = function (o) {
     }
     if(gear){releaseGear();return;}
     if(!gearRoot||k==='guitar'&&!gearReady||RN||seat||pendingSeat||air||falling)return;
+    if(k==='guitar'&&o.net&&!granted){
+      if(!LV||guitarOwner||guitarWait)return;
+      // Order the latest position before the request. Wait for the room's
+      // decision before attaching the guitar or enabling its sound and keys.
+      stopDance();warmGuitar();sendPose(true);
+      guitarWait=setTimeout(()=>{guitarWait=0;raw({t:'guitar',op:'return'});},6000);
+      raw({t:'guitar',op:'take'});return;
+    }
     stopDance();dWant=false;emote=null;if(k==='board')vx=vz=0;db.hidden=true;gear=k;lkShow();if(k==='board')primeBoardAudio();
     if(k==='guitar'){
       if(!DESK)jb.style.bottom='calc(194px + env(safe-area-inset-bottom))';
@@ -3716,6 +3754,28 @@ window.JLGame = function (o) {
       hint.style.top='calc(86px + env(safe-area-inset-top))';hint.style.bottom='auto';
       note(DESK?'SHIFT PUSH · S BRAKE · SPACE → Z/X/C · V GRAB':'↑ PUSH · ↓ BRAKE · JUMP → TRICK');
     }
+  };
+  const syncGuitar=(owner,rejoined=false)=>{
+    const requested=!!guitarWait;
+    clearTimeout(guitarWait);guitarWait=0;
+    guitarOwner=owner||null;showHolder(guitarOwner);
+    for(const [id,p] of OTH){
+      const playing=id===owner?.id;
+      if(p.guitar&&!playing){
+        p.heldNotes?.clear();p.strumUntil=0;
+        if(p.hits)p.hits.fill(0);
+        for(const v of voices)if(v.player===p)fadeVoice(v,0,.045);
+      }
+      p.guitar=playing;
+    }
+    if(!owner||owner.id!==me._id){
+      if(gear==='guitar')releaseGear();
+      if(owner)warmGuitar();
+      return;
+    }
+    if(gear==='guitar')return;
+    if(!gear&&(rejoined||(requested&&secIn&&!chatOn&&!photoOpen&&Math.hypot(me.position.x-guitarCenter[0],me.position.z)<2.1)))takeGear('guitar',true);
+    if(gear!=='guitar')raw({t:'guitar',op:'return'});
   };
   const loadGear=async g=>{
     gearRoot=g;
@@ -3995,13 +4055,15 @@ window.JLGame = function (o) {
       .catch(() => { clearTimeout(hang); if (gen !== qGen || !alive) return; if (qFail >= 2) qShow('OFFLINE · TAP TO RETRY', 1); retry(backoff()); }); };
   const wsOpen = url => {
     try { ws = new WebSocket(url); } catch (e) { ws = null; retry(backoff()); return; } const sock = ws;
-    const hello=setTimeout(()=>{if(ws===sock&&!LV)sock.close();},10000);sock.onopen = () => { if (ws !== sock) return; sock.send(JSON.stringify({ t: 'hi', nick: myNick })); };
+    const hello=setTimeout(()=>{if(ws===sock&&!LV)sock.close();},10000);sock.onopen = () => { if (ws !== sock) return; sock.send(JSON.stringify({ t: 'hi', nick: myNick, guitarV:1, resumeGuitar })); };
     sock.onmessage = e => { if(ws!==sock||!alive)return; let m; try { m = JSON.parse(e.data); } catch (x) { return; }
       if(m.t==='tally'){paintLog(m);return;}
       if(m.t==='clock'){skew=m.serverNow-(Date.now()+m.sent)/2;nextRoute=m.routeId;return;}
       if(m.lb)boards[m.routeId]=m.lb;if(m.t==='route'){nextRoute=m.routeId;return;}
+      if(m.t==='guitar'){syncGuitar(m.owner);return;}
       if(m.t==='rename'){
         if(!m.ok)return note('NAME TAKEN OR INVALID');
+        if(guitarOwner?.id===m.id){guitarOwner.nick=m.nick;showHolder(guitarOwner);}
         if(m.id===me._id){saveNick(m.nick);me._nick=me._q.nick=m.nick;disposeLabel(me._tag);me.add(me._tag=label(nk(me._q),'#fff'));hideNick();}
         else{const p=OTH.get(m.id);if(p){p.nick=p.q.nick=m.nick;disposeLabel(p.tag);p.grp.add(p.tag=label(nk(p.q),'#fff'));}}return;
       }
@@ -4031,7 +4093,7 @@ window.JLGame = function (o) {
         if(!RN&&me.position.y<.1)switchRoute(nextRoute);
         if(seat||pendingSeat)cancelSeat();seats=m.seats;if(m.booth)syncPortrait(m.booth);syncMusic(m.music);raw({t:'clock',sent:Date.now()});
         if(/^GUEST_/.test(m.nick)){if(myNick)showNick();saveNick('');}else if(!m.admin)saveNick(m.nick);
- if (m.npc) npcT = m.npc; if(m.tally)paintLog(m.tally);if (m.tags){drawTags(m.tags);paintLog({marks:m.tags.length});} if (body) body.color.copy(tint(m)); if (m.lb&&m.routeId===routeId) { LB = m.lb; drawLb(); } if (me._tag) disposeLabel(me._tag); me._q = { nick: m.nick, cc: m.cc, st: m.st }; me._tag = label(nk(m), ncol(m)); me._admin = m.admin; me.add(me._tag); me._nick = m.nick; me._id = m.id; me._hue = m.hue; if (!me._bub) { me._bub = bubble(); me.add(me._bub); } m.all.forEach(addOther); qShow(''); setLive(true); onl(); sendPose(true); }
+ if (m.npc) npcT = m.npc; if(m.tally)paintLog(m.tally);if (m.tags){drawTags(m.tags);paintLog({marks:m.tags.length});} if (body) body.color.copy(tint(m)); if (m.lb&&m.routeId===routeId) { LB = m.lb; drawLb(); } if (me._tag) disposeLabel(me._tag); me._q = { nick: m.nick, cc: m.cc, st: m.st }; me._tag = label(nk(m), ncol(m)); me._admin = m.admin; me.add(me._tag); me._nick = m.nick; me._id = m.id; me._hue = m.hue; if (!me._bub) { me._bub = bubble(); me.add(me._bub); } m.all.forEach(addOther); qShow(''); setLive(true); syncGuitar(m.guitarOwner,resumeGuitar);resumeGuitar=false;onl();sendPose(true); }
       else if (m.t === 'n') { npcT=m; if(chatOn&&toNpc&&Math.hypot(me.position.x-m.x,me.position.z-m.z)>=9)closeChat(); } else if (m.t === 'c') { if (m.npc) { if(m.replyTo===me._id){finishQuestion(m);if(m.follow&&chatOn&&toNpc)closeChat();} typing(0); line('JILROCK.EXE', '#5CFF3B', m.m); if (NPC) NPC.bub.say(m.m); } else { line(nk(m.id === me._id && me._q ? me._q : (OTH.get(m.id) || {}).q || m), '#fff', m.m); if(m.pose)pose(m.pose);if(m.gesture)gesture(m.id);const sp = m.id === me._id ? me._bub : (OTH.get(m.id) || {}).bub; if (sp) sp.say(m.m); } } else if(m.t==='retry')finishQuestion(m);else if (m.t === 'ty') typing(m.on); else if (m.t === 'gh') onGhosts(m.g || []); else if (m.t === 'lb') { LB = m.lb || []; drawLb(); } else if(m.t==='rr'&&m.rulesVersion===2&&pendingRuns.get(m.id)===m.routeId){
         pendingRuns.delete(m.id);if(m.best){try{localStorage.setItem('jl-best:v2:'+m.routeId,String(m.ms));}catch{}if(routeId===m.routeId){myBest=m.ms;hudDraw();}}
         note(fmt(m.ms)+(m.rank?' · #'+m.rank:''));
@@ -4039,7 +4101,10 @@ window.JLGame = function (o) {
       else if (m.t === 'st') { if (m.id === me._id && me._q) { me._q.st = 1; disposeLabel(me._tag); me._tag = label(nk(me._q), '#fff'); me.add(me._tag); } else { const p = OTH.get(m.id); if (p && p.q) { p.q.st = 1; disposeLabel(p.tag); p.tag = label(nk(p.q), '#fff'); p.grp.add(p.tag); } } }
       else if (m.t === 'in') addOther(m); else if (m.t === 'out') dropOther(m.id);
       else if(m.t==='p')pose(m);};
-    sock.onclose = e => {clearTimeout(hello); if (ws !== sock) return; ws = null;abortRun();cancelSeat();stopPortrait();portraits.people=[];seats=[null,null,null,null];failDraft(); [...OTH.keys()].forEach(dropOther); setLive(false); onl(); if (!alive) return; if (e && e.code === 4001) { qShow('OPEN IN ANOTHER TAB · TAP TO PLAY HERE', 1); return; } retry(backoff()); }; };
+    sock.onclose = e => {clearTimeout(hello); if (ws !== sock) return; ws = null;abortRun();cancelSeat();stopPortrait();portraits.people=[];seats=[null,null,null,null];failDraft(); [...OTH.keys()].forEach(dropOther); setLive(false); onl(); if (!alive) return;
+      resumeGuitar=gear==='guitar'&&e?.code!==4001;
+      syncGuitar(null);
+      if (e && e.code === 4001) { qShow('OPEN IN ANOTHER TAB · TAP TO PLAY HERE', 1); return; } retry(backoff()); }; };
 
   /* ---------- resident character, speech, dialogs ---------- */
   let NPC = null, npcT = { x: 0, z: 15, r: 0, s: 0, a: 'idle' }, noteT = 0;
@@ -4412,7 +4477,7 @@ const covered=(g,newer)=>{
     if(PR?.inside)return null;if(seat)return 'sofa';
     if(gearRoot&&!air&&!falling&&!pendingSeat&&me.position.y<.3){
       const close=g=>{const [x,z]=g===stand?guitarCenter:boardCenter;return Math.hypot(x-me.position.x,z-me.position.z)<1.85};
-      if(gearReady&&secIn&&close(stand))return 'guitar';
+      if(gearReady&&secIn&&close(stand)&&(!o.net||LV)&&!guitarOwner&&!guitarWait)return 'guitar';
       if(!secIn&&close(boardStand))return 'board';
     }
     if(secIn)return null;
@@ -4979,7 +5044,8 @@ const covered=(g,newer)=>{
     for (let k = 0; k < PUSH.length; k++) {
       const p = PUSH[k], dx = p.bx + p.ox - me.position.x, dz = p.bz + p.oz - me.position.z, d = Math.hypot(dx, dz);
       if(p.item){
-        p.ring.visible=p.glow.visible=gear!==p.item;
+        if(p.item==='guitar')stand.visible=!guitarOwner&&(!o.net||LV);
+        p.ring.visible=p.glow.visible=gear!==p.item&&p.g.visible;
         if(!p.glow.visible)continue;
         p.ring.material.opacity=.72+.22*Math.sin(tm*3);
         p.glow.material.opacity=.66+.14*Math.sin(tm*3);
@@ -5138,6 +5204,15 @@ const covered=(g,newer)=>{
     { const ly = tgt.y + (gear==='board'?.01+.19*skate.camera.walk:.2) - cam.position.y, lh = Math.max(.01, Math.hypot(tgt.x - cam.position.x, tgt.z - cam.position.z)), la = Math.min(1.45, Math.atan2(ly, lh) + up); cam.lookAt(cam.position.x + (tgt.x - cam.position.x) / lh, cam.position.y + Math.tan(la), cam.position.z + (tgt.z - cam.position.z) / lh); }
     if(gear==='board')cam.rotateZ(skate.camera.bank);
     me.visible = dist > 1.5;
+    if(guitarSign.visible){
+      const dx=guitarCenter[0]-me.position.x,dz=guitarCenter[1]-me.position.z;
+      const ax=cam.position.x-me.position.x,az=cam.position.z-me.position.z;
+      // Swivel the placard towards the camera. If the visitor is directly
+      // in front of it, also show its text outside their silhouette.
+      guitarSign.rotation.y=Math.atan2(ax-dx,az-dz);
+      const blocks=me.visible&&ax*dx+az*dz<=0&&Math.abs(ax*dz-az*dx)<.78*Math.hypot(ax,az);
+      holderTip.hidden=gear==='guitar'||!secIn||chatOn||photoOpen||!blocks||dx*dx+dz*dz>4.5;
+    }
     /* snow */
     for (let k = 0; k < SN; k++) { const i = k * 3; sp[i + 1] -= sv[k] * dt; sp[i] += Math.sin(tm * .7 + k) * dt * .25; if (sp[i + 1] < 0) sp[i + 1] += 20;
       let dx = sp[i] - cam.position.x, dz = sp[i + 2] - cam.position.z; if (dx > 22) sp[i] -= 44; else if (dx < -22) sp[i] += 44; if (dz > 22) sp[i + 2] -= 44; else if (dz < -22) sp[i + 2] += 44; }
@@ -5209,6 +5284,6 @@ const covered=(g,newer)=>{
     cullPeople();
     if (DG.on) { const tB = performance.now(); rd.render(sc, cam); dgFrame(now, tA, tB, performance.now()); } else rd.render(sc, cam); if(burst&&!photoOpen)captureFrame(now); };
   requestAnimationFrame(loop);
-  if (o.debug) o.debug({ DG,course,route:()=>routeId,exitX, dgToggle, gpu: GPUN, weak: WEAK, me, cam, P, rd, gv, vidMesh, VP, sit: () => btn.onclick(), state: () => ({ archive:fork.inside,studio:posing,people:portraits.people,counts,photoOpen,gear,gearReady,activeChord,roll,skating:gear==='board'?{...skate}:null,running:!!RN,secIn,seat: seat ? seat.ph : '', route: ROUTE_N, chat: [...clog.children].map(d => d.textContent), oair: [...OTH.values()].map(p => p.air), motion:npcT.motion, npc: NPC && [+NPC.grp.position.x.toFixed(1), +NPC.grp.position.z.toFixed(1), npcT.a], tags: WF.tags.map(g => g.s), nick: me._nick, others: [...OTH.values()].map(p => [+p.grp.position.x.toFixed(1), +p.grp.position.z.toFixed(1)]), air, x: me.position.x, y: me.position.y, z: me.position.z, spd, yaw, ready, wireOn, musicOn, falling, near: near && (near.w ? near.w.t : near), dance, dW, odance: [...OTH.values()].map(p => [p.dn, +(p.dw || 0).toFixed(2)]), art: artNear && artNear.w.k, vidOn: !!(cur && cur.mesh.visible), pool: VP.map(q => [q.art && q.art.w.k, q.v.readyState]), w }), set: (a, b) => { jx = a; jy = b; }, plats: () => COL.filter(c => c[5] != null).map(c => c.slice()), tp: (x, y, z) => { me.position.set(x, y, z); vx = vz = 0; air = false; jvy = 0; falling = false; }, dance: startDance, npcAct: (a2, sp, x, z, r) => { npcT = { x: x == null ? npcT.x : x, z: z == null ? npcT.z : z, r: r == null ? npcT.r : r, s: sp || 0, a: a2 }; }, look: (a, b) => { yaw = a; if (b != null) pitch = b; }, setWire, setMusic, respawn, npcSay: t => { if (NPC) NPC.bub.say(t); }, kick: () => { PUSH.forEach(p => { p.vx = 4; p.vz = -3; p.vy = 2; p.sp = 8; }); } });
-  return () => { alive=false;[...OTH.keys()].forEach(dropOther);clearTimeout(boothWait);photoStage.remove();photoStyle.remove();box.classList.remove('jl-posing');photoTarget?.dispose();photoBox.remove();burst=null;dampStrings(true);pads.remove();meter.remove();trickBar.remove();qGen++;clearTimeout(qT);clearInterval(tyT);clearInterval(clockTimer);clearTimeout(draftTimer);tools.remove();lkHint.remove();if (PR) PR.dispose(); db.remove(); fsb.remove(); fsx.remove(); hud.remove(); if (gt) gt.style.display = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} pad.remove(); dlg.remove(); clog.remove(); cbtn.remove(); clearTimeout(questionPendingTimer);panel.remove();cbar.remove(); chist.remove(); if (npill) npill.remove();  clearTimeout(noteT); if (ws) try { ws.close(); } catch (e) {} clearTimeout(respT); setMusic(false); if (actx) try { actx.close(); } catch (e) {} wbtn.remove(); btn2.remove(); errBox.remove(); offs.forEach(f => f()); if (gv) { VP.forEach(q => { q.v.pause(); q.v.removeAttribute('src'); q.v.load(); }); } VP.forEach(q => q.tex.dispose()); cache.forEach(c=>sc.add(c.staticP,c.dynamicP));sc.traverse(m => { try { if (m.geometry) m.geometry.dispose(); (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach(q => { if (q.map && q.map.dispose) q.map.dispose(); q.dispose(); }); } catch (e) {} }); rd.dispose(); try { rd.forceContextLoss(); } catch (e) {} };
+  if (o.debug) o.debug({ DG,course,route:()=>routeId,exitX, dgToggle, gpu: GPUN, weak: WEAK, me, cam, P, rd, gv, vidMesh, VP, sit: () => btn.onclick(), state: () => ({ archive:fork.inside,studio:posing,people:portraits.people,counts,photoOpen,gear,guitarOwner:guitarOwner?.nick||'',guitarOnStand:stand.visible&&guitar.parent===stand,guitarSign:guitarSign.visible,gearReady,activeChord,roll,skating:gear==='board'?{...skate}:null,running:!!RN,secIn,seat: seat ? seat.ph : '', route: ROUTE_N, chat: [...clog.children].map(d => d.textContent), oair: [...OTH.values()].map(p => p.air), motion:npcT.motion, npc: NPC && [+NPC.grp.position.x.toFixed(1), +NPC.grp.position.z.toFixed(1), npcT.a], tags: WF.tags.map(g => g.s), nick: me._nick, others: [...OTH.values()].map(p => [+p.grp.position.x.toFixed(1), +p.grp.position.z.toFixed(1)]), air, x: me.position.x, y: me.position.y, z: me.position.z, spd, yaw, ready, wireOn, musicOn, falling, near: near && (near.w ? near.w.t : near), dance, dW, odance: [...OTH.values()].map(p => [p.dn, +(p.dw || 0).toFixed(2)]), art: artNear && artNear.w.k, vidOn: !!(cur && cur.mesh.visible), pool: VP.map(q => [q.art && q.art.w.k, q.v.readyState]), w }), set: (a, b) => { jx = a; jy = b; }, plats: () => COL.filter(c => c[5] != null).map(c => c.slice()), tp: (x, y, z) => { me.position.set(x, y, z); vx = vz = 0; air = false; jvy = 0; falling = false; }, dance: startDance, npcAct: (a2, sp, x, z, r) => { npcT = { x: x == null ? npcT.x : x, z: z == null ? npcT.z : z, r: r == null ? npcT.r : r, s: sp || 0, a: a2 }; }, look: (a, b) => { yaw = a; if (b != null) pitch = b; }, setWire, setMusic, respawn, npcSay: t => { if (NPC) NPC.bub.say(t); }, kick: () => { PUSH.forEach(p => { p.vx = 4; p.vz = -3; p.vy = 2; p.sp = 8; }); } });
+  return () => { alive=false;clearTimeout(guitarWait);holderTip.remove();[...OTH.keys()].forEach(dropOther);clearTimeout(boothWait);photoStage.remove();photoStyle.remove();box.classList.remove('jl-posing');photoTarget?.dispose();photoBox.remove();burst=null;dampStrings(true);pads.remove();meter.remove();trickBar.remove();qGen++;clearTimeout(qT);clearInterval(tyT);clearInterval(clockTimer);clearTimeout(draftTimer);tools.remove();lkHint.remove();if (PR) PR.dispose(); db.remove(); fsb.remove(); fsx.remove(); hud.remove(); if (gt) gt.style.display = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} pad.remove(); dlg.remove(); clog.remove(); cbtn.remove(); clearTimeout(questionPendingTimer);panel.remove();cbar.remove(); chist.remove(); if (npill) npill.remove();  clearTimeout(noteT); if (ws) try { ws.close(); } catch (e) {} clearTimeout(respT); setMusic(false); if (actx) try { actx.close(); } catch (e) {} wbtn.remove(); btn2.remove(); errBox.remove(); offs.forEach(f => f()); if (gv) { VP.forEach(q => { q.v.pause(); q.v.removeAttribute('src'); q.v.load(); }); } VP.forEach(q => q.tex.dispose()); cache.forEach(c=>sc.add(c.staticP,c.dynamicP));sc.traverse(m => { try { if (m.geometry) m.geometry.dispose(); (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach(q => { if (q.map && q.map.dispose) q.map.dispose(); q.dispose(); }); } catch (e) {} }); rd.dispose(); try { rd.forceContextLoss(); } catch (e) {} };
 };
