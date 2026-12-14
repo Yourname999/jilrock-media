@@ -112,6 +112,118 @@ window.JLPress = function (ctx) {
     };
     addNext();
   };
+  // Small physical editions of the projects. The viewing lanes to the five
+  // screens stay open. Build on approach; no second decoder for the model.
+  let toys;
+  function buildEditions(){
+    const ink=bas(0x141622),paper=lam(0xd6d6cb),white=bas(0xeeeeE4),asphalt=lam(0x3a4050),
+      glass=bas(0x1b2c4c),al=lam(0x999fa7),green=lam(0x31d24d),neon=bas(0xc8ff16),
+      red=bas(0xff5047),cream=bas(0xffdc89),blue=bas(0x1433b2);
+    const small=(g,w,h,d,m,x,y,z)=>mesh(new T.BoxGeometry(w,h,d),m,x,y,z,0,g);
+    const flat=(g,w,h,m,x,y,z)=>mesh(new T.PlaneGeometry(w,h),m,x,y,z,0,g);
+    const label=(name,w,h,bg,fg)=>{
+      const mat=new T.MeshBasicMaterial({map:plate(name,w,h,bg,fg)});
+      mats.push(mat);return mat;
+    };
+    const pedestal=(x,z,rot,name,w)=>{
+      const g=add(new T.Group());g.position.set(x,0,z);
+      ebx(w,.82,w,paper,0,.41,0,g);small(g,w+.02,.075,w+.02,ink,0,.046,0);
+      const m=label(name,w*.89,.245,'#EEEEE4','#10110E');
+      for(const side of [0,Math.PI/2,Math.PI,-Math.PI/2])
+        flat(g,w*.89,.245,m,Math.sin(side)*(w*.5+.006),.59,Math.cos(side)*(w*.5+.006)).rotation.y=side;
+      COL.push([x-w/2,x+w/2,z-w/2,z+w/2,.82]);
+      const body=add(new T.Group(),g);
+      body.rotation.y=rot;
+      return body;
+    };
+    const bot=pedestal(29.94,-8.34,-2.04,'PIZZA_DRONE',1.16);
+    const ring=(r,h,m,x,y,z)=>{const a=mesh(new T.CylinderGeometry(r,r,h,24),m,x,y,z,0,bot);a.rotation.x=Math.PI/2;return a;};
+    const casing=mesh(new T.SphereGeometry(.595,28,18),green,0,0,0,0,bot);
+    casing.scale.z=.89;
+    // Flatten the sensor surround against the curved shell. The four
+    // inlaid green ports follow the cross on the actual pizza delivery prop.
+    for(const s of [-1,1]){
+      ring(.562,.042,ink,0,0,s*.178);
+      ring(.55,.013,al,0,0,s*.208);
+      const bezel=ring(.52,.055,green,0,0,s*.264);
+      const face=ring(.492,.014,green,0,0,s*.404);
+      const depth=s*.498;
+      for(const turn of [-1,1])small(bot,.82,.193,.058,ink,0,0,depth).rotation.z=turn*.64;
+      for(const a of [-1,1])for(const b of [-1,1]){
+        const x=a*.335,y=b*.245;
+        ring(.121,.07,ink,x,y,depth);
+        ring(.085,.018,asphalt,x,y,depth+s*.041);
+        ring(.072,.012,green,x,y,depth+s*.055);
+        ring(.014,.014,neon,x-.024,y+.026,depth+s*.068);
+      }
+      ring(.208,.06,ink,0,0,depth+s*.01);
+      ring(.103,.01,glass,0,0,depth+s*.047);
+      ring(.065,.012,ink,0,0,depth+s*.057);
+      ring(.019,.014,white,-.026,.026,depth+s*.067);
+      for(let i=-1;i<2;i++)ring(.012,.02,i===1?red:ink,.437,i*.053,s*.419);
+    }
+    const word=label('DELIVERY',.37,.087,'#22ab47','#ffffff');
+    flat(bot,.37,.087,word,0,.354,.423);
+    for(const s of [-1,1]){small(bot,.037,.19,.045,ink,s*.28,-.53,0);small(bot,.085,.105,.084,al,s*.28,-.601,0);}
+    ebx(.788,.115,.73,white,0,-.668,.04,bot);
+    small(bot,.795,.024,.74,red,0,-.654,.04);
+    small(bot,.12,.049,.015,blue,0,-.665,.416);
+    const town=pedestal(18.65,-16.47,.83,'SHIBUYA_2023',1.36);
+    ebx(1.66,.115,1.45,asphalt,0,0,0,town);small(town,1.59,.049,.67,al,0,.073,-.35);
+    for(let j=0;j<8;j++)small(town,.069,.01,.45,white,-.49+.107*j,.062,.418).rotation.y=-.24;
+    for(const s of [-1,1]){
+      small(town,.29,.008,.018,cream,s*.602,.062,.278);
+      small(town,.31,.18,.47,asphalt,s*.61,.214,-.40);
+      const x=.68*s;
+      small(town,.30,s===1?1.105:.883,.49,glass,x,s===1?.649:.536,-.34);
+      for(let j=0;j<(s===1?6:5);j++){
+        small(town,.31,.015,.51,al,x,.21+.146*j,-.34);
+        for(let k=0;k<3;k++)small(town,.059,.069,.012,(k+j)%3===1?cream:blue,x-.093+.093*k,.28+.146*j,-.088);
+      }
+      const car=add(new T.Group(),town);car.position.set(.604*s,.119,s===1?.488:.136);car.rotation.y=s<0?Math.PI:0;
+      for(const x of [-.071,.071])for(const z of [-.067,.067])small(car,.056,.048,.025,ink,x,-.028,z);
+      small(car,.25,.066,.145,s===1?cream:red,0,.003,0);
+      small(car,.148,.049,.122,glass,-.011,.057,0);
+      small(car,.124,.009,.113,white,-.018,.086,0);
+    }
+    ebx(1.14,1.27,.42,al,0,.734,-.275,town);
+    small(town,1.185,.84,.495,glass,0,.905,-.243);
+    for(let i=0;i<5;i++){
+      small(town,1.195,.026,.508,asphalt,0,.61+.148*i,-.243);
+      for(let j=-1;j<=1;j++)small(town,.016,.076,.092,cream,-.606,.66+.148*i,-.24+j*.15);
+    }
+    small(town,.44,.135,.33,asphalt,.175,1.425,-.27);
+    small(town,.014,.28,.014,ink,.289,1.58,-.221);
+    small(town,.027,.027,.027,red,.289,1.73,-.221);
+    for(let j=0;j<7;j++)small(town,.132,.264,.1,j%2?cream:white,(j-3)*.155,.238,-.052);
+    small(town,1.18,.112,.107,red,0,.414,-.023);
+    flat(town,.52,.10,label('SHIBUYA',.52,.10,'#ff5047','#ffffff'),0,.414,.037);
+    ebx(1.28,.69,.085,ink,0,.869,.059,town);
+    const map=new T.MeshBasicMaterial({color:0x252597});mats.push(map);
+    flat(town,1.22,.627,map,0,.869,.105);
+    ld.load(resolve('press/video/plate-6658.jpg'),t=>{
+      if(!alive){t.dispose();return;}
+      t.encoding=T.sRGBEncoding;t.repeat.set(.285,.295);t.offset.set(.38,.495);t.anisotropy=ANI;
+      texs.push(t);map.color.set(0xffffff);map.map=t;map.needsUpdate=true;
+    });
+    for(const g of [bot,town])ctx.batchGroup?.(g);
+    toys=[bot,town];
+  }
+  function editionsTick(pos){
+    if(!toys)return;
+    const t=Date.now()*.001;
+    for(let i=0;i<2;i++){
+      const g=toys[i],a=g.parent.position;
+      const d=Math.hypot(pos.x-a.x,pos.z-a.z);
+      g.parent.visible=d<24;
+      if(!g.parent.visible)continue;
+      const up=Math.min(1,Math.max(0,(1.52-d)*1.95))*Math.min(1,Math.max(0,(pos.y-.10)*1.9));
+      g.position.y=(i?1.11:1.96)+Math.sin(t*1.62+i)*.06+up*1.95;
+      g.rotation.y=(i?.57:-2.12)+Math.sin(.48*t)*(i?.39:.53)+up*.86;
+      g.rotation.z=i?0:.064*Math.sin(t*1.35);
+    }
+  }
+
   /* ---------- api for game.js ---------- */
   let alive = true, inside = false;
   const holds = (x, z) => x > R.x0 - 1.3 && x < R.x1 + .7 && z > R.z0 - .7 && z < R.z1 + .7;
@@ -124,6 +236,7 @@ window.JLPress = function (ctx) {
     /* every frame: the room is built when the visitor comes near, and the door swings open by itself */
     tick: p => { const dd = Math.hypot(p.x - GD.x, p.z - GD.z); inside=p.x>R.x0&&holds(p.x,p.z);const near=dd<=6||inside;
       if(near&&!failed&&!loading&&!man)load();
+      if(near&&!toys)buildEditions();if(toys)editionsTick(p);
       const hide=!failed||!near;if(retry.hidden!==hide)retry.hidden=hide; return null; },
     debug: { R, GD, WORKS },
     dispose: () => { alive = false;controller.abort();retry.remove(); own.forEach(o => { if (o.parent) o.parent.remove(o); o.traverse && o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); }); mats.forEach(m => m.dispose()); texs.forEach(t => t.dispose()); }
