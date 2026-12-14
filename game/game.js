@@ -191,7 +191,7 @@ window.JLGame = function (o) {
   const boardCenter=[-9.5,-14];
   galleryPlinth(boardCenter,'SKATE.EXE');
   // A quarter circle tangent to the floor and the wall. No cap or grind edge.
-  const coveRadius=1.32,bankStart=HX-coveRadius,coveHalf=2.08,coveLane=coveHalf-.27;
+  const coveRadius=1.65,bankStart=HX-coveRadius,coveHalf=2.08,coveLane=coveHalf-.27;
   const clamp01=x=>Math.max(0,Math.min(1,x));
   const smooth=x=>{x=clamp01(x);return x*x*(3-2*x)};
   function bankY(x,z){
@@ -707,716 +707,1945 @@ window.JLGame = function (o) {
     };
   }
   let localLayer;
-  let gear='',roll=0,heading=0,pushMix=0,gearReady=false,hitTime=0,activeChord='',gearRoot;
+  let gear='',roll=0,heading=0,gearReady=false,hitTime=0,activeChord='',gearRoot;
   const skate={};
-  // Give the rider a point of contact with the floor even at the apex of a trick.
-  const wheelShade=new T.Mesh(new T.PlaneGeometry(.94,1.84),new T.MeshBasicMaterial({
-    map:ctex(64,128,c=>{
-      c.scale(1,2);
-      const falloff=c.createRadialGradient(32,32,0,32,32,32);
-      falloff.addColorStop(0,'rgba(4,3,48,.83)');falloff.addColorStop(.58,'rgba(4,3,48,.47)');
-      falloff.addColorStop(1,'rgba(4,3,48,0)');c.fillStyle=falloff;c.fillRect(0,0,64,64);
-    }),transparent:true,depthWrite:false
-  }));
-  wheelShade.visible=false;sc.add(wheelShade);
-  const resetSkate=()=>Object.assign(skate,{pace:0,rollCycle:0,manualSide:0,lastForward:-1000,neutralBalance:false,vert:null,curve:null,slope:0,bend:0,boost:false,plant:0,stepPhase:0,approach:0,bankLean:0,exitCam:0,camLift:0,inset:0,mountYaw:null,mountView:null,rollbackSpeed:0,stopping:false,charge:0,braking:0,slide:0,popSpeed:6.25,load:0,queued:null,queuedSpin:false,buffer:0,spinPhase:0,reach:0,fromLedge:false,tail:0,manual:false,grind:false,lockEdge:false,bail:0,balance:0,drift:0,blocked:null,airHit:false,turns:1,move:0,phase:0,steer:0,travel:heading,mount:0,off:false,shove:false,flip:false,kick:1,power:0,spin:0,pop:false,landing:0,lead:0,follow:0});
-  const bailDuration=2.28;
-  function loseBoard(impact=false){
-    const k=skate;
-    if(k.bail)return;
-    // Carry a missed landing forward; a wall impact or fall from the cabinet
-    // has its own constraint, so never carry the rider through the obstacle.
-    k.impact=impact;k.airHit=false;
-    k.skid=impact?Math.min(5.2,3.4+.17*roll):
-      k.grind||me.position.y>.05||Math.abs(me.position.x)>bankStart-.45?0:Math.min(5.4,roll*.74);
-    k.fly=Math.min(1,roll/9);k.stopping=false;k.buffer=k.spinPhase=k.load=k.charge=k.slide=k.braking=0;k.spill=k.grind?-1.18:0;k.vert=null;k.curve=null;k.slope=0;
-    k.plant=0;k.bail=.001;k.grind=k.manual=k.lockEdge=k.pop=k.shove=k.flip=false;
-    k.spin=k.balance=k.steer=k.landing=0;k.kick=1;k.lead=0;
-    vx=vz=spd=roll=pushMix=0;trickName.textContent='WIPEOUT';
-  }
-  function leaveEdge(){
-    const k=skate;
-    heading=k.travel=Math.sin(heading)>0?2.19:-2.19;
-    k.grind=false;k.balance=0;air=true;jvy=2.4;
-    vx=Math.sin(heading)*roll;vz=Math.cos(heading)*roll;
-  }
-  function balanceMode(){
-    const k=skate;
-    if(k.rollbackSpeed||k.off||k.stopping||k.mount<1||k.bail)return;
-    if(k.curve){
-      if(['flight','down'].includes(k.curve.mode)){
-        k.curve.manual=!k.curve.manual;
-        trickName.textContent=k.curve.manual?'MANUAL…':'AIR';
+  // Board simulation. SI units; the only ground geometry is the gallery's own
+  // collision list, its taskbar cabinet, and the two wall transitions.
+  const boardPhysics=(()=>{
+    const PI=Math.PI, TAU=PI*2, gravity=24.8, tick=1/180, track=.32, wheel=.053;
+    const cap=(x,lo,hi)=>Math.max(lo,Math.min(hi,x)),wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
+    const damp=(a,b,rate,dt)=>b+(a-b)*Math.exp(-rate*dt);
+    const ledgeHeight=.90, railLine=ledgeZ-.286;
+    const lip=1.48, rollingR=Math.sqrt((coveRadius-wheel)**2-track**2)+wheel;
+    const rim=rollingR*lip, timeToFail=1.81;
+    // Physics events survive multiple substeps in a display frame. Playback
+    // and decoding belong to the audio mixer, never to the physics loop.
+    const hit=(k,name,strength=1)=>{if(k.sounds.length<12)k.sounds.push({name,strength:clamp01(strength),fall:k.fallStyle,hard:name==='loose'&&k.loose.hard});};
+    // A damped angular or linear joint, integrated at the wheel step.
+    function spring(k,key,target,hz,loss,dt){
+      const v=key+'V';
+      k[v]+=dt*(hz*hz*(target-k[key])-2*loss*hz*k[v]);
+      k[key]+=dt*k[v];
+    }
+    // Look up the chord joining the axle centres on the concave surface.
+    // The first wheel reaches the radius while the other is still on the floor.
+    function sample(s){
+      if(s<=-track)return {d:s,y:0,a:0};
+      if(s>=rollingR*Math.asin(track/(coveRadius-wheel))){
+        const a=s/rollingR;
+        return {d:rollingR*Math.sin(a),y:coveRadius-rollingR*Math.cos(a),a};
       }
-      return;
+      let a=0;
+      const d=s<0?s:rollingR*Math.sin(s/rollingR);
+      for(let i=0;i<6;i++){
+        const px=Math.max(0,d+track*Math.cos(a)-wheel*Math.sin(a));
+        a=Math.asin(((coveRadius-wheel)-Math.sqrt((coveRadius-wheel)**2-px*px))/(2*track));
+      }
+      return {a,d,y:track*Math.sin(a)+wheel*(1-Math.cos(a))};
     }
-    if(k.load>0||k.buffer>0){k.queueEdge=!k.queueEdge;return}
-    if(k.vert)return;
-    if(air){k.lockEdge=!k.lockEdge;trickName.textContent=k.lockEdge?'BALANCE…':'OLLIE';return}
-    if(k.grind){leaveEdge();return}
-    if(roll<1&&!k.manual){note('PUSH FIRST');return}
-    k.manual=!k.manual;k.neutralBalance=k.manual;k.balance=k.drift=0;k.kick=1;pushMix=0;
-  }
-  function balanceTick(k,ix,dt){
-    k.drift+=dt;
-    const force=.19+.33*Math.cos(3.25*k.drift)+.21*Math.sin(5.3*k.drift);
-    k.balance+=dt*(k.balance*(.86+.08*Math.min(7,k.drift))+force+ix*1.78);
-    if(Math.abs(k.balance)>=1)loseBoard();
-  }
-  // Wheel centres follow a smaller circle than the concrete. Solve for the chord
-  // between both trucks. At entry only the front axle is on the transition.
-  const truck=.32,wheel=.053,axleRadius=coveRadius-wheel;
-  const rideRadius=Math.sqrt(axleRadius**2-truck**2)+wheel;
-  const launchAngle=1.17,arcEnd=rideRadius*launchAngle;
-  function contactPose(s){
-    if(s<=-truck)return {d:s,y:0,a:0};
-    if(s>=rideRadius*Math.asin(truck/axleRadius)){
-      const a=s/rideRadius;
-      return {d:rideRadius*Math.sin(a),y:coveRadius-rideRadius*Math.cos(a),a};
-    }
-    const d=s<0?s:rideRadius*Math.sin(s/rideRadius);
-    let a=0;
-    for(let i=0;i<5;i++){
-      const front=Math.max(0,d+truck*Math.cos(a)-wheel*Math.sin(a));
-      a=Math.asin((axleRadius-Math.sqrt(axleRadius**2-front**2))/(2*truck));
-    }
-    return {d,y:truck*Math.sin(a)+wheel*(1-Math.cos(a)),a};
-  }
-
-  function enterCove(side,z,s){
-    const k=skate,entry=side*Math.PI/2,angle=Math.atan2(Math.sin(k.travel-entry),Math.cos(k.travel-entry));
-    const lane=z-side*10.5;
-    const dir=Math.abs(angle)>.075?Math.sign(angle):Math.abs(k.steer)>.15?-Math.sign(k.steer):1;
-    // Keep the lens on its approach side even if steering changes the spin direction.
-    const cameraSide=k.approach||dir;
-    k.approach=0;
-    k.curve={side,entry,angle,dir,cameraSide,z,s,pump:k.boost||k.charge>.1,velocity:roll*Math.cos(angle),along:roll*Math.sin(angle),mode:'up',age:0,
-      drift:Math.max(-coveLane-lane,Math.min(coveLane-lane,Math.cos(k.travel)*3.15))};
-    k.entryDouble=!!(k.load&&k.queuedTwice);k.entrySpin=!!(k.load&&k.queuedSpin);k.entryTrick=k.load?k.queued:null;k.kick=1;k.intent=k.slide=k.braking=0;k.plant=pushMix=k.balance=k.exitCam=k.load=k.charge=0;k.manual=false;
-    rideCove(0,performance.now());
-  }
-  function rideCove(dt,now,brake=0){
-    const k=skate,v=k.curve;
-    k.onPath=true;k.lead*=Math.exp(-dt*12);
-    const damp=rate=>1-Math.exp(-rate*dt);
-    // Integrate along the arc, preserving the exact contact point across frame rates.
-    for(let rest=dt;rest>1e-7;){
-      const h=Math.min(1/180,rest);rest-=h;
-      if(v.mode==='flight'){
-        const step=Math.min(h,v.duration-v.age);
-        v.crossSpeed+=(v.input*3.8-v.crossSpeed)*(1-Math.exp(-step*6));
-        v.cross+=step*v.crossSpeed;
-        v.age=Math.min(v.duration,v.age+h);
-        if(v.age>=v.duration){
-          v.mode='down';v.s=arcEnd;v.velocity=-v.launch*.985;
-          k.vert=null;air=false;jvy=0;
+    function startHeading(ideal){
+      // Choose the smallest unobstructed turn from the pickup. This avoids
+      // sending a first push straight into the next sculpture.
+      const {x,z}=me.position;
+      let choice=ideal,best=-1;
+      for(const angle of [0,.19,-.19,.36,-.36,.55,-.55,.8,-.8,1.05,-1.05]){
+        const dir=ideal+angle,dx=Math.sin(dir),dz=Math.cos(dir);
+        let t=.25;
+        for(;t<22;t+=.33){
+          const px=x+t*dx,pz=z+t*dz;
+          if(Math.abs(px)>HX-.45||Math.abs(pz)>HZ-.48)break;
+          if(px>HOLE.x0&&px<HOLE.x1&&pz>HOLE.z0&&pz<HOLE.z1)break;
+          if(COL.some(b=>px>b[0]-.61&&px<b[1]+.61&&pz>b[2]-.61&&pz<b[3]+.61&&b[4]>.1&&(!b[5]||b[5]<1.9)))break;
         }
-        continue;
+        const score=t-12*Math.abs(angle);
+        if(score>best){best=score;choice=dir;}
+        if(angle===0&&t>=17)break;
       }
-      const a=contactPose(v.s).a;
-      // The contact path is parameterised by board travel, not hip travel.
-      // Apply gravity per metre of elevation once, including during slow rollback.
-      const stretch=1+.65*Math.sin(a);
-      v.velocity-=h*(13.8*Math.sin(a)+.6*Math.sign(v.velocity))/stretch;
-      if(brake>.15&&v.velocity>0)v.velocity=Math.max(0,v.velocity-16*h*brake);
-      if(v.mode==='up'&&v.velocity<=0){v.mode='reverse';v.velocity=-.35;}
-      v.s+=h*v.velocity/stretch;
-      if(v.s>=arcEnd){
-        v.s=arcEnd;v.launch=v.velocity;
-        if(v.launch<3.85){v.mode='reverse';v.velocity=-.6;continue}
-        v.mode='flight';v.speed=Math.min(9.15,v.launch*.93+(v.pump?1.32:0));
-        v.gravity=15.8;v.duration=2*v.speed/v.gravity;
-        v.input=0;v.cross=0;v.crossSpeed=0;v.outSpeed=2.85+.12*v.speed;
-        air=k.pop=true;jvy=v.speed;k.vert=v;
-        k.turns=1;k.move=k.phase=k.spin=k.spinPhase=k.landing=0;k.flip=k.shove=k.lockEdge=false;
-        trickName.textContent='AIR';
-        if(k.entryTrick){jump(k.entryTrick);if(k.entryDouble)jump(k.entryTrick);k.entryTrick=null;}
-        if(k.entrySpin){jump('spin');k.entrySpin=false;}
+      return choice;
+    }
+    function reset(speed=0,face=heading,mounted=false){
+      const p=me.position;
+      Object.assign(skate,{
+        x:p.x,y:p.y,z:p.z,dx:speed*Math.sin(face),dz:speed*Math.cos(face),vy:0,
+        time:0,acc:0,mount:mounted?1:0,stopping:false,off:false,drive:0,
+        pivot:mounted?0:wrap((me.rotation.y||0)-face),turnIn:mounted?1:0,
+        speed,travel:face,yaw:face,yawRate:0,steer:0,lean:0,stance:0,plant:0,
+        trucks:0,trucksV:0,loadBias:0,loadBiasV:0,settle:0,settleV:0,rollAngle:0,rollAngleV:0,
+        airborneLean:0,airborneLeanV:0,winding:0,windingV:0,preload:0,preloadV:0,
+        landVel:0,ankle:0,ankleV:0,catchT:0,impactAge:0,fallStyle:0,missAxis:0,
+        push:null,kick:1,plough:0,skid:0,skidV:0,dragFoot:0,carve:0,carveV:0,
+        sounds:[],compress:0,compressV:0,stepForce:0,pushAge:10,
+        rollBias:0,rollBiasV:0,airHold:false,grab:0,grip:0,gripV:0,
+        yawSlip:0,heelTurn:0,impulseSide:1,armDrift:0,armDriftV:0,
+        contact:0,rideLoad:0,rideLoadV:0,
+        footZ:-.12,footX:-.31,footH:0,stride:0,brake:0,stepPhase:0,
+        pop:false,phase:0,airAge:0,charge:0,load:0,press:false,armed:false,buffer:0,
+        impulse:0,h0:0,lockEdge:false,queuedMove:'',queuedSpin:false,
+        flip:false,shove:false,spin:0,spinPhase:0,move:0,turns:1,trickW:0,spinW:0,catch:0,
+        grind:false,slide:0,truckLoad:0,truckLoadV:0,manual:false,balance:0,torque:0,tail:0,tailV:0,balanceAge:0,neutral:false,
+        curve:null,vert:null,slope:0,onPath:false,wall:0,landing:0,impact:0,approach:0,
+        bail:0,bailType:"",fall:0,fallV:0,recovery:0,crashSpeed:0,crashSide:1,lastForward:-1000,
+        camera:null,loose:null,glance:null,missed:false,retreat:false,flatHeight:p.y,manualQueued:false,exit:0,blocked:0,show:''
+      });
+      roll=spd=speed;heading=face;air=false;jvy=0;vx=skate.dx;vz=skate.dz;
+    }
+    const held=()=>!!keys[' ']||jumpId!==null;
+    const canMove=k=>gear==='board'&&k.mount===1&&!k.bail&&!k.off&&!k.stopping&&!falling;
+    function clearTrick(k){
+      k.flip=k.shove=false;k.move=k.spin=k.spinPhase=k.spinW=k.trickW=k.catch=0;k.turns=1;
+    }
+    function trick(k,what){
+      if(what==='spin'){
+        if(k.spin&&!k.spinDone)return;
+        if(k.spinDone)k.spin=0;k.spinDone=false;
+        k.spin=k.steer>.1?-1:k.steer<-.1?1:k.curve?.turn||1;
+        // Angular impulse. Tucking changes the speed of rotation.
+        k.spinW=1.76;k.spinPhase=0;
+      }else if(!k.shove&&!k.flip){
+        k.flip=what==='flip';k.shove=what==='shove';
+        k.trickW=k.flip?2.86:3.1;k.move=0;k.turns=1;
+      }else if(k.move<.56&&k.turns===1&&what===(k.flip?'flip':'shove')){
+        k.turns=2;k.trickW=4.3;
       }
-      if(v.s<=-truck){v.s=-truck;break}
     }
-    const flight=v.mode==='flight',down=v.mode==='down',back=v.mode==='reverse';
-    const pose=contactPose(v.s),t=flight?v.age/v.duration:down?1:0;
-    const turn=smooth((t-.115)/.77),reach=smooth((v.s+truck)/(arcEnd+truck));
-    const x=bankStart+pose.d-(flight?v.outSpeed*v.age*(1-t):0);
-    const y=pose.y+(flight?v.age*(v.speed-.5*v.gravity*v.age):0);
-    const carve=down?(v.guide||0)*smooth(1-reach):0;
-    const laneZ=v.side*10.5,driftZ=v.z+(v.cross||0)+v.drift*(.17*reach+(.66+.17*(1-reach)*2)*smooth(t));
-    const exitZ=driftZ-v.side*.31*carve;
-    me.position.set(v.side*x,y,Math.max(laneZ-coveLane,Math.min(laneZ+coveLane,exitZ)));
-    if(flight)jvy=v.speed-v.gravity*v.age;
-    heading=v.entry+v.angle*(1-reach)*(down?-1:1)+v.dir*Math.PI*turn-.43*carve;
-    k.travel=heading;k.slope=flight?launchAngle*(smooth((t-.695)/.305)-1+smooth(t/.305)):pose.a*(down?1:-1);
-    // Load the legs at the base, extend through launch and draw them in again in flight.
-    const pump=Math.sin(Math.PI*reach);
-    const load=flight?.28+.47*Math.sin(Math.PI*t):.48+.37*pump+.16*reach;
-    k.bend+=(load-k.bend)*damp(17);
-    if(down)k.steer=carve;
-    else k.steer*=Math.exp(-dt*7);
-    roll=spd=Math.hypot(v.velocity,v.along*(1-reach));vx=vz=0;
-    // Keep the approach direction into takeoff. Pan through the apex, never follow the flip.
-    if(lkId===null&&now-lookAt>1650){
-      const approach=.68*smooth((Math.abs(v.velocity)-1.8)/4.1);
-      const pan=flight?.92+.58*smooth((t-.25)/.75):down?1.5:approach+(.24*reach);
-      const view=v.entry-Math.PI+v.angle*(1-reach)*(1-t)+v.cameraSide*pan;
-      yaw=lerpA(yaw,view,damp(10));
-      pitch+=(.19-pitch)*damp(5);
+    function button(what){
+      const k=skate;
+      if(!canMove(k))return;
+      if(what){
+        if(k.pop&&(k.grab<.2||what==='spin'))trick(k,what);
+        else if(k.press||k.curve?.mode==='up'){
+          if(what==='spin')k.queuedSpin=true;else k.queuedMove=what;
+        }else note(DESK?'SPACE TO JUMP · THEN Z / X / C':'JUMP FIRST · THEN TRICK');
+      }else if(k.pop){
+        if(k.vy<0&&k.phase>.79)k.buffer=.14;else k.airHold=true;
+      }else if(k.curve){if(k.curve.mode==='up'){k.curve.pump=true;k.curve.power=.42;}}
+      else {k.press=true;k.load=k.push&&k.push.stage!==2?.124:.088;k.charge=0;}
     }
-    if(v.s<=-truck&&(down||back)){
-      k.curve=null;k.slope=0;k.travel=heading;
-      if(back){k.rollbackSpeed=roll;k.kick=1;}
-      else{
-        k.exitCam=.92;k.exitTurn=v.cameraSide*(Math.PI-1.5)-v.angle-.43*carve;
-        if(v.nextPop&&!v.missed){
-          k.buffer=.14;k.queued=v.nextTrick;k.queuedSpin=v.nextSpin;k.queuedTwice=v.nextDouble;
-          k.queueEdge=false;
+    function balance(){
+      const k=skate;
+      if(!canMove(k))return;
+      if(k.grind){jumpOff(k,false);return;}
+      if(k.pop||k.press||k.curve){k.lockEdge=!k.lockEdge;return;}
+      if(k.speed<.9&&!k.manual){note('PUSH FIRST');return;}
+      if(k.manual)hit(k,'set',.28);k.manual=!k.manual;
+      k.neutral=true;k.torque=k.balanceAge=k.balance=0;withdraw(k);
+    }
+    function runout(k,yaw){
+      const dx=Math.sin(yaw),dz=Math.cos(yaw);
+      for(let t=.18;t<2.48;t+=.18){
+        const x=k.x+t*dx,z=k.z+t*dz;
+        // A tumbling board may be broadside. Test its whole span at a
+        // ramp end, even when the centre has not entered the curve.
+        const ax=Math.abs(x),lane=Math.abs(z-Math.sign(x)*10.5);
+        if(Math.abs(z)>HZ-.54||!secIn&&ax>HX-.54||
+           ax>bankStart-.49&&lane<coveHalf+.55&&
+           (ax>Math.abs(k.x)||lane<Math.abs(k.z-Math.sign(k.x)*10.5)))return t-.18;
+        if(COL.some(a=>{
+          if(a[5]>1.8||a[4]!=null&&a[4]<=.08)return false;
+          // Starting above a lip is legal. Moving away from its face must
+          // not be rejected by the expanded collision box at the first step.
+          if(a[4]<=k.y+.01&&k.z<a[2]&&dz<0)return false;
+          return x>a[0]-.54&&x<a[1]+.54&&z>a[2]-.54&&z<a[3]+.54;
+        }))return t-.18;
+      }
+      return 2.48;
+    }
+    function fail(k,wall=false){
+      if(k.bail)return;
+      const partial=k.spin*TAU*k.spinPhase;
+      const skidAngle=k.missAxis||wrap(partial+k.yaw+k.yawSlip-k.travel);
+      const broadside=Math.sin(skidAngle);
+      const lateral=!wall&&!k.manual&&!k.grind&&Math.abs(broadside)>.564;
+      const sign=k.manual||k.grind?(k.balance<0?-1:1):
+        lateral?-Math.sign(broadside):Math.sign(k.lean||k.steer||1);
+      k.missAxis=0;k.glance=null;
+      k.bailType=wall?'wall':k.manual?'manual':k.grind?'slide':lateral?'twist':'miss';
+      // A missed nose rotates over a shoulder. A slipping rear wheel
+      // throws the rider backwards. Ledge and obstacle impacts have their
+      // own directions and distinct support hands.
+      k.fallStyle=wall?4:k.grind||lateral?3:k.manual&&sign>0?2:1;
+      k.groundHit=false;k.impactAge=0;k.airHold=false;k.grip=k.grab=k.plough=0;
+      k.stepForce=0;k.dragFoot=0;
+      hit(k,'slip',.16+.072*k.speed);
+      k.bail=.001;k.crashSpeed=k.speed;k.crashSide=sign;
+      // Keep the impact heading, including a partly completed rotation.
+      k.yaw+=k.slide+k.skid+k.yawSlip+wrap(partial);k.skid=k.skidV=0;
+      k.travel=wrap(k.travel);
+      let line=(k.grind?k.yaw:k.travel)+sign*(k.fallStyle===1?.73:k.grind?.39:.285),clear=runout(k,line);
+      // Give the loose deck its own stopping distance and favour open floor
+      // for a rebound at a wall. The rider catches up after getting a knee up.
+      if(clear<1.65)for(const turn of [-sign*.52,sign*1.31,-sign*1.31,sign*1.91,-sign*1.91,PI]){
+        const n=runout(k,k.yaw+turn);
+        if(n>clear){clear=n;line=k.yaw+turn;}
+        if(clear>=2.1)break;
+      }
+      const distance=Math.min(clear,(k.y>.2?1.72:1.23)+.083*k.speed+(wall?.26:.32));
+      const kick=k.fallStyle===2?1.29:k.fallStyle===1?.92:.55;
+      k.loose={x:k.x,z:k.z,y:k.y,vy:k.y>.20?-.16:1.74+kick+Math.min(.52,k.speed*.05),ux:Math.sin(line),uz:Math.cos(line),
+        v:Math.sqrt(2*(k.y>.20?22:14.4)*distance),drag:k.y>.20?22:14.4,drop:0,tip:k.rollAngle,
+        tiltSpeed:1.5+kick,spin:sign*(1.21+.14*k.speed),roll:0,angular:sign*(3.56+kick),angle:0,bounces:0};
+      k.truckLoad=k.truckLoadV=k.slide=k.drive=k.steer=k.lean=k.balance=k.torque=0;
+      k.fall=0;k.fallV=wall?1.69:k.grind?.83:1.04+.043*k.speed;k.recovery=0;
+      k.impact=1;k.landing=0;k.manualQueued=false;k.grind=k.manual=k.pop=k.lockEdge=k.press=k.onPath=false;
+      k.rollAngle=k.rollAngleV=k.preload=k.preloadV=k.loadBias=k.loadBiasV=0;
+      k.trucks=k.trucksV=k.settle=k.settleV=k.winding=k.windingV=k.ankle=k.ankleV=0;
+      k.push=k.curve=k.vert=null;k.slope=k.charge=k.load=k.buffer=0;
+      k.queuedMove='';k.queuedSpin=false;k.kick=1;k.tail=k.tailV=0;k.plant=0;
+      // Carry the hips and trailing shoe past the cabinet before the
+      // rider has fallen the height of the top. Never outpace the deck.
+      const drift=k.bailType==='slide'?Math.min(k.loose.v*.81,5.53+.09*k.speed):
+        k.y>.2?Math.max(4.85,k.speed*.44):Math.min(4.8,k.speed*.52);
+      k.dx=k.loose.ux*drift;k.dz=k.loose.uz*drift;k.vy=Math.min(0,k.vy);
+      k.yawRate=k.phase=k.yawSlip=k.rollBias=k.rollBiasV=0;
+      k.loose.face=line-sign*.15;k.loose.freeAngle=0;
+      // Friction sends the wheels sideways on a bad catch. The body still
+      // carries its incoming momentum and follows a shallower path on the
+      // open floor. Retain the tested runout at a wall or above furniture.
+      if(!wall&&k.y<.025&&clear>1.86){
+        const bodyLine=line+.48*wrap(k.travel-line);
+        if(runout(k,bodyLine)>1.22){
+          k.dx=drift*Math.sin(bodyLine);k.dz=drift*Math.cos(bodyLine);
         }
       }
-      if(v.missed)loseBoard();
-      else if(down&&v.manual&&roll>1){k.manual=true;k.neutralBalance=true;k.balance=k.drift=0;k.kick=1;pushMix=0;}
+      k.loose.carry=wrap(k.travel-k.loose.face);
+      k.loose.bearing=wrap(line-k.yaw);
+      clearTrick(k);
     }
-  }
-  // Integrate steering and wheel grip together. Sampling only the last
-  // heading of each frame shortens the turn radius on slower displays.
-  function carveStep(k,face,steer,rate,dt,speed){
-    const turn=speed/(1.2+.258*speed)*(k.load?1.08:1)*(1+.72*Math.abs(k.slide));
-    const grip=(25-.84*speed)/(1+1.8*Math.abs(k.slide));
-    const sr=Math.exp(-rate*dt),gr=Math.exp(-grip*dt);
-    const tail=Math.abs(grip-rate)<1e-5?dt*gr:(sr-gr)/(grip-rate);
-    const lag=Math.atan2(Math.sin(face-k.travel),Math.cos(face-k.travel));
-    const change=turn*(steer*dt+(k.steer-steer)*(1-sr)/rate);
-    const trail=lag*gr-turn*(steer*(1-gr)/grip+(k.steer-steer)*tail);
-    k.travel=face-change-trail;
-    return face-change;
-  }
-  const skateDrive=(dt,ix,iy,now)=>{
-    skate.onPath=false;
-    const k=skate, damp=rate=>1-Math.exp(-rate*dt);
-    if(k.bail){
-      const drift=t=>Math.sin(Math.min(1,t/.38)*Math.PI/2);
-      me.position.z+=k.spill*(drift(k.bail+dt)-drift(k.bail));
-      spd=k.skid*(1-smooth(k.bail/.38));
-      // Rebound along the incoming line on a direct hit. Feed this through
-      // the same collision sweep as riding, including at inside corners.
-      const driftSpeed=k.impact?-spd:spd;
-      vx=Math.sin(k.travel)*driftSpeed;vz=Math.cos(k.travel)*driftSpeed;
-      k.bail+=dt;
-      if(k.bail>=bailDuration){
-        const parked=.24+.38*k.fly;
-        resetSkate();k.camStart=null;k.viewY=me.position.y;k.start={x:.48,z:parked};k.angle=-.32;
-      }
-      return;
+    function launch(k,up){
+      if(up>1&&!k.vert)hit(k,'pop',.8+.016*k.speed);
+      k.airborneLean=k.lean;k.airborneLeanV=0;
+      k.landVel=0;k.catchT=0;k.spinDone=false;k.yawRate=0;
+      k.airHold=false;k.grab=0;k.pop=true;k.vy=up;k.impulse=up;k.h0=k.y;k.airAge=k.phase=0;k.push=null;k.kick=1;
+      k.press=k.manual=k.grind=false;k.plant=0;k.drive=0;k.load=k.charge=k.landing=k.impact=0;
+      clearTrick(k);
+      if(k.queuedMove)trick(k,k.queuedMove);
+      if(k.queuedSpin)trick(k,'spin');
+      k.queuedMove='';k.queuedSpin=false;
     }
-    // Accept a short pre-landing tap; consume it only after a clean landing.
-    if(k.buffer>0){
-      k.buffer=Math.max(0,k.buffer-dt);
-      if(!air&&!k.curve&&!k.stopping&&!k.off&&!k.bail){
-        k.buffer=0;k.load=.07;k.charge=0;
-      }
+    function jumpOff(k,full){
+      const sign=k.dx>=0?1:-1;
+      const out=full?.47:.52;
+      k.travel=k.yaw=sign*(PI/2+out);
+      k.slide-=sign*out;
+      k.dx=k.speed*Math.sin(k.travel);k.dz=k.speed*Math.cos(k.travel);
+      k.grind=false;k.lockEdge=false;if(!full)hit(k,'scrub',.61);
+      launch(k,full?6.8:2.7);
     }
-    if(k.load>0){
-      const holding=(keys[' ']||jumpId!==null)&&!k.stopping;
-      k.charge=holding?Math.min(1,k.charge+dt*2.7):k.charge;
-      k.load=Math.max(holding?.034:0,k.load-dt);
-      if(!k.load&&!k.curve&&!k.off&&!k.stopping&&!air){
-        k.releasing=true;jump();k.releasing=false;
-        if(k.queued){jump(k.queued);if(k.queuedTwice)jump(k.queued);}
-        if(k.queuedSpin)jump('spin');
-        if(k.queueEdge)balanceMode();
+    function catchBoard(k,grind=false){
+      const missed=(k.flip||k.shove)&&k.move<k.turns-.085||k.spin&&k.spinPhase<.90;
+      // Absorb only velocity normal to the bed. A fast tangent re-entry
+      // loads the trucks along the curve instead of hitting two flat floors.
+      const normal=k.curve?-k.vy*Math.cos(k.slope)+(k.curve.out||0)*Math.sin(k.slope):-k.vy;
+      k.landVel=normal;
+      k.pop=false;k.landing=.001;k.impact=cap(.115+normal*.084,k.curve?.24:.32,1);k.vy=0;
+      k.ankleV-=k.impact*2.25;
+      if(missed){
+        // The trucks first glance off the wall. Follow the descending normal
+        // until the wheels run out onto flat ground, where the rider separates.
+        if(k.curve){
+          // Preserve the failed trick at first contact. The edge scrubs
+          // along the radius before the rider pitches onto the floor.
+          k.yawSlip=wrap(k.yawSlip+k.spin*TAU*k.spinPhase);
+          k.missAxis=k.yawSlip;k.missed=true;k.phase=0;k.lockEdge=k.manualQueued=false;
+          k.glance=k.flip||k.shove?{flip:k.flip,shove:k.shove,angle:k.move,time:0}:null;
+          clearTrick(k);
+        }else fail(k);
+        return;
       }
+      if(k.airAge>.088)hit(k,grind?'ledge':k.curve?'reentry':'land',k.impact);
+      k.compressV+=k.impact*(grind?3.6:k.curve?4.2:6.2);
+      k.grind=grind;k.manual=k.lockEdge&&!grind&&!k.curve&&k.speed>.8;
+      k.manualQueued=k.lockEdge&&!!k.curve;
+      k.lockEdge=false;k.neutral=true;k.balance=k.torque=k.balanceAge=0;
+      clearTrick(k);k.phase=0;k.airAge=0;
+      if(k.buffer>0&&!k.curve){k.press=true;k.load=.06;k.charge=.1;}
+      k.buffer=0;
     }
-    if(k.curve){
-      if(k.vert){
-        k.vert.input=ix*k.vert.side;
-      }
-      // Line up the next carve while coming down. Keep the camera on the
-      // same side of the wall until the wheels have rolled onto flat ground.
-      const path=k.curve;
-      if(path.mode==='down'||(path.mode==='flight'&&path.age>path.duration*.54)){
-        k.intent=ix;
-        path.guide=(path.guide||0)+(ix-(path.guide||0))*damp(11);
-      }
-      rideCove(dt,now,iy);return;
+    function balanceStep(k,dt,input){
+      if(k.neutral&&Math.abs(input)<.14)k.neutral=false;
+      if(k.neutral&&k.balanceAge<.16)input=0;
+      k.balanceAge+=dt;
+      const bias=.54*Math.cos(3.3*k.balanceAge)+.24*Math.sin(7*k.time)+.11*k.speed*k.lean;
+      // Inverted pendulum. The rider has to arrest momentum, not just centre a bar.
+      k.torque+=dt*((4.6+Math.min(5,k.balanceAge*.75))*Math.sin(k.balance)+bias+input*5.7-1.9*k.torque);
+      k.balance+=dt*k.torque;
+      if(Math.abs(k.balance)>1)fail(k);
     }
-    if(k.grind||k.manual){
-      if(k.manual&&Math.abs(iy)<.12)k.neutralBalance=false;
-      balanceTick(k,k.manual?(k.neutralBalance?0:iy):ix,dt);if(k.bail)return;
-      if(k.grind){
-        if(lkId===null&&now-lookAt>950){
-          yaw=lerpA(yaw,-Math.sign(Math.sin(heading))*2.32,damp(7));
-          pitch+=(.255-pitch)*damp(6);
-        }
-        k.lead+=(roll*.074-k.lead)*damp(8);
-        if(iy>.4){leaveEdge();return}
-        if(Math.abs(me.position.x)>13.45){
-          heading=k.travel=Math.sign(Math.sin(heading))*1.88;
-          k.grind=false;k.balance=0;air=true;jvy=.55;
+    // A cancelled push still has to withdraw the shoe. A brake or a queued
+    // ollie must not teleport the back foot from the floor to the grip tape.
+    function withdraw(k,coasting=false){
+      const p=k.push;
+      if(!p||p.quick)return;
+      Object.assign(p,{t:0,quick:true,coasting,stage:2,endZ:k.footZ,endX:k.footX,startH:k.footH,startKick:k.kick});
+    }
+    function wheels(k,dt,x,z,fast){
+      const driving=fast||z<-.12;
+      const brake=k.stopping?1:Math.max(0,z);
+      const limit=fast?11.6:5.8;
+      const prep=k.press||k.armed||k.approach>.08||k.exit>.75;
+      if(k.manual){
+        balanceStep(k,dt,z);if(k.bail)return;
+      }
+      // Push starts unloaded, contacts the floor, then recovers. The driving
+      // phase ends at a distance limit, so there is no acceleration in recovery.
+      const room=limit-k.speed;
+      const coast=k.speed>limit*.73&&room<limit*.126&&k.pushAge<1.48;
+      if(!k.push&&driving&&!coast&&!k.manual&&!prep&&!brake&&!k.blocked&&room>.65&&Math.abs(k.lean)<.73){
+        k.push={t:0,distance:0,entry:k.speed,first:k.speed<.5,stage:0};k.pushAge=0;
+      }
+      if(brake>.1||k.manual||prep||k.stopping)withdraw(k);
+      // Releasing the sprint during the forward swing, above cruising
+      // speed, should not play another full stroke against a speed limit.
+      // A tap from rest still delivers its push. A planted shoe finishes it.
+      else if(k.push?.stage===0&&!fast&&k.speed>=limit)withdraw(k,true);
+      let force=0;
+      const p=k.push;
+      if(p){
+        p.t+=dt;
+        if(p.stage===0){
+          const duration=p.first?.178:.236;
+          const t=clamp01(p.t/duration);
+          k.kick=.31*t;
+          k.footZ=p.first?-.12+.22*smooth(t):-.28+.65*smooth(t);
+          k.footH=(p.first?.09:.169)*Math.sin(PI*t);
+          k.footX=-.31;
+          if(t>=1){
+            p.stage=1;p.t=0;hit(k,'push',fast?1:.65);
+            const reach=p.first?.10:.37;
+            p.anchorX=k.x+reach*Math.sin(k.travel)-.31*Math.cos(k.travel);
+            p.anchorZ=k.z+reach*Math.cos(k.travel)+.31*Math.sin(k.travel);
+          }
+        }else if(p.stage===1){
+          const length=p.first?.60:.88;
+          const progress=clamp01(p.distance/length);
+          force=(fast?1:.78)*(10.6+3.65*p.entry)*(1.06-.34*progress);
+          k.kick=.31+.30*progress;
+          k.footH=0;
+          p.distance+=Math.max(0,k.speed*dt+.5*force*dt*dt);
         }else{
-          roll=Math.max(1.7,roll-dt*.4);spd=roll;vx=Math.sin(heading)*roll;vz=0;
-          return;
+          const u=clamp01(p.t/(p.quick?(p.coasting?.254:.117):.474-.011*Math.min(9,k.speed)));
+          k.kick=p.quick?p.startKick+(1-p.startKick)*u:.61+.39*u;
+          k.footZ=p.endZ*(1-smooth(u))-.30*smooth(u)-(p.quick?0:.202)*Math.sin(PI*u);
+          k.footH=(p.startH||0)*(1-u)+(p.quick?.13:.36)*Math.sin(PI*Math.pow(u,.80))+.14*u;
+          k.footX=p.endX*(1-u)-.275*u;
+          if(u>=1){k.push=null;k.kick=1;}
+        }
+      }else {k.kick=1;k.footZ=-.12;k.footH=0;k.footX=-.31;}
+      
+      if(k.speed>=limit)force=0;
+      k.stepForce=damp(k.stepForce,force>0?1:0,force?24:8,dt);
+      // Shifting weight to the rear wheels opens a short slide at speed;
+      // as it dies off, drag the rear shoe, then plant it beside the board.
+      const stopping=k.manual?0:brake;
+      const slide=stopping*smooth((k.speed-2.6)/4.8);
+      if(slide>.12&&k.plough<.12){
+        k.impulseSide=Math.abs(x)>.17?-Math.sign(x):k.lean<0?1:-1;
+        hit(k,'brake',k.speed/10);
+      }
+      k.plough=slide;
+      spring(k,'skid',slide*k.impulseSide*.58,18,.93,dt);
+      k.dragFoot=damp(k.dragFoot,stopping*(1-smooth((k.speed-1.55)/3.68))*(1-smooth(Math.abs(k.skid)/.37)),18,dt);
+      const resistance=.36+.004*k.speed*k.speed+.35*Math.abs(k.steer)
+        +(k.manual?.16:brake*(k.stopping?19:12));
+      k.speed=cap(k.speed+(force-resistance)*dt,0,Math.max(limit,k.speed));
+      if(k.speed<.08&&!force)k.speed=0;
+      const planted=k.speed<.45&&!p&&!k.press;
+      const plantNow=planted&&(Math.abs(x)>.12||k.plant>.4&&Math.abs(k.yawRate)>.12||brake>.35);
+      k.plant=damp(k.plant,plantNow?1:0,plantNow?14:9,dt);
+      // Truck angle follows weight transfer. Max curvature is bounded by lateral
+      // tyre grip while a loaded board can still cut a tight, slow corner.
+      const traction=smooth(k.speed/1.35);
+      spring(k,'trucks',-x,27,.94,dt);
+      const turnLimit=(3.2-.098*k.speed)*(1-.105*k.tail);
+      const turning=planted?2.85*smooth((k.plant-.35)/.65):traction*turnLimit;
+      const angle=k.trucks*turning;
+      const yawLimit=planted?22:31-9*clamp01(k.speed/11.6);
+      k.yawRate+=cap((angle-k.yawRate)*(1-Math.exp(-(planted?22:23)*dt)),-dt*yawLimit,dt*yawLimit);
+      k.yaw+=dt*k.yawRate;
+      if(planted)k.stepPhase=(k.stepPhase+Math.abs(k.yawRate)*dt*.84)%1;
+      // Only the slip component bleeds momentum. Coasting through a bend
+      // keeps its speed; a braking carve scrubs laterally before hooking up.
+      const grip=planted?50:brake>.4?5.1:17.2-k.speed*.69;
+      const slip=wrap(k.yaw-k.travel);
+      k.travel+=slip*(1-Math.exp(-grip*dt));
+      k.speed*=Math.exp(-.85*slip*slip*dt);
+      k.dx=Math.sin(k.travel)*k.speed;k.dz=Math.cos(k.travel)*k.speed;
+      if(p?.stage===1){
+        // Project the planted shoe into the moving board frame after advancing
+        // both translation and yaw. Its world-space position is stationary.
+        const ax=p.anchorX-k.x-k.dx*dt,az=p.anchorZ-k.z-k.dz*dt;
+        k.footZ=ax*Math.sin(k.yaw)+az*Math.cos(k.yaw);
+        k.footX=ax*Math.cos(k.yaw)-az*Math.sin(k.yaw);
+        if(k.footZ<-.48||p.distance>(p.first?.65:.93)||p.t>.42||k.footX>-.18||k.footX<-.46){
+          p.stage=2;p.t=0;p.endZ=k.footZ;p.endX=k.footX;
         }
       }
-      if(k.manual&&(roll<.65||air||k.off)){k.manual=false;k.balance=0;}
-      if(k.manual){iy=0;ix*=.62;}else{ix=0;iy=Math.max(0,iy);}
+      k.brake=damp(k.brake,stopping,12,dt);
     }
-    if(k.rollbackSpeed>0){
-      // A short roll back is still rideable. Keep both feet on the deck
-      // until the rear wheels slow enough for a step off.
-      const brake=iy>.14||k.stopping;
-      k.rollbackSpeed=Math.max(0,k.rollbackSpeed-dt*(brake?12:5.8));
-      spd=k.rollbackSpeed;roll=0;
-      k.intent=-ix;k.steer+=(-ix-k.steer)*damp(12);
-      heading-=k.steer*Math.min(2.15,spd*1.35)*dt;
-      k.travel=heading;
-      vx=-Math.sin(heading)*spd;vz=-Math.cos(heading)*spd;
-      k.plant+=(1-smooth(spd/1.65)-k.plant)*damp(16);pushMix=k.plant*.92;
-      k.bend+=(.23*smooth(spd/3)-k.bend)*damp(10);
-      A.push.time=.58+1.28*.524;
-      if(lkId===null&&now-lookAt>1650)yaw=lerpA(yaw,heading-Math.PI,damp(4));
-      return;
+    function takeoff(k){
+      if(k.grind)return jumpOff(k,true);
+      launch(k,7.03+1.15*k.charge+.042*k.speed);
     }
-    if(k.stopping){
-      if(roll>.35){iy=1;ix=0;}
-      else{k.off=true;k.stopping=false;trickBar.hidden=true;}
-    }
-    if(k.mount<1||k.off){
-      k.mount=Math.max(0,Math.min(1,k.mount+dt*(k.off?-1.72:1.48)));
-      k.plant=smooth((k.mount-.09)/.52);
-      A.push.timeScale=0;A.push.time=.58+1.28*.524;
-      if(lkId!==null||now-lookAt<650)k.camStart=null;
-      if(!k.off&&k.camStart!=null)
-        yaw=lerpA(k.camStart,k.mountView??heading-Math.PI,smooth(k.mount/.78));
-      vx=vz=spd=roll=0;pushMix=.92*k.plant;
-      if(k.off&&!k.mount)releaseGear();
-      return;
-    }
-    const brake=iy>.14,boost=!brake&&(keys.shift||(!DESK&&iy<-.78));
-    const moving=clamp01(roll/3.3);
-    k.braking+=((brake&&!air&&!k.manual?moving*iy:0)-k.braking)*damp(brake?15:8);
-    // Hard carving with the brake held breaks traction. Ease back into grip
-    // when released; straight braking still stops the board quickly.
-    const skid=brake&&!air&&!k.manual&&!k.stopping?moving*ix*iy:0;
-    k.slide+=(skid-k.slide)*damp(skid?13:9);
-    // Against a wall the push cannot advance. Keep one foot on the ground
-    // until the nose has turned enough to make a glancing exit possible.
-    if(k.blocked!=null&&(air||Math.cos(heading-k.blocked)<.79||(!boost&&iy>=-.14)))k.blocked=null;
-    const drive=k.blocked==null&&!brake&&!k.manual&&!air&&(boost||iy<-.14);
-    const steer=Math.abs(ix)<.105?0:Math.max(-1,Math.min(1,ix));
-    k.boost=!!(boost&&drive);
-    k.intent=steer;
-    // Integrate the change in steering over the frame. A released stick must
-    // stop carving promptly, including on displays with a slower refresh.
-    const steerRate=steer?(steer*k.steer<0?17:10):roll>.52?21:13;
-    const steerDelta=(steer-k.steer)*damp(steerRate);
-    const turnInput=steer-steerDelta/(steerRate*dt||1);
-    if(!air&&roll>.12)heading=carveStep(k,heading,steer,steerRate,dt,roll);
-    k.steer+=steerDelta;
-    // At rest, pin the front foot over the truck. The rear foot steps on the floor.
-    const grounded=!air&&!k.manual&&bankY(me.position.x,me.position.z)<.015;
-    const planted=grounded&&!drive&&roll<.52&&!k.load;
-    k.plant+=((planted?1:0)-k.plant)*damp(planted?12:20);
-    if(k.plant<.001)k.plant=0;
-    if(planted&&roll<.12){
-      const turn=Math.abs(turnInput)>.06?turnInput:0;
-      const start=k.stepPhase,end=start+dt*Math.abs(turn)*2.55;
-      const stride=end-start+.67*(Math.sin(2*Math.PI*end)-Math.sin(2*Math.PI*start))/(2*Math.PI);
-      k.stepPhase=end%1;
-      heading-=Math.sign(turn)*k.plant*stride*2.56/2.55;
-      k.travel=heading;
-    }else k.stepPhase=0;
-    const cap=boost?10.6:4.65;
-    const slope=bankY(me.position.x,me.position.z);
-    if(air||brake||slope>.02||k.load&&roll>.5){
-      k.kick=1;pushMix*=Math.exp(-dt*(air?32:16));
-    }
-    else if(k.plant>.7&&drive&&k.kick===1){
-      // Start from the supporting foot; do not wind the whole leg back through the deck.
-      k.kick=.37;k.power=boost?1:Math.min(1,-iy)*.76;
-    }
-    else if(k.kick>=1&&drive&&roll<cap-(boost?1.28:.55)){
-      k.kick=0;k.power=boost?1:Math.min(1,-iy)*.76;
-    }
-    const prev=k.kick;
-    // Drive the Mixamo stroke and the impulse with one speed-dependent clock.
-    const cadence=.79-.23*smooth(roll/8.8)-(boost?.085:0);
-    k.kick=Math.min(1,prev+dt/cadence);
-    const stroke=t=>smooth((t-.395)/.23);
-    if(!air){
-      const pump=k.load&&drive&&roll>.5&&roll<cap;
-      const impulse=brake?0:pump?dt*(boost?7.4:3.6):(stroke(k.kick)-stroke(prev))*k.power*((boost?4.74:4.35)-.12*roll);
-      const friction=brake?(13.2-6.9*Math.abs(k.slide))*iy:(k.load?.29:.36)+.006*roll*roll+.24*k.steer*k.steer;
-      roll=Math.max(0,Math.min(Math.max(cap,roll),roll+impulse)-dt*friction);
-      // Preserve small positive impulses on high-refresh displays.
-      if(roll<.05&&impulse<=0)roll=0;
-    }
-    A.push.timeScale=0;
-    A.push.time=.58+1.28*(k.plant>.08&&!drive?.524:k.kick);
-    pushMix+=(Math.min(1,k.kick*6,(1-k.kick)*6)-pushMix)*damp(air?24:18);
-    if(!drive&&!k.load&&k.plant>.08)pushMix=Math.max(pushMix,k.plant*.92);
-    const cruise=smooth((roll-1.4)/3.6),sprint=smooth((roll-5.4)/4.6);
-    const targetBend=air?0:Math.min(1,.55*cruise+.38*sprint+(brake?roll*.1:0)+Math.abs(k.steer)*moving*.29+slope*.35);
-    k.bend=k.load>0?Math.max(k.bend,smooth((.092-k.load)/.063)):k.bend+(targetBend-k.bend)*damp(10);
-    spd=roll;vx=Math.sin(k.travel)*roll;vz=Math.cos(k.travel)*roll;
-    if(air&&k.pop&&!k.airHit&&!k.lockEdge){
-      // Air steering shifts the landing line only. Spins stay on their own button.
-      const offset=-ix*Math.sin(Math.PI*k.phase)*Math.min(2,roll*.24);
-      vx+=Math.cos(k.travel)*offset;vz-=Math.sin(k.travel)*offset;
-    }
-    const free=lkId!==null||now-lookAt<1650;
-    k.follow=free?0:k.follow+(1-k.follow)*damp(3.6);
-    const follow=k.follow*Math.max(Math.min(1,roll/2),k.plant*Math.abs(k.steer));
-    // Enter a manual on the same side of the board as the ramp exit shot.
-    if(!k.manual&&k.reach<.01)k.manualSide=0;
-    if(k.manual&&!k.manualSide)k.manualSide=Math.sin(yaw-k.travel+Math.PI)<0?-1:1;
-    const offsetView=.38*moving+.19*sprint;
-    const sideView=k.manualSide?k.manualSide*1.13:offsetView;
-    let chase=k.travel-Math.PI+offsetView+(sideView-offsetView)*k.reach-.15*k.steer*Math.min(1,roll/6);
-    const side=Math.sign(me.position.x),gap=bankStart-Math.abs(me.position.x);
-    const toward=side*Math.sin(k.travel);
-    const lane=me.position.z+gap*Math.cos(k.travel)/Math.max(.62,toward)-side*10.5;
-    if(!air&&gap>0&&gap<5.8&&toward>.62&&Math.abs(lane)<coveLane&&roll>1.8){
-      const angle=Math.atan2(-side*Math.cos(k.travel),toward);
-      k.approach ||= Math.abs(angle)>.075?Math.sign(angle):Math.abs(k.steer)>.15?-Math.sign(k.steer):1;
-      const pan=smooth((5.8-gap)/4.7)*smooth((roll-1.8)/4.1);
-      chase+=(k.approach*.78-.16)*pan;
-    }else k.approach=0;
-    if(k.exitCam>0){
-      k.exitCam=Math.max(0,k.exitCam-dt);
-      chase-=k.exitTurn*smooth(k.exitCam/.92)*(1-k.reach);
-    }
-    // Keep the automatic chase view alongside a wall until there is room
-    // behind the rider. Remember the side when steering straight away from it.
-    if(!secIn&&!free&&k.exitCam<=0){
-      const side=Math.sign(me.position.x),space=HX-Math.abs(me.position.x);
-      if(space<5.1&&side*Math.sin(chase)>0){
-        const room=Math.max(0,Math.min(1,(space-.43)/4.8));
-        const normal=side*Math.PI/2;
-        const delta=Math.atan2(Math.sin(chase-normal),Math.cos(chase-normal));
-        if(!k.wallView||Math.abs(delta)>Math.acos(room))k.wallView=Math.sign(delta)||1;
-        if(Math.abs(delta)<Math.acos(room))chase=normal+k.wallView*Math.acos(room);
-      }else k.wallView=0;
-    }
-    // Keep the camera inside the gallery while leaving the taskbar.
-    if(me.position.z>HZ-5){
-      const limit=(HZ-.38-me.position.z)/5.5-.65*smooth((me.position.z-HZ+3)/2.45);
-      if(Math.cos(chase)>limit)chase=Math.sign(Math.sin(chase)||1)*Math.acos(Math.max(-1,limit));
-    }
-    const desired=lerpA(yaw,chase,follow*damp(k.exitCam>0?8:5.8));
-    // A carve on landing must not add a second full-speed camera turn.
-    yaw+=Math.max(-3.85*dt,Math.min(3.85*dt,desired-yaw));
-    if(!free)pitch+=(.26-.072*sprint-pitch)*follow*damp(3.7);
-    const lookAhead=follow*roll*.065*(1-.8*k.reach);
-    k.lead+=(lookAhead-k.lead)*damp(6);
-  };
-  const deckDuration=k=>k.turns===2?(k.shove?.226:.244):(k.shove?.36:.39);
-  // Accelerate at the flick, keep rotating through the middle, slow only for the catch.
-  const singleAngle=p=>smooth((p-.085)/.8);
-  const doubleAngle=p=>p<.32?p*p/.5376:p>1.68?2-(2-p)**2/.5376:(p-.16)/.84;
-  function continueDouble(k){
-    // Invert the rising half of doubleAngle: keep the current orientation at the second tap.
-    const a=singleAngle(k.move);
-    k.move=a<.16/.84?Math.sqrt(.5376*a):.16+.84*a;
-    k.turns=2;
-  }
-  const skatePose=dt=>{
-    const k=skate;
-    if(!air&&!k.curve){
-      const x=me.position.x,z=me.position.z,dx=.32*Math.sin(heading),dz=.32*Math.cos(heading);
-      k.slope=-Math.atan2(bankY(x+dx,z+dz)-bankY(x-dx,z-dz),.64);
-    }else if(!k.curve)k.slope*=Math.exp(-dt*13);
-    if(k.pop&&!air){
-      if(k.airHit){
-        k.airHit=false;loseBoard(true);
-      }else if((k.spin&&k.spinPhase+dt/.49<.9)||((k.flip||k.shove)&&k.move+dt/deckDuration(k)<k.turns-.1)){
-        if(k.curve){k.curve.missed=true;k.pop=false;k.spin=0;}
-        else loseBoard();
-      }
-      else{
-        k.pop=false;k.landing=.27;k.spin=k.spinPhase=0;
-        // Holding a balance intent into a clean, flat landing links tricks into a manual.
-        if(k.lockEdge&&!k.grind&&roll>1&&me.position.y<.05){
-          k.manual=true;k.neutralBalance=true;k.balance=k.drift=0;k.kick=1;pushMix=0;
-        }
-        k.lockEdge=false;
-      }
-    }
-    if(k.pop){
-      // Deck and rider have separate clocks. Starting one never resets the other.
-      if(k.flip||k.shove)k.move=Math.min(k.turns,k.move+dt/deckDuration(k));
+    function spinStep(k,dt){
       if(k.spin){
-        k.spinPhase=Math.min(1,k.spinPhase+dt/.49);
-        if(k.vert&&k.phase<.25)k.spinPhase=Math.min(k.spinPhase,smooth(k.phase/.25)*.31);
+        // Spread the shoulders to stop rotating before wheel contact.
+        const unfold=smooth((k.spinPhase-.74)/.26);
+        const inertia=(1.22-.47*k.stance+.41*unfold);
+        k.spinPhase=Math.min(1,k.spinPhase+dt*k.spinW/inertia);
+        k.spinDone=k.spinPhase>=1;
+      }
+      if(k.flip||k.shove){
+        const previous=k.move;
+        k.move=Math.min(k.turns,k.move+dt*k.trickW*(1.11-.52*smooth((k.move-k.turns+.22)/.22)));
+        const ready=k.move>=k.turns;
+        if(ready&&previous<k.turns){
+          k.catchT=k.time;
+          k.ankleV-=k.flip?2.25:1.66;
+        }
+        k.catch=damp(k.catch,ready?1:0,20,dt);
       }
     }
-    meter.hidden=!(k.manual||k.grind);
-    if(!meter.hidden){
-      if(meter.dataset.mode!==(k.grind?"grind":"manual")){
-      meter.dataset.mode=k.grind?'grind':'manual';
-      meter.title=k.grind?'A / D':'W / S';
-      meter.firstChild.textContent=k.grind?'A   50–50   D':DESK?'W   MANUAL   S':'↑   MANUAL   ↓';
+    function inLane(x,z){return Math.abs(z-Math.sign(x)*10.5)<coveHalf;}
+    function startBank(k,side){
+      const normal=side*k.dx;
+      const sign=Math.abs(k.dz)>.5?Math.sign(-side*k.dz):k.steer>.1?-1:1;
+      const distance=Math.abs(k.x)-bankStart;
+      const arc=distance<0?distance:rollingR*Math.asin(Math.min(Math.sin(lip),distance/rollingR));
+      const width=Math.max(coveLane,Math.abs(k.z-side*10.5));
+      k.trucks=k.trucksV=0;
+      k.curve={side,mode:'up',s:arc,width,speed:normal,lateral:k.dz,
+        turn:sign,pump:k.press||k.armed,release:0,saved:k.speed,power:k.armed?Math.max(.45,k.charge):k.charge,entry:side*PI/2,offset:wrap(k.travel-side*PI/2)};
+      k.wall=side;k.onPath=true;k.armed=k.press=k.manual=false;
+      k.kick=1;k.push=null;k.load=k.charge=0;k.yawRate=0;k.exit=0;k.heelTurn=0;
+      k.dragFoot=k.plough=0;k.skid=k.skidV=0;
+    }
+    function bankStep(k,dt,x,z){
+      const b=k.curve,s=b.side;
+      let point=sample(b.s);
+      if(b.mode!=='flight'){
+        // Work against gravity along the arc. The rider extends while pumping.
+        if(b.mode==='up'&&b.pump){
+          if(held())b.power=clamp01(b.power+dt*3.6);
+          else if(!b.release)b.release=Math.max(.001,point.a/lip);
+        }
+        // The centre of mass takes the shorter, inside radius. The work
+        // against gravity therefore depends on leg extension and pitch.
+        const rise=Math.sin(point.a),drive=b.mode==='up'&&b.pump;
+        const extend=smooth((point.a-.09)/1.16);
+        const tuck=(b.mode==='up'?.68-.52*extend:.31+.30*(1-extend));
+        const ratio=1-(.95-.23*tuck)/rollingR;
+        const motor=drive?(1.28+3.82*b.power)*extend*(1-.42*extend):0;
+        const brake=Math.max(0,z)*2.2;
+        const accel=motor-gravity*ratio*rise-Math.sign(b.speed)*(.39+brake);
+        const distance=dt*(b.speed+.5*accel*dt);
+        b.speed+=dt*accel;
+        b.s+=distance/(1+.127*rise);
+        if(b.mode==='up'&&b.speed<=0){b.mode='rollback';b.speed=-.29;b.rotation=0;}
+        // Below walking speed a foot on the ground helps the kickturn.
+        // On faster runs only the slope does work on the returning board.
+        if(b.mode==='rollback'){
+          b.speed-=dt*1.05*(1-smooth((-b.speed-.6)/1.7));
+          if(b.speed>-.25)b.speed=-.25;
+          k.plant=damp(k.plant,smooth(1+Math.min(0,b.speed)/1.28)*(1-smooth(point.a/.09)),14,dt);
+        }
+        if(b.s>=rim){
+          b.s=rim;
+          if(b.speed<3.25){b.mode='rollback';b.speed=-.25;b.rotation=0;}
+          else{
+            b.mode='flight';point=sample(rim);
+            b.launch=b.speed;
+            // Kinetic energy left at the lip, plus a finite impulse from
+            // extending the legs. A late release has better leverage.
+            const timing=b.release?.76+.24*smooth(b.release/.58):.94;
+            b.up=Math.min(13.95,1.19*b.speed+1.01+(b.pump?1.75*b.power*timing:0));
+            if(b.pump)hit(k,'pop',.64+.29*b.power);
+            // Free travel of the support point. The skater's angular motion
+            // is independent of this velocity and can be changed by the player.
+            b.h=point.y;b.d=point.d;b.out=.039+.008*Math.abs(b.lateral);
+            b.heading=0;b.omega=1.24;b.rotation=0;b.liftVel=0;
+            b.bank=point.a;
+            b.hang=0;b.hangV=Math.min(4.05,b.speed/rollingR*.72);
+            b.redirect=0;b.redirectV=0;b.turnLoad=0;b.turnLoadV=0;
+            k.y=point.y;k.vert=b;launch(k,b.up);
+          }
+        }
+        point=sample(b.s);
+        k.x=s*(bankStart+point.d);k.y=point.y;k.slope=point.a;
+        const blend=smooth(point.a/lip),exit=b.mode==='down';
+        const retreat=b.mode==='rollback';
+        if(retreat)b.rotation=Math.min(1,b.rotation+dt*(1.72+Math.abs(b.speed)*.135));
+        if(retreat)k.heelTurn=Math.sin(Math.PI*b.rotation);
+        const pivot=exit?1:retreat?smooth(b.rotation):0;
+        k.travel=b.entry+b.turn*PI*pivot+b.offset*(1-2*pivot)*(1-blend);
+        if(exit)k.travel+=b.outYaw*(1-blend);
+        k.yaw=k.travel;
+        k.dx=s*b.speed*Math.cos(point.a);
+        k.dz=b.lateral;
+        if(b.mode==='up'){
+          // Carve across the transition before leaving the wall. The yaw
+          // changes here too, so an oblique approach is visible at the lip.
+          b.lateral+=dt*(-s*x*(4.4+1.9*blend)-.27*b.lateral);
+          k.yaw+=.32*wrap(Math.atan2(s*Math.max(.1,b.speed),b.lateral)-b.entry)*blend;
+        }
+        if(b.mode==='down'||retreat){
+          const authority=1-blend;
+          b.lateral+=dt*authority*(x*s*8-1.45*b.lateral);
+          if(exit)b.outYaw=wrap(Math.atan2(-s,k.dz/Math.max(.8,-b.speed))-(b.entry+b.turn*PI-b.offset));
+        }
+        if(b.s<=-track&&b.mode!=='up'){
+          k.x=s*(bankStart-track);k.y=k.slope=0;k.curve=k.vert=null;k.onPath=false;
+          k.exit=1;k.retreat=b.mode==='rollback';k.dx=s*b.speed;k.dz=b.lateral;
+          k.speed=Math.hypot(k.dx,k.dz);
+          const dest=Math.atan2(k.dx,k.dz);
+          k.yawSlip=wrap(k.yaw-dest);
+          k.travel=k.yaw=dest;
+          k.manual=k.manualQueued;k.manualQueued=false;
+          if(k.retreat||Math.abs(x)>.51)hit(k,'scrub',k.speed/11);
+          k.balance=k.torque=k.balanceAge=0;
+          // Unload onto the flat rather than triggering a second landing.
+          k.compressV-=.6*clamp01(k.speed/11.6);
+          k.queuedMove='';k.queuedSpin=false;
+          if(k.missed){k.missed=false;fail(k);return;}
+        }
+      }else{
+        const prev=b.h;
+        k.airAge+=dt;b.h+=dt*(k.vy-gravity*dt*.5);k.vy-=gravity*dt;
+        b.d-=b.out*dt;
+        // On the way up the view faces the wall. On the way down steering
+        // bends the run-out. Preserve the incoming line if the stick is neutral.
+        k.phase=clamp01(.5*(1-k.vy/b.up));
+        // Preserve incoming sideways momentum. Counter-pressure first
+        // moves the line, then influences the aim of the return carve.
+        spring(b,'turnLoad',-s*x*Math.cos(PI*k.phase),15,.92,dt);
+        b.lateral+=dt*(b.turnLoad*9.5-.14*b.lateral);
+        spring(b,'redirect',x*s,11,.88,dt);
+        const catchAngle=Math.asin(cap(b.d/rollingR,0,1));
+        const height=coveRadius-rollingR*Math.cos(catchAngle);
+        const remaining=Math.sqrt(Math.max(0,k.vy*k.vy+2*gravity*(b.h-height)));
+        // Pump a half-turn with the shoulders, use the remaining airtime to
+        // shed angular momentum and square the trucks with the transition.
+        const left=Math.max(.055,(k.vy+remaining)/gravity);
+        const target=cap((PI-b.heading)*(1.05+.49*k.stance+.16*b.turn*x)/left,0,10.75);
+        b.omega=damp(b.omega,target,15,dt);b.heading=Math.min(PI,b.heading+dt*b.omega);
+        k.yaw=b.entry+b.turn*b.heading;
+        const span=k.airAge/(k.airAge+left);
+        k.yaw+=.31*wrap(Math.atan2(s*b.launch,b.lateral)-b.entry)*(1-smooth(span/.29));
+        // Separate the tuck from the mass path. The orientation follows
+        // a spring driven by vertical velocity and the actual time to impact.
+        const contactAngle=lip+(catchAngle-lip)*smooth(span);
+        const extension=Math.sin(PI*span);
+        const open=extension*extension*(1.36-.36*extension);
+        const bankAim=.365+.124*b.turn*x-.123*k.grab+.076*k.lean;
+        const angle=contactAngle+(bankAim-contactAngle)*open;
+        const step=dt/Math.max(.1,k.airAge+left);
+        const derivative=(angle-b.bank)/(step+1e-5);
+        b.liftVel=damp(b.liftVel,cap(derivative,-4.9,4.9),22,dt);
+        b.bank=angle;
+        // Release the extension in the direction of the wall. A slow kick
+        // has little momentum. On a high line the trucks overtake the hips
+        // before the shoulders lead them across the lip again.
+        const energy=smooth((b.up-4.3)/6.2);
+        const top=clamp01(k.vy/b.up);
+        const lift=energy*(.78+1.02*(1-top))*(1-.26*k.grab-.32*Math.abs(k.spin));
+        const moment=lift*smooth(k.airAge/.149)*smooth((top+.078)/.627);
+        spring(b,'hang',moment,20+9*energy,.83,dt);
+        k.slope=angle+.022*b.liftVel*open+b.hang*smooth(left/.20);
+        const offset=.91*(1-Math.sin(k.slope))+.097*open;
+        const before=k.x;
+        k.x=s*(bankStart+b.d-offset);
+        k.y=b.h-.537*(Math.cos(k.slope)-Math.cos(contactAngle));
+        k.dx=(k.x-before)/dt;k.dz=b.lateral;
+        if(k.vy<0&&b.h<=height&&prev>=height-.06){
+          b.s=rollingR*catchAngle;b.mode='down';
+          b.speed=-Math.min(b.launch*(b.pump?1.07:1.005),Math.hypot(b.out,k.vy)*.82);
+          b.outYaw=0;b.lateral+=b.redirect*1.06;
+          k.x=s*(bankStart+b.d);k.y=height;k.slope=catchAngle;
+          k.yawSlip=wrap(k.yaw-b.entry-b.turn*PI);
+          k.yaw=k.travel=b.entry+b.turn*PI;k.vert=null;k.phase=0;
+          catchBoard(k);
+        }
       }
-      needle.style.left=(50+46*k.balance)+'%';
-      trickName.textContent=k.grind?'START · 50-50':'MANUAL';
+      if(k.curve)k.speed=Math.hypot(b.speed,b.lateral);
+      // Bank back toward usable wheel contact well before the end cap.
+      // Aim the landing with a braking distance in metres, not a lane lock.
+      const lane=s*10.5,edge=b.width,dz=k.z-lane;
+      const sign=Math.sign(b.lateral)||1;
+      const gap=Math.max(.001,edge-sign*dz);
+      const margin=b.mode==='flight'?.17:.105;
+      const softness=.56+Math.min(.37,b.speed*b.speed*.002);
+      const inner=smooth((softness+margin-gap)/softness);
+      if(inner>0){
+        const lost=Math.min(45,Math.min(14.4,2.5+9*inner)+b.lateral*b.lateral*.68/gap);
+        b.lateral-=sign*dt*inner*lost;
+      }
+      b.width=Math.max(coveLane,b.width-dt*.29);
+      k.dz=b.lateral;k.z+=dt*b.lateral;
+      if(Math.abs(k.z-lane)>edge){
+        const out=Math.sign(k.z-lane);
+        k.z=lane+out*edge;
+        if(out*b.lateral>0)b.lateral*=-.21;
+        k.dz=b.lateral;
+      }
     }
-    k.landing=Math.max(0,k.landing-dt);
-    if(!k.bail&&!k.manual&&!k.grind&&!k.pop&&!k.landing){
-      const label=k.load?'OLLIE':Math.abs(k.slide)>.58?'POWERSLIDE':roll<.1?(DESK?'SHIFT · PUSH':'↑ PUSH'):k.boost?'PUSH':'';
-      if(trickName.textContent!==label)trickName.textContent=label;
+    function surfaces(k,dt,ox,oz,oy){
+      const r=.40,nose=.63;
+      // A jump started before the cove can still meet its sloping face.
+      // Project the incoming velocity onto the local tangent instead of
+      // colliding with the vertical wall behind it.
+      const wall=Math.sign(k.x),along=wall*k.dx,d=Math.abs(k.x)-bankStart;
+      if(k.pop&&!k.curve&&inLane(k.x,k.z)&&along>.38&&d>-track&&along>k.speed*.48){
+        const a=Math.asin(cap(d/rollingR,0,Math.sin(lip)));
+        const mark=d<0?d:rollingR*a,point=sample(mark);
+        const clearance=Math.max(0,k.y-point.y);
+        const eta=clearance/Math.max(1.5,along*Math.tan(point.a)-k.vy);
+        const next=sample(Math.min(rim,mark+Math.min(.92,eta*along)));
+        k.slope=next.a*smooth(1-clearance/1.36);
+        k.onPath=k.slope>.005;
+        if(clearance<=.002||d>=rollingR*Math.sin(lip)){
+          // Resolve penetration normal to the face. A vertical projection at
+          // the top of a radius can move the rider a foot in a single tick.
+          const radial=cap(Math.atan2(d,coveRadius-k.y),0,lip);
+          const contact=d<track?mark:rollingR*radial;
+          const touch=sample(contact);
+          const tangent=along*Math.cos(touch.a)+k.vy*Math.sin(touch.a);
+          startBank(k,wall);k.curve.s=contact;
+          k.x=wall*(bankStart+touch.d);k.y=touch.y;k.slope=touch.a;
+          k.curve.speed=tangent;
+          if(tangent<.12){k.curve.mode='rollback';k.curve.speed=Math.min(-.42,tangent);k.curve.rotation=0;}
+          catchBoard(k);return;
+        }
+        return;
+      }
+      if(k.pop&&!k.curve){k.onPath=false;k.slope=0;}
+      let floor=bankY(k.x,k.z),nx=0,nz=0,impact=0;
+      const line=k.lockEdge&&k.pop&&Math.abs(k.dx)>1.55&&Math.abs(k.x)<13.3&&Math.abs(k.z-ledgeZ)<.80;
+      const reach=k.vy*k.vy+2*gravity*(k.y-ledgeHeight);
+      if(line&&reach>=0&&(k.vy>=0||oy>=ledgeHeight-.02)){
+        // Aim for the descending intersection. A short hop only clears the
+        // cabinet by a few centimetres so waiting until the apex is too late.
+        const eta=Math.max(0,(k.vy+Math.sqrt(reach))/gravity);
+        const magnet=smooth(1-eta/.305);
+        k.z=damp(k.z,railLine,magnet*32,dt);
+        k.dz*=Math.exp(-magnet*dt*32);
+        k.slide=damp(k.slide,Math.sign(k.dx)*PI/2,magnet*21,dt);
+        if(k.vy<0&&k.y<=ledgeHeight){
+          k.y=ledgeHeight;k.z=railLine;k.dz=0;k.speed=Math.abs(k.dx);
+          const before=k.yaw+k.slide;
+          k.travel=k.yaw=Math.sign(k.dx)*PI/2;k.slide=Math.sign(k.dx)*PI/2;
+          k.yawSlip=wrap(before-k.yaw-k.slide);
+          catchBoard(k,true);return;
+        }
+      }
+      for(const box of COL){
+        if(k.x<box[0]-nose||k.x>box[1]+nose||k.z<box[2]-nose||k.z>box[3]+nose)continue;
+        if(box[5]!=null&&k.y+1.58<=box[5])continue;
+        if(box[4]!=null&&Math.max(k.y,oy)>=box[4]-.065){
+          if(k.x>box[0]-.1&&k.x<box[1]+.1&&k.z>box[2]-.1&&k.z<box[3]+.1)floor=Math.max(floor,box[4]);
+          continue;
+        }
+        // Contact at the cabinet is handled by the truck catch above.
+        if(line&&box[4]===ledgeHeight&&box[2]>21)continue;
+        const cx=cap(k.x,box[0],box[1]),cz=cap(k.z,box[2],box[3]);
+        const ax=k.x-cx,az=k.z-cz,d=Math.hypot(ax,az);
+        if(d>=nose)continue;
+        if(d<1e-6){
+          // A rising platform or a warp can leave the centre inside a solid.
+          // Project to the closest face once, then re-enter normal contacts.
+          const depth=Math.min(k.x-box[0],box[1]-k.x,k.z-box[2],box[3]-k.z);
+          if(depth===k.x-box[0])k.x=box[0]-nose;
+          else if(depth===box[1]-k.x)k.x=box[1]+nose;
+          else if(depth===k.z-box[2])k.z=box[2]-nose;
+          else k.z=box[3]+nose;
+          k.speed=k.dx=k.dz=0;k.push=null;k.blocked=.16;continue;
+        }
+        const dot=(ax*Math.sin(k.yaw)+az*Math.cos(k.yaw))/d;
+        const padding=r+(nose-r)*dot*dot;
+        if(d>=padding)continue;
+        k.x=cx+ax*padding/d;k.z=cz+az*padding/d;
+        const closing=-(k.dx*ax+k.dz*az)/d;
+        if(closing>impact){impact=closing;nx=ax/d;nz=az/d;}
+      }
+      if(secIn){k.x=cap(k.x,HX+.6+r,25-r);k.z=cap(k.z,-5+r,5-r);}
+      else{
+        const door=Math.abs(k.z-PZ)<PG.hw-r&&k.y<PG.h-1.8;
+        k.x=cap(k.x,-HX+r,door||PR?.holds(k.x,k.z)?70:Math.abs(k.z)<4.5?24.4:HX-r);
+        k.z=cap(k.z,-HZ+r,HZ-r);
+      }
+      if(impact>.05&&!k.bail){
+        const direct=impact/Math.max(.01,k.speed);
+        if(impact>7.2&&direct>.89){fail(k,true);}
+        else{
+          k.dx+=nx*impact;k.dz+=nz*impact;
+          k.speed=Math.hypot(k.dx,k.dz);
+          if(k.speed<.8||direct>.97){
+            k.speed=k.dx=k.dz=0;k.blocked=.18;k.push=null;
+           }else {
+            // The wheels lose the normal component immediately; the body
+            // and trucks finish yawing into the tangent under friction.
+            const aim=Math.atan2(k.dx,k.dz);
+            k.yawSlip=wrap(k.yawSlip+k.yaw-aim);
+            k.travel=k.yaw=aim;
+          }
+        }
+      }
+      if(k.y<.1&&k.x>HOLE.x0+.3&&k.x<HOLE.x1-.3&&k.z>HOLE.z0+.3&&k.z<HOLE.z1-.3){
+        falling=true;fallVy=-1.5;return;
+      }
+      if(k.bail){
+        k.vy-=gravity*dt;k.y=Math.max(floor,k.y+k.vy*dt);if(k.y===floor)k.vy=0;return;
+      }
+      if(k.pop&&k.vy<=0&&k.y<=floor){
+        k.y=floor;catchBoard(k);
+      }else if(!k.pop){
+        if(k.y>floor+.10){launch(k,.08);}
+        else k.y=floor;
+      }
+      k.flatHeight=floor;
     }
-    const v=k.vert?.speed||k.popSpeed;
-    const t=k.pop?clamp01((v-jvy)/(2*v)):0;
-    k.phase=t;
-    const manualPitch=k.manual?1+.30*k.balance+.045*Math.sin(k.drift*5.3):0;
-    k.tail+=(manualPitch-k.tail)*(1-Math.exp(-dt*(k.manual?20:29)));
-    drawSkate(k,t,deck,gearRoot,A,roll,pushMix,true,dt);
-    const {x,y,z}=me.position;
-    wheelShade.visible=!falling&&!k.grind&&y>=0&&y<2.2&&Math.abs(x)<bankStart&&Math.abs(z)<HZ-.42;
-    if(wheelShade.visible){
-      wheelShade.position.set(x,.018,z);
-      wheelShade.rotation.set(-Math.PI/2,k.travel,0,'YXZ');
-      wheelShade.scale.set(1+y*.38,1+y*.08,1);
-      wheelShade.material.opacity=.51*(1-smooth(y/2.2))*(1-smooth((Math.abs(x)-bankStart+.54)/.54))*smooth(k.mount);
-    }
-  };
-  function drawSkate(k,t,deck,gearRoot,A,roll,pushMix,local,dt){
-    k.reach=(k.reach||0)+(Number(!!(k.manual||k.grind))-(k.reach||0))*(1-Math.exp(-dt*19));
-    const arc=Math.sin(Math.PI*t);
-    // Prepare for impact, absorb quickly, then extend more slowly than the initial compression.
-    const contact=1-k.landing/.27;
-    const compress=k.pop?.22*smooth((t-.78)/.22):contact<.29?.22+.78*smooth(contact/.29):1-smooth((contact-.29)/.71);
-    const snap=k.load?smooth(1-k.load/.034):k.pop&&!k.onPath?1-smooth(t/.26):0;
-    const tilt=(k.slope||0)-.24*snap-(k.onPath?.075:.32)*Math.sin(2*Math.PI*t)*arc-.08*arc;
-    const bankInput=k.steer*Math.min(1,roll/4)*(1-.45*Math.abs(k.slide||0));
-    k.bankLean=(k.bankLean||0)+(bankInput-(k.bankLean||0))*(1-Math.exp(-dt*15));
-    const lean=k.bankLean*(1-.85*arc)*(1-.8*Math.abs(Math.sin(k.slope||0)));
-    k.carve=lean;
-    k.driveStroke=pushMix*Math.sin(Math.PI*2*(k.kick-.28))*(1-(k.plant||0));
-    const ease=u=>u*u*(3-2*u),m=ease(k.mount),step=Math.sin(Math.PI*k.mount);
-    const doing=k.pop&&(k.flip||k.shove);
-    // Preserve the first flick. The second turn passes through the midpoint
-    // at speed and only the final catch brings the board back under the feet.
-    const progress=k.move;
-    const trick=k.turns===2?doubleAngle(progress):singleAngle(progress);
-    const flip=k.flip&&k.pop?trick*2*Math.PI:0;
-    const sweep=k.shove&&k.pop?trick*Math.PI:0;
-    // The board is symmetric end to end. Its half turn finishes before the catch.
-    const lift=doing?Math.pow(Math.max(0,Math.sin(Math.min(.5,k.move,k.turns-k.move)*Math.PI)),.62):0;
-    k.float=arc;k.flick=lift;
-    k.tuck=Math.max(lift,(k.onPath?.98:k.spin?.94:.84)*arc);k.press=compress;k.rise=step;
-    if(local){
-      const spin=k.spin?(.64*k.spinPhase+.36*smooth(k.spinPhase)):0;
-      // The feet turn onto a stationary deck. Rotating the parent here would
-      // spin the skateboard through the planted leg when approaching from behind.
-      k.mountTurn=k.mountYaw==null||k.off?0:lerpA(heading,k.mountYaw,1-smooth(k.mount/.48))-heading;
-      me.rotation.y=heading-.82*k.slide+k.spin*2*Math.PI*spin;
-    }
-    // Roll the deck around its centre, keeping the wheels on the floor during turns.
-    const bank=lean*.075+flip+(k.grind?k.balance*.13:0);
-    const settle=smooth((k.mount-.31)/.46);
-    k.pitch=tilt-.46*k.tail;k.edge=bank-flip;
-    const rearPivot=Math.max(.24*snap,.46*k.tail);
-    k.tailRise=truck*Math.sin(rearPivot)+wheel*(1-Math.cos(rearPivot));
-    deck.rotation.set(k.pitch,k.angle*(1-settle)+sweep,bank);
-    deck.position.set(k.start.x*(1-settle)+.12*Math.sin(bank),
-      .12*(1-Math.cos(bank))+.17*Math.abs(lean*.075)+k.tailRise,
-      k.start.z*(1-settle));
-    // Compensate the measured toe height difference in the Mixamo ride stance.
-    const stance=m*(1-pushMix);
-    const bankPitch=k.slope||0;
-    const flat=m*(1-arc)*(1-(k.plant||0))*(1-Math.min(1,Math.abs(bankPitch)*1.8))*(1-k.reach);
-    k.pace=(k.pace||0)+(smooth((roll-1.8)/7.6)-(k.pace||0))*(1-Math.exp(-dt*9));
-    k.rollCycle=((k.rollCycle||0)+dt*(2.75+roll*.64))%(2*Math.PI);
-    const rhythm=Math.sin(k.rollCycle),speedPose=k.pace*flat*(1-.86*pushMix);
-    k.speedPose=speedPose;
-    k.preload=(k.preload||0)+((k.load?1:0)-(k.preload||0))*(1-Math.exp(-dt*(k.load?17:24)));
-    const bend=(k.bend||0)*(1-.53*pushMix)*(k.pop&&!k.onPath?.45:1)*(1-.77*k.reach);
-    const coast=flat*(1-pushMix)*(1-smooth(bend/.49));
-    const sitBack=Math.min(1,k.tail);
-    const stroke=pushMix*(1-(k.plant||0))*Math.sin(Math.PI*k.kick);
-    gearRoot.rotation.set(bankPitch*.86-.087*stance-.13*k.tail+.245*speedPose+.083*k.preload-.14*coast+arc*.065+.11*k.driveStroke-.14*(k.braking||0)+.21*bend+.09*compress,
-      (k.mountTurn||0)-.17*lean+.14*k.driveStroke+.38*(k.slide||0),lean*.34-(k.balance||0)*.25+.058*rhythm*speedPose);
-    gearRoot.position.y=.145*m-.046*stance+.17*Math.abs(lean*.075)+.105*step;
-    // Keep the hips low as the knees fold; leave the vertical arc to physics.
-    gearRoot.scale.y=1;
-    gearRoot.position.y-=.14*compress+.045*lift+.085*step+.06*arc+.047*stroke;
-    // Drop the pelvis through the power phase so the trailing leg can reach the floor.
-    const plantDrive=smooth((k.kick-.14)/.25)*(1-smooth((k.kick-.56)/.23))*(1-(k.plant||0));
-    gearRoot.position.y-=.157*plantDrive;
-    k.planted=(k.plant||0)*m;
-    gearRoot.position.y-=.074*k.planted;
-    k.crouch=bend;gearRoot.position.y-=bend*.185;
-    gearRoot.position.y+=.079*coast-.059*speedPose-.066*k.preload+.025*rhythm*speedPose-.036*sitBack;
-    gearRoot.position.z=gearRoot.position.y*Math.sin(bankPitch)+.075*k.driveStroke-.065*compress-.09*bend+.045*stroke-.13*speedPose-.155*sitBack;
-    const stride=k.planted*Math.sin(k.stepPhase*Math.PI)**2*Math.abs(k.steer);
-    gearRoot.position.x=-.072*lean+.04*k.driveStroke+.038*stroke-.055*step+.047*stride;
-    gearRoot.position.y+=.022*stride-.046*Math.sin(2*Math.PI*k.mount);
-    k.deckX=deck.position.x-k.start.x*(1-settle);
-    k.deckY=deck.position.y-.12*(1-Math.cos(bank));
-    k.stepX=deck.position.x-k.deckX;
-    k.stepZ=deck.position.z;
-    gearRoot.position.z+=.085*pushMix*(1-k.planted)-.036*arc;
-    gearRoot.position.y*=Math.cos(k.slope||0);
-    if(k.bail){
-      const u=Math.min(1,k.bail/.57);
-      gearRoot.rotation.set(0,0,0);gearRoot.position.x=gearRoot.position.y=gearRoot.position.z=0;
-      const scatter=1-(1-u)**3;
-      const hop=Math.abs(Math.sin(Math.PI*2*u))*(1-u);
-      deck.position.set(.48*scatter,.17*hop,(.24+.38*(k.fly||0))*scatter);
-      deck.rotation.set(-.31*hop,-.32*scatter,.28*hop);
-    }
-    A.idle.setEffectiveWeight(1-m);
-
-  };
-  function playFall(k,actions,mx){
-    if(!k.bail){
-      for(const a of k.fallActions||[])a.setEffectiveWeight(0);
-      return;
-    }
-    k.fallActions??=['bail','recover'].map(n=>{
-      const a=mx.clipAction(A[n].getClip());a.reset().play();a.timeScale=0;return a;
-    });
-    const [down,up]=k.fallActions,t=k.bail;
-    const blend=Math.min(1,Math.max(0,(t-.68)/.24));
-    const enter=Math.min(1,t/.105),exit=Math.min(1,Math.max(0,(t-2.04)/.24));
-    down.time=Math.min(2.2,t*2.28);up.time=Math.max(0,Math.min(4.19,(t-.68)*2.68));
-    down.setEffectiveWeight((1-blend)*enter);up.setEffectiveWeight(blend*(1-exit));
-    actions.idle.setEffectiveWeight(exit);(k.ride||actions.ride).setEffectiveWeight(1-enter);
-  }
-  // Retain the captured skating pose and its knee plane while adjusting ankle height.
-  function restoreRing(root){
-    const ring=root.children.find(o=>o.isLineSegments);
-    if(ring)ring.visible=true;
-  }
-  function skateContacts(root,rider=me){
-    const v=()=>new T.Vector3(),delta=new T.Quaternion(),q=new T.Quaternion();
-    function align(bone,from,to){
-      bone.parent.getWorldQuaternion(q).invert();
-      delta.setFromUnitVectors(from.applyQuaternion(q).normalize(),to.applyQuaternion(q).normalize());
-      bone.quaternion.premultiply(delta);
-    }
-    const baseRing=root.children.find(o=>o.isLineSegments);
-    const plane=new T.Euler(),chest=root.getObjectByName('mixamorigSpine2'),head=root.getObjectByName('mixamorigHead');
-    const legs=['Left','Right'].map((side,id)=>{
-      const get=n=>root.getObjectByName('mixamorig'+side+n);
-      const hand=get('Hand'),hip=get('UpLeg'),knee=get('Leg'),foot=get('Foot'),toe=get('ToeBase'),arm=get('Arm'),elbow=get('ForeArm');
-      const a=v(),b=v(),c=v(),target=v(),axis=v(),bend=v(),tmp=v(),pole=v(),orient=new T.Quaternion();
-      return k=>{
+    function integrate(k,dt,x,z,fast){
+      k.time+=dt;k.pushAge+=dt;k.blocked=Math.max(0,k.blocked-dt);k.exit=Math.max(0,k.exit-dt*Math.min(1.15,.43+k.speed/8.2));
+      k.steer=damp(k.steer,x,15,dt);
+      k.yawSlip-=cap(k.yawSlip*12,-5.8,5.8)*dt;
+      k.heelTurn=damp(k.heelTurn,0,9,dt);
+      k.buffer=Math.max(0,k.buffer-dt);
+      if(k.glance){
+        k.glance.time+=dt;
+        if(k.glance.time>.156||!k.missed)k.glance=null;
+      }
+      if(k.landing){k.landing+=dt;if(k.landing>.62)k.landing=k.impact=0;}
+      if(k.mount<1||k.off){
+        // Face the run-out with two stepping feet before committing the nose.
+        const windup=Math.abs(k.pivot)*.082;
+        if(!k.off&&k.time<windup)k.turnIn=k.time/(windup+.195);
+        else{
+          k.mount=clamp01(k.mount+dt*(k.off?-1.38:1.24));
+          k.turnIn=k.off?1:clamp01(k.time/(windup+.195));
+        }
+        k.plant=damp(k.plant,0,12,dt);
+        k.brake=damp(k.brake,0,9,dt);k.stance=damp(k.stance,.115,8,dt);
+        k.dragFoot=damp(k.dragFoot,0,14,dt);
+        if(k.mount>=.37&&!k.contact&&!k.off){k.contact=1;hit(k,'set',.66);}
+        if(!k.mount&&k.off){releaseGear();return;}
+        return;
+      }
+      if(k.stopping&&k.speed<.24&&!k.curve&&!k.pop&&!k.bail){
+        k.off=true;k.speed=k.dx=k.dz=0;return;
+      }
+      const ox=k.x,oz=k.z,oy=k.y;
+      const side=Math.sign(k.x),dist=bankStart-Math.abs(k.x),toward=side*k.dx;
+      const lane=toward>.65&&dist>=0&&dist<7&&Math.abs(k.z+dist*k.dz/toward-side*10.5)<coveHalf;
+      k.approach=!k.pop&&lane?smooth(1-dist/(.55*toward+.55)):0;
+      if(k.press){
+        k.load=Math.max(0,k.load-dt);
+        if(held()){k.charge=Math.min(1,k.charge+dt*3.5);}
+        else if(!k.load){
+          if(lane&&dist<.24*toward+.29){k.armed=true;k.press=false;}
+          else takeoff(k);
+        }
+      }
+      if(!lane&&!k.curve)k.armed=false;
+      if(k.bail){
+        // The first ground contact triggers the roll. Recovery can be
+        // accelerated after contact without shortening the fall itself.
+        const stand=(fast||z<-.12)&&k.impactAge>.55;
+        k.bail+=dt*(stand?1.43:1);
+        k.fallV+=dt*(10.85+.32*k.crashSpeed);k.fall=clamp01(k.fall+k.fallV*dt);
+        if(k.fall>=.897&&!k.groundHit&&k.y<=k.flatHeight+.14){
+          hit(k,'body',.33+.046*k.crashSpeed+.028*Math.abs(k.vy));k.groundHit=true;
+        }
+        if(k.groundHit)k.impactAge+=dt*(stand?1.43:1);
+        const beforeStand=k.recovery;
+        k.recovery=smooth((k.bail-.733)/1.071);
+        // A quiet shoe plant as the leading foot takes the bolts again.
+        if(beforeStand<.713&&k.recovery>=.713)hit(k,'set',.13+.085*clamp01(k.crashSpeed/11.6));
+        k.stance=damp(k.stance,.20+.71*Math.sin(k.recovery*PI),16,dt);
+        const deck=k.loose;
+        // Once the board has coasted to a stop the skater turns to it.
+        // Its paint and wheels keep their world heading through the step up.
+        const align=smooth((k.bail-.786)/.539);
+        const angle=wrap(deck.face+deck.freeAngle*align-k.yaw);
+        k.yaw+=cap(angle*(1-Math.exp(-dt*(6.1+6*align))),-6.9*dt,6.9*dt);
+        k.travel+=cap(wrap(k.yaw-k.travel)*(1-Math.exp(-dt*4)),-4.55*dt,4.55*dt);
+        const stop=Math.min(deck.v,deck.drag*dt);
+        const step=(deck.v-stop*.5)*dt;
+        deck.v-=stop;deck.x+=step*deck.ux;deck.z+=step*deck.uz;
+        if(k.bail<.928){
+          k.dx*=Math.exp(-dt*4.85);k.dz*=Math.exp(-dt*4.85);
+        }else {
+          const rate=Math.min(18,1.36/Math.max(.069,1.571-k.bail))*smooth((k.bail-.928)/.124);
+          const dx=deck.x-k.x,dz=deck.z-k.z;
+          k.dx=damp(k.dx,dx*rate,21,dt);k.dz=damp(k.dz,dz*rate,21,dt);
+        }
+        k.x+=k.dx*dt;k.z+=k.dz*dt;k.speed=Math.hypot(k.dx,k.dz);
+        surfaces(k,dt,ox,oz,oy);
+        // Rolling off a ledge gives the deck its own ballistic fall. Both
+        // the loose wheels and the rider stop at the floor independently.
+        const bed=bankY(deck.x,deck.z);
+        deck.vy-=gravity*dt;deck.y+=deck.vy*dt;
+        if(deck.y<bed){
+          deck.y=bed;
+          if(deck.vy<-.68&&deck.bounces<3){
+            // One recorded tumble already contains the rebounds of a hard fall.
+            // For a small hop only the first two wheel contacts make a sound.
+            if(!deck.bounces){
+              deck.hard=-deck.vy>4.25;
+              hit(k,'loose',-deck.vy/7.2);
+            }else if(!deck.hard&&deck.bounces===1)hit(k,'rattle',-deck.vy/2.2);
+            deck.vy*=-.357;deck.angular*=-.42;deck.tiltSpeed*=-.54;deck.bounces++;
+          }else deck.vy=0;
+        }
+        const near=deck.bounces>0||!deck.vy;
+        deck.tiltSpeed-=dt*((near?191:43)*deck.tip+(near?15:2.2)*deck.tiltSpeed);
+        deck.tip+=deck.tiltSpeed*dt;
+        deck.angular-=dt*((near?186:32)*deck.roll+(near?14:2.09)*deck.angular);
+        deck.roll+=deck.angular*dt;
+        deck.freeAngle+=deck.spin*dt;
+        deck.spin*=Math.exp(-dt*(near?6:1.26));
+        // Express free yaw in the moving rider frame. During the last step
+        // a little shoe pressure brings the deck precisely under the bolts.
+        const drift=wrap(deck.face-k.yaw)*smooth((k.bail-.138)/.31);
+        deck.angle=(deck.freeAngle+drift)*(1-smooth((k.recovery-.578)/.4));
+        deck.drop=k.y-deck.y;
+        if(k.bail>=timeToFail){
+          k.bail=k.fall=k.fallV=k.speed=k.dx=k.dz=k.vy=k.recovery=k.impact=0;
+          k.travel=k.yaw;k.loose=null;k.fallStyle=k.impactAge=0;k.mount=1;k.stance=.28;k.plant=0;
+          k.compress=k.compressV=k.carve=k.carveV=k.brake=k.stepForce=k.approach=0;
+        }
+        return;
+      }
+      if(k.curve)bankStep(k,dt,x,z);
+      else if(k.grind){
+        balanceStep(k,dt,x);
+        if(!k.bail){
+          k.speed=Math.max(0,k.speed-1.04*dt);k.dx=Math.sign(k.dx)*k.speed;
+          k.x+=dt*k.dx;
+          if(Math.abs(k.x)>13.36||k.speed<1.3)jumpOff(k,false);
+        }
+      }else{
+        if(k.pop){
+          k.airAge+=dt;
+          k.y+=dt*(k.vy-.5*gravity*dt);k.vy-=gravity*dt;
+          const duration=(k.impulse+Math.sqrt(k.impulse*k.impulse+2*gravity*Math.max(0,k.h0-k.flatHeight)))/gravity;
+          k.phase=clamp01(k.airAge/Math.max(.01,duration));
+          // Air steering only bends the velocity vector. Rotations need a trick input.
+          const turn=-x*(.75-.32*smooth(k.phase))*dt;
+          k.travel+=turn;k.yaw+=turn;
+          k.dx=Math.sin(k.travel)*k.speed;k.dz=Math.cos(k.travel)*k.speed;
+        }else wheels(k,dt,x,z,fast);
         if(k.bail)return;
-        const lift=k.tuck,step=k.rise;
-        const reach=id?0:Math.sin(Math.PI*clamp01((k.mount-.04)/.44));
-        if(k.crouch){arm.rotation.x+=(id?-1:1)*k.crouch*.35;}
-        if(k.crouch){arm.rotation.z+=(id?1:-1)*.32*k.crouch;}
-        if(k.reach){arm.rotation.z+=(id?1:-1)*.63*k.reach;arm.rotation.x+=(k.balance||0)*.4;}
-        const weight=k.planted||0, kick=k.kick||0;
-        const drag=(k.braking||0)*(1-Math.abs(k.slide||0));
-        arm.rotation.z+=(id?1:-1)*(.19*step+.41*lift+.15*k.press);
-        arm.rotation.x+=(id?1:-1)*(.24*k.float+.18*k.steer);
-        // Let the shoulders open as the rider leaves the ground. The elbows retain the clip's flex.
-        const spread=Math.min(1,.34*Math.abs(k.slide||0)+.38*(k.braking||0)+.76*k.float+.28*lift+.44*k.press+.48*Math.abs(k.carve)+.52*k.crouch*k.crouch+
-          .83*k.reach+.28*Math.abs(k.slope||0));
-        if((spread>.001||k.tail>.001||k.speedPose>.001)&&arm&&elbow){
-          arm.getWorldPosition(a);elbow.getWorldPosition(b);
-          tmp.subVectors(b,a).normalize();
-          pole.set(id?-.36:.23,-.31+(id?-1:1)*(.24*k.steer+.53*(k.balance||0))+(id?.18:-.14)*k.float,
-            id?-1:1).applyQuaternion(rider.quaternion).normalize();
-          // Counterbalance along the deck, then sweep both elbows back in a tuck.
-          const trim=Math.min(1,k.tail);
-          const counter=(id?-1:1)*(.52*k.balance+.17*Math.sin(k.rollCycle));
-          pole.lerp(target.set(id?-.32:.28,.08+counter,id?-1:1).normalize().applyQuaternion(rider.quaternion),trim);
-          pole.lerp(target.set(id?.58:-.52,(id?-.29:-.6)+.19*Math.sin(k.rollCycle)*(id?-1:1),id?-1:.65).normalize().applyQuaternion(rider.quaternion),k.speedPose);
-          align(arm,tmp,pole.lerp(tmp,1-Math.max(spread,trim,k.speedPose)).normalize());
-          if(hand){
-            elbow.getWorldPosition(a);hand.getWorldPosition(b);
-            tmp.subVectors(b,a).normalize();
-            pole.set(id?-.55:.48,-.08+counter,id?-1:1).normalize();
-            target.set(id?.45:-.54,id?-.36:-.16,id?-.93:.89).normalize();
-            pole.lerp(target,k.speedPose).applyQuaternion(rider.quaternion);
-            align(elbow,tmp,pole.lerp(tmp,1-Math.max(trim,k.speedPose)).normalize());
+        k.x+=k.dx*dt;k.z+=k.dz*dt;
+        const bank=!k.pop&&inLane(k.x,k.z)&&Math.abs(k.x)>=bankStart-track&&k.y<.15;
+        const normal=side*k.dx;
+        if(bank&&normal>.12&&normal>k.speed*.54){
+          startBank(k,side);
+        }else{
+          if(bank&&normal>0&&Math.abs(k.x)>bankStart-track){
+            // Shallow glancing lines run along the foot of the wall. A
+            // steeper angle rolls up from the first axle, even at low speed.
+            k.x=side*Math.max(bankStart-track,Math.abs(ox));
+            if(Math.abs(k.dz)>.25){
+              const dest=k.dz>0?0:PI;
+              k.yawSlip=wrap(k.yawSlip+k.yaw-dest);
+              k.yaw=k.travel=dest;k.speed=Math.abs(k.dz);k.dx=0;
+            }else if(!k.push)k.speed=k.dx=k.dz=0;
+          }
+          if(!k.pop&&Math.abs(k.x)>bankStart&&bankY(k.x,k.z)>oy+.08&&Math.abs(oz-side*10.5)>coveHalf){
+            k.z=oz;k.dz=0;
+          }
+          surfaces(k,dt,ox,oz,oy);
+        }
+      }
+      if(k.pop){
+        spinStep(k,dt);
+        // Holding a second jump in flight draws the board to the trailing hand.
+        // A locked grip is incompatible with a rotating deck, not a body spin.
+        const clean=(!k.flip&&!k.shove)||k.move>=k.turns;
+        const hold=clean&&(k.airHold&&held()||keys.v)&&k.phase<.76&&k.impulse>3.5;
+        k.grip=damp(k.grip,hold?1:0,hold?23:26,dt);
+        k.grab=k.grip*smooth((k.phase-.092)/.23)*(1-smooth((k.phase-.7)/.24));
+      }else{k.grab=k.grip=0;}
+      if(k.curve||k.pop||k.grind){
+        k.brake=damp(k.brake,0,17,dt);k.stepForce=damp(k.stepForce,0,16,dt);
+        spring(k,'skid',0,21,1,dt);
+        k.dragFoot=damp(k.dragFoot,0,24,dt);
+      }
+      if(!k.grind&&(!k.lockEdge||!k.pop))k.slide-=cap(k.slide*13,-7.8,7.8)*dt;
+      k.stride+=dt*k.speed;
+      // Anticipation, compression, extension and the grounded recovery
+      // are separate. Hold the impact briefly before letting the legs rebound.
+      const wall=k.curve;
+      const timeUp=k.impulse/gravity;
+      const foldIn=smooth((k.airAge-.015)/Math.max(.116,.58*timeUp));
+      const releaseTime=wall?.24:.158;
+      const eta=k.pop?(k.vy+Math.sqrt(Math.max(0,k.vy*k.vy+2*gravity*(k.y-(wall?k.h0:k.flatHeight)))))/gravity:0;
+      const airFold=k.pop?foldIn*smooth(eta/releaseTime):0;
+      const brace=k.landing?(.29+.71*smooth(k.landing/.091))*(1-smooth((k.landing-.127)/.255))*k.impact:0;
+      spring(k,'compress',0,14,.59,dt);
+      spring(k,'ankle',0,31,.64,dt);
+      const speed=clamp01(k.speed/11.6);
+      const carve=cap(-k.yawRate*k.speed/19,-1,1);
+      spring(k,'carve',carve,17,.86,dt);
+      const tuck=k.press||k.armed?.78+.22*k.charge:.89*k.approach;
+      spring(k,'preload',tuck,31,.87,dt);
+      const coasting=(1-k.drive)*(1-k.preload)*(1-Math.abs(k.lean));
+      const settle=coasting*Math.sin(k.stride*1.05-1.8)*(.1+.9*speed);
+      spring(k,'settle',settle,17,.86,dt);
+      spring(k,'loadBias',cap(.9*k.stepForce-.65*k.brake-.21*brace,-1,1),16,.75,dt);
+      if(k.pop)spring(k,'airborneLean',-.37*x,11,.82,dt);
+      else spring(k,'airborneLean',0,18,.86,dt);
+      spring(k,'winding',k.pop&&k.spin?k.spin*Math.sin(k.spinPhase*TAU)*.79:0,26,.84,dt);
+      let crouch=.038+.407*smooth((speed-.14)/.94)+Math.abs(k.carve)*.274+.065*k.stepForce+.106*k.brake+.048*k.settle;
+      if(k.press||k.armed)crouch=.665+.335*k.charge;
+      if(k.approach)crouch=Math.max(crouch,k.approach*.942);
+      if(wall&&!k.pop)crouch=wall.mode==='up'?.148+.82*(1-smooth((k.slope-.09)/1.14)):
+        wall.mode==='rollback'?.28+.30*(Math.cos(k.slope)):.26+.47*Math.cos(k.slope);
+      if(k.pop)crouch=.128+.74*airFold+.145*k.grab+.085*k.catch;
+      if(k.manual)crouch=.083+.286*Math.abs(k.balance);
+      if(k.missed)crouch=.99;
+      if(k.grind)crouch=.182+.215*Math.abs(k.balance);
+      // Limit the unfolding speed of the legs. The board can leave on the
+      // release tick without also extending the whole torso in that tick.
+      const load=clamp01(Math.max(crouch,1.12*brace)+.33*k.compress);
+      const extend=k.pop&&!wall?smooth(k.airAge/.122):1;
+      const rate=k.pop?11+14*extend:k.press?23:17;
+      k.stance=damp(k.stance,load,rate,dt);
+      const tiltGoal=k.manual||k.grind?k.balance:0;
+      spring(k,'rollBias',tiltGoal,21,.75,dt);
+      // Anticipate the carve with the chin, then transfer weight through hips.
+      spring(k,'armDrift',k.steer*k.speed/11.6,12,.78,dt);
+      const wallLoad=k.curve&&!k.pop?Math.sin(k.slope)*clamp01(k.speed/9):0;
+      spring(k,'rideLoad',wallLoad,24,.9,dt);
+      spring(k,'truckLoad',k.grind?1:0,25,.83,dt);
+      // The rider shifts weight around the rear axle instead of snapping
+      // the pelvis backwards the instant the balance button is pressed.
+      spring(k,'tail',k.manual?1:0,k.manual?28:31,.935,dt);
+      k.tail=clamp01(k.tail);
+      k.lean=k.missed?damp(k.lean,.95,17,dt):k.pop?k.airborneLean:k.carve;
+      k.drive=damp(k.drive,k.push?1:0,19,dt);
+      spring(k,'rollAngle',k.manual?(.43+.128*k.rollBias+.022*k.torque):0,24,.76,dt);
+    }
+    function update(dt,ix,iy){
+      const k=skate,p=me.position;
+      // External movement (doors, platforms) is authoritative between frames.
+      if(Math.hypot(p.x-k.x,p.z-k.z)>.001||Math.abs(p.y-k.y)>.001){
+        k.x=p.x;k.z=p.z;k.y=p.y;
+      }
+      k.acc=Math.min(k.acc+Math.max(0,dt),.07);
+      const fast=!!keys.shift||jy<-.87;
+      while(k.acc>=tick&&gear==='board'&&!falling){
+        k.acc-=tick;integrate(k,tick,cap(ix,-1,1),cap(iy,-1,1),fast);
+      }
+      if(gear!=='board')return;
+      p.set(k.x,k.y,k.z);roll=spd=k.speed;heading=k.yaw;
+      vx=k.dx;vz=k.dz;air=k.pop;jvy=k.vy;
+      me.rotation.y=k.yaw+k.slide+k.yawSlip+k.skid+k.spin*TAU*k.spinPhase+k.pivot*(1-smooth(k.turnIn));
+      meter.hidden=!(k.manual||k.grind);
+      if(!meter.hidden){
+        balanceTitle.textContent=k.grind?'A   SLIDE   D':DESK?'W   MANUAL   S':'↑   MANUAL   ↓';
+        needle.style.left=50+46*cap(k.balance,-1,1)+'%';
+      }
+      let label=k.bail?'WIPEOUT':k.stopping?'STOP':k.grind?'BOARDSLIDE':k.manual?'MANUAL':k.lockEdge?'BALANCE…':k.press?'OLLIE':k.brake>.5?'BRAKE':k.push?'PUSH':'';
+      if(k.pop){
+        const trick=k.flip?(k.turns===2?'DOUBLE FLIP':'KICKFLIP'):k.shove?(k.turns===2?'360 SHOVE-IT':'SHOVE-IT'):'';
+        label=[k.spin?'360°':'',k.grab>.4?'INDY':trick].filter(Boolean).join(' + ')||(k.lockEdge?'BALANCE…':k.vert?'AIR':'OLLIE');
+      }
+      if(label!==k.show){trickName.textContent=k.show=label;}
+      if(!DESK){
+        const canGrab=k.pop&&k.impulse>3.5&&k.phase<.76&&(!(k.flip||k.shove)||k.move>=k.turns);
+        const touch=canGrab?'GRAB':'JUMP';
+        if(jb.textContent!==touch)jb.textContent=touch;
+      }
+    }
+    return {reset,button,balance,update,timeToFail,startHeading};
+  })();
+  const balanceMode=()=>boardPhysics.balance();
+
+  // This driver owns the skeleton only while the board is equipped. It does not
+  // read tracks. Targets are in metres in the rider's frame, +Z towards the nose.
+  function boardRig(root,rider,board){
+    const bone=n=>root.getObjectByName('mixamorig'+n);
+    const pelvis=bone('Hips'),spine=bone('Spine'),middle=bone('Spine1'),chest=bone('Spine2');
+    const neck=bone('Neck'),head=bone('Head'),ring=root.children.find(n=>n.isLineSegments);
+    const vec=()=>new T.Vector3(),quat=()=>new T.Quaternion(),tau=Math.PI*2;
+    const local=vec(),world=vec(),a=vec(),b=vec(),c=vec(),dir=vec(),side=vec(),dest=vec(),hintV=vec();
+    const target=vec(),knee=vec(),prior=vec(),axis=vec(),plane=vec(),tangent=vec(),up=vec().set(0,1,0),across=vec().set(1,0,0);
+    const turn=quat(),bank=quat(),surface=quat(),footQ=quat(),bend=quat(),inverse=quat(),flick=quat(),base=quat();
+    const feet=[vec(),vec()],arms=[vec(),vec()],poles=[vec(),vec()];
+    const limb=[vec(),vec()],torso=[pelvis,spine,middle,chest,neck,head];
+    const recoveryQ=torso.map(()=>quat()),recoveryP=vec();
+    const lastFeet=[vec(),vec()],releaseFeet=[vec(),vec()];
+    const palmQ=quat(),worldQ=quat();
+    const sizes=pelvis.parent.getWorldScale(vec()).x;
+    const bones=[];
+    root.traverse(node=>{if(node.isBone)bones.push(node);});
+    // Save the ordinary avatar's state at pickup for a clean handoff to walking.
+    const saved=bones.map(n=>[n,n.position.clone(),n.quaternion.clone()]);
+    const chains=['Left','Right'].map(s=>{
+      const pair=(i,j,k)=>{
+        const upper=bone(s+i),lower=bone(s+j),end=bone(s+k);
+        return {upper,lower,end,l1:lower.position.length()*sizes,l2:end.position.length()*sizes};
+      };
+      return {leg:pair('UpLeg','Leg','Foot'),arm:pair('Arm','ForeArm','Hand'),shoulder:bone(s+'Shoulder')};
+    });
+    function aim(joint,from,to){
+      joint.parent.getWorldQuaternion(inverse).invert();
+      from.applyQuaternion(inverse).normalize();to.applyQuaternion(inverse).normalize();
+      joint.quaternion.premultiply(bend.setFromUnitVectors(from,to));
+    }
+    // Solve a two-link chain with an explicit bend plane. Stop at anatomical reach.
+    function reach(chain,goal,pole,ground=null){
+      const {upper,lower,end,l1,l2}=chain;
+      upper.getWorldPosition(a);lower.getWorldPosition(b);end.getWorldPosition(c);
+      rider.localToWorld(dest.copy(goal));
+      dir.subVectors(dest,a);
+      const d=Math.min(l1+l2-.0002,Math.max(Math.abs(l1-l2)+.0002,dir.length()));
+      dir.normalize();
+      const along=(l1*l1-l2*l2+d*d)/(2*d);
+      side.copy(pole).applyQuaternion(rider.quaternion).projectOnPlane(dir);
+      if(side.lengthSq()<1e-6)side.set(1,.1,0).projectOnPlane(dir);
+      const radius=Math.sqrt(Math.max(0,l1*l1-along*along));
+      knee.copy(side).setLength(radius).addScaledVector(dir,along);
+      if(ground!=null&&a.y+knee.y<ground){
+        // The ankle and hip constrain the knee to a circle. Pick the nearest
+        // point on that circle above the floor without stretching the thigh.
+        plane.copy(up).projectOnPlane(dir).normalize();
+        tangent.crossVectors(dir,plane);
+        const h=Math.max(-radius,Math.min(radius,(ground-a.y-dir.y*along)/Math.max(.001,plane.y)));
+        const w=Math.sqrt(Math.max(0,radius*radius-h*h))*(side.dot(tangent)>=0?1:-1);
+        knee.copy(dir).multiplyScalar(along).addScaledVector(plane,h).addScaledVector(tangent,w);
+      }
+      aim(upper,prior.subVectors(b,a),knee);
+      lower.getWorldPosition(b);end.getWorldPosition(c);
+      aim(lower,prior.subVectors(c,b),target.subVectors(dest,b));
+    }
+    // A handhold is a constraint on the edge. If the wrist would be out
+    // of reach, first lower the collarbone and then bend the trunk. Solve the
+    // minimum angle, leaving slack in the elbow instead of scaling the arms.
+    const gripPoint=vec(),handWorld=vec(),qHold=quat();
+    const thumb=bone('RightHandThumb1');
+    const digits=['Index','Middle','Ring','Pinky'].map(n=>[1,2,3].map(j=>bone('RightHand'+n+j)));
+    function dropShoulder(joint,maxAngle,amount){
+      const hand=chains[1].arm,reach=(hand.l1+hand.l2)*.977;
+      const origin=joint.getWorldPosition(prior);
+      hand.upper.getWorldPosition(a);
+      if(a.distanceTo(handWorld)<=reach)return;
+      a.sub(origin);b.subVectors(handWorld,origin);
+      const r=a.length(),d=b.length(),angle=a.angleTo(b);
+      const end=Math.acos(Math.max(-1,Math.min(1,(r*r+d*d-reach*reach)/(2*r*d))));
+      if(angle<=end||angle<.001)return;
+      joint.parent.getWorldQuaternion(inverse).invert();
+      a.applyQuaternion(inverse).normalize();b.applyQuaternion(inverse).normalize();
+      qHold.setFromUnitVectors(a,b);
+      joint.quaternion.premultiply(turn.identity().slerp(qHold,amount*Math.min(maxAngle,angle-end)/angle));
+    }
+    const support=vec(),outward=vec(),probe=vec(),bedNormal=vec();
+    const contactPoints=[];
+    // The trucks span a chord on the cove. During a kickturn, a grab or a
+    // late flip the wheel edges also need clearance from the curved wall.
+    for(const end of [-1,1]){
+      for(const x of [-.169,-.117,.117,.169])contactPoints.push([vec().set(x,.053,end*.32),.053]);
+      for(const face of [.107,.145]){
+        for(const x of [-.167,.167])contactPoints.push([vec().set(x,face+.009,end*.41),.001]);
+        for(const x of [-.12,0,.12])contactPoints.push([vec().set(x,face+(x?.074:.091),end*(x?.537:.585)),.004]);
+      }
+    }
+    function solveRadius(side){
+      const pos=rider.position;
+      outward.set(side*Math.cos(rider.rotation.y),0,side*Math.sin(rider.rotation.y));
+      for(const [vertex,pad] of contactPoints){
+        probe.copy(vertex).applyQuaternion(board.quaternion).add(board.position).add(support);
+        const u=Math.max(0,Math.abs(pos.x)-bankStart+probe.dot(outward));
+        const v=Math.max(0,coveRadius-pos.y-probe.y);
+        const d=Math.hypot(u,v);
+        if(d<=coveRadius-pad)continue;
+        bedNormal.copy(outward).multiplyScalar(-u);bedNormal.y=v;
+        support.addScaledVector(bedNormal,(d+pad-coveRadius)/d);
+      }
+    }
+    // A rider can fall over the leading shoulder, slip backwards, lose the
+    // edge sideways or recoil from an obstacle. Solve each contact in metres.
+    // The release pose comes from the last frame, including a half-flipped deck.
+    const releaseHands=[vec(),vec()],releaseQ=[quat(),quat()],releasePalm=[quat(),quat()];
+    const lastHands=[vec(),vec()],lastFootQ=[quat(),quat()],lastPalm=[quat(),quat()];
+    const releaseBoard=quat(),releasePos=vec(),impactQ=quat();
+    // The trailing sole bears the skater's weight during the step out.
+    // Keep it fixed in room space while the hips and camera change heading.
+    const standAnchor=vec();
+    let planted=false,plantYaw=0;
+    const savedPole=[vec(),vec()],legs=[vec(),vec()],handGoals=[vec(),vec()];
+    const zAxis=vec().set(0,0,1),origin=vec(),boardNormal=vec(),fallAxis=quat();
+    const bodyPoints=[];
+    // Local support samples for the rigid mannequin. A small support hull is
+    // computed once, so a diagonal shoulder roll can clear the actual head.
+    function collectSupport(){
+      const buckets=new Map(),mat=new T.Matrix4();
+      root.traverse(m=>{
+        if(!m.isSkinnedMesh)return;
+        const s=m.skeleton,attr=m.geometry.attributes,index=attr.skinIndex;
+        for(let i=0;i<s.bones.length;i++){
+          const n=s.bones[i];
+          if(!/Hips|Spine|Head|Neck|Shoulder/.test(n.name))continue;
+          const xyz=buckets.get(n)||[];
+          buckets.set(n,xyz);
+          mat.multiplyMatrices(s.boneInverses[i],m.bindMatrix);
+          for(let j=0;j<index.count;j++){
+            if(index.getX(j)!==i||attr.skinWeight.getX(j)<.72)continue;
+            a.fromBufferAttribute(attr.position,j).applyMatrix4(mat);
+            xyz.push(a.x,a.y,a.z);
           }
         }
-        hip.getWorldPosition(a);knee.getWorldPosition(b);foot.getWorldPosition(c);foot.getWorldQuaternion(orient);
-        // Reference the unflipped board. Break contact for the flick and catch it before landing.
-        const lock=smooth((k.mount-(id?.38:.13))/(id?.45:.32));
-        let sole=lock*(1-k.flick);
-        const flick=k.flick*(k.flip?(id?-.035:.19):k.shove?(id?-.12:.09):0);
-        const clear=k.flick*(k.flip?.25:k.shove?.175:.025);
-        plane.set(k.pitch,0,k.edge);
-        tmp.set((id?.045:-.03)+flick,(id?.276:.25)+clear,(id?-.265:.185)+(id?-1:1)*.04*lift).applyEuler(plane);
-        tmp.y+=k.deckY;tmp.x+=k.deckX;
-        if(!id&&k.mount<1){tmp.x+=k.stepX;tmp.z+=k.stepZ;}
-        target.copy(c).lerp(rider.localToWorld(tmp),lock);
-        if(id){
-          const push=smooth((kick-.035)/.29)*(1-smooth((kick-.66)/.27))*(1-weight);
-          sole*=1-Math.max(push,weight,drag);
-          if(push>0){
-            const liftOff=.16*(1-smooth((kick-.18)/.2))+.23*smooth((kick-.59)/.19);
-            target.lerp(rider.localToWorld(tmp.set(-.335,.133+liftOff,.30-.98*smooth((kick-.34)/.335))),push);
-          }
-          if(drag>.001){
-            target.lerp(rider.localToWorld(tmp.set(-.29,.136,-.39)),drag);
-          }
-          if(weight>.001){
-            const stride=Math.sin(Math.PI*k.stepPhase)**2*Math.abs(k.steer);
-            target.lerp(rider.localToWorld(tmp.set(-.34-.035*stride,.134+.12*stride,
-              -.05+.078*Math.sin(2*Math.PI*k.stepPhase)*k.steer)),weight);
+      });
+      for(const [n,pts] of buckets)if(pts.length)bodyPoints.push([n,new Float32Array(pts)]);
+    }
+    function bodyHeight(){
+      if(!bodyPoints.length)collectSupport();
+      pelvis.updateWorldMatrix(true,true);
+      let m=Infinity;
+      for(const [n,pts] of bodyPoints){
+        const w=n.matrixWorld.elements;
+        for(let j=0;j<pts.length;j+=3)m=Math.min(m,w[1]*pts[j]+w[5]*pts[j+1]+w[9]*pts[j+2]+w[13]);
+      }
+      return m;
+    }
+    function impactPose(k){
+      const age=k.bail,stage=k.fall,down=k.impactAge,stand=k.recovery;
+      const side=k.crashSide,style=k.fallStyle,over=style===1,back=style===2,sideways=style===3;
+      const pace=sat(k.crashSpeed/11.6);
+      const out=1-smooth((stand-.43)/.57);
+      const progress=wasRiding?smooth(age/.228):1;
+      const grip=smooth(.49*stage+.51*sat(age/.32));
+      const hit=smooth(down/.211);
+      const arc=over?smooth(down/(.526-.095*pace)):0;
+      const swing=Math.sin(arc*Math.PI);
+
+      const force=clamp01(grip+.07*hit);
+      const flex=smooth(stand/.67);
+      const drop=smooth(.49*smooth((stage-.08)/.92)+.51*sat(age/.315));
+      const lift=smooth((stand-.226)/.733);
+      // Momentum travels from the shoulder into the lower back, then the
+      // planted elbow. The knees keep moving after the pelvis has stopped.
+      const rock=smooth((down-.184)/.342)*(1-smooth((stand-.094)/.41));
+      const recoil=Math.sin(Math.PI*sat((down-.097)/.639));
+      const sit=smooth((down-.295)/.36)*(1-smooth((stand-.13)/.39));
+      const wind=Math.sin(Math.PI*sat((down-.375)/.527));
+      const reachUp=smooth((stand-.096)/.448)*(1-smooth((stand-.56)/.338));
+      const low=smooth((stand-.03)/.44)*(1-smooth((stand-.51)/.42));
+
+      const loose=k.loose;
+      const drawIn=smooth((age-.777)/.236);
+      if(!drawIn)planted=false;
+      else if(!planted){
+        const toward=Math.atan2(loose.x-k.x,loose.z-k.z);
+        const lateral=-.262,advance=.078;
+        standAnchor.set(rider.position.x+Math.cos(toward)*lateral+Math.sin(toward)*advance,
+          rider.position.y+.098,rider.position.z-Math.sin(toward)*lateral+Math.cos(toward)*advance);
+        plantYaw=toward-.29;planted=true;
+      }
+      const footSwing=smooth((stand-.431)/.484);
+      const hold=drawIn*(1-footSwing);
+      const x=loose.x-k.x,z=loose.z-k.z;
+      const cs=Math.cos(rider.rotation.y),sn=Math.sin(rider.rotation.y);
+      const bx=x*cs-z*sn,bz=x*sn+z*cs;
+      const boardUp=-loose.drop;
+      board.position.set(bx,boardUp,bz);
+      board.quaternion.setFromAxisAngle(up,loose.angle+(switched?Math.PI:0))
+        .multiply(turn.setFromAxisAngle(across,-loose.tip))
+        .multiply(bank.setFromAxisAngle(zAxis,loose.roll));
+      if(wasRiding){
+        const away=smooth(age/.17);
+        board.position.y+=releasePos.y*(1-away);
+        board.quaternion.slerp(releaseBoard,1-away);
+      }
+      // Support the freely rotating board on the lowest wheel or deck corner.
+      let floor=0;
+      for(const [pt,r] of contactPoints)floor=Math.max(floor,r-local.copy(pt).applyQuaternion(board.quaternion).y);
+      board.position.y=Math.max(board.position.y,boardUp+floor);
+      const slide=over?.14:sideways?.21:.12;
+      // Initial angular impulse, a short ground reaction, then the body rolls
+      // onto the opposite shoulder. The head is tucked before the hips rise.
+      const tip=over?1.47*grip+3.21*arc:back?-1.32*grip:sideways?.95*grip:-.73*grip;
+      let angle=tip;
+      if(over)angle+=(tau+.93-angle)*flex;
+      else angle+=(.99-angle)*flex;
+      angle=angle*(1-lift)+(.113+.061*k.stance)*lift;
+      if(over)angle+=tau*lift;
+      angle+=(over?.176:-.072)*recoil+(.184+.119*pace)*sit+.26*reachUp;
+      const roll=(over?-.346*grip-.25*swing:back?.32*grip:sideways?1.29*grip:.96*grip);
+      const twist=over?-.48*grip+.53*arc:back?-.22*grip:sideways?-.91*grip:-.64*grip;
+      const sink=over?.469-.422*arc+.11*swing:back?.138:sideways?.122:.157;
+      const weight=over?1-smooth((down-.08)/.26):0;
+      const bounce=hit?Math.sin(Math.PI*sat(down/.27))*.033:0;
+
+      const centerY=(1-out)*1.039+out*(.997*(1-drop)+sink*drop+bounce+.051*low)+.258*low;
+      const pitchY=centerY+(1.038-centerY)*lift;
+      const acrossH=side*slide*drop*(1-lift);
+      const centerZ=(-.182-.255*grip+(over?.466*arc:-.04*hit))*(1-lift)-.083*low;
+      origin.set(acrossH,pitchY+(sideways?.012*force*(1-lift):0),centerZ);
+      if(wasRiding)origin.lerp(prior.copy(recoveryP).multiplyScalar(sizes),1-progress);
+      pelvis.position.copy(origin).multiplyScalar(1/sizes);
+      fallAxis.setFromAxisAngle(up,twist*side*out);
+      impactQ.setFromAxisAngle(across,angle);
+      pelvis.quaternion.copy(fallAxis).multiply(impactQ).multiply(turn.setFromAxisAngle(zAxis,side*(roll*(1-flex)-.236*swing-.183*rock+.212*reachUp)))
+        .multiply(turn.setFromAxisAngle(up,-1.403*(1-out)));
+      const curl=(over?.43*weight+.886*swing:back?.29:.17)*grip*(1-flex)+.32*low+.245*sit;
+      spine.rotation.set(.041+curl*.31,.116*(1-out),-.07*side*force*out);
+      middle.rotation.set(.036+curl*.35,.122*(1-out),0);
+      chest.rotation.set(.047+curl*.34,.19*(1-out),-.16*side*force*out);
+      neck.rotation.set(-.06+.39*curl+.25*swing,.37*(1-out)-.23*rock*side-.271*side*swing,.076*recoil+.26*side*swing);
+      head.rotation.set(-.054+.38*curl,.414*(1-out),0);
+      if(progress<1)torso.forEach((n,i)=>n.quaternion.slerp(recoveryQ[i],1-progress));
+      const bed=rider.position.y;
+      const lowest=bodyHeight()-bed;
+      const pad=sideways?.020:over?.017:back?.0135:.026;
+      if(lowest<pad)pelvis.position.y+=(pad-lowest)/sizes;
+      // Make room under the outer thigh as the bracing leg folds after
+      // a wall rebound. Keep the weight on the supporting hand.
+      if(style===4)pelvis.position.y+=.024*Math.sin(Math.PI*drawIn)**2/sizes;
+      origin.copy(pelvis.position).multiplyScalar(sizes);
+      boardNormal.copy(up).applyQuaternion(board.quaternion);
+      // For each shoe, clear the projected turning board as it comes loose.
+      // The leading shoe finds the bolts first on remount.
+      const clearBoard=(goal,radius,pad)=>{
+        const dz=goal.z-bz,dx=goal.x-bx,ca=Math.cos(loose.angle),sa=Math.sin(loose.angle);
+        const along=Math.abs(dz*ca+dx*sa),cross=Math.abs(dx*ca-dz*sa);
+        const keep=smooth((.85+radius-along)/.24)*smooth((.425+radius-cross)/.167);
+        if(keep<=0)return;
+        const y=boardNormal.y,tilt=boardNormal.x*dx+boardNormal.z*dz;
+        const plane=board.position.y+(.151-tilt)/Math.max(.56,y);
+        const brim=board.position.y+.161+.42*Math.abs(loose.tip)+.17*Math.abs(loose.roll);
+        const edge=Math.min(plane+.164*smooth((along-.235)/.32),brim+.063);
+        const height=edge+(brim-edge)*smooth((.935-y)/.442);
+        const departure=smooth(age/.111);
+        goal.y=Math.max(goal.y,keep*(height+pad+.032*Math.abs(boardNormal.z))*departure);
+      };
+      for(let i=0;i<2;i++){
+        const leg=chains[i].leg,lead=i===0,sg=lead?1:-1;
+        const step=smooth((stand-(lead?.338:.612))/(lead?.376:.342));
+        const raise=Math.sin(Math.PI*step);
+        const q=legs[i],pole=savedPole[i];
+        if(over){
+          // A scissoring pair of legs carries momentum over the shoulder.
+          const long=(lead?.634:.49)-(lead?.186:.045)*swing;
+          q.set(sg*.189,-long,lead?-.135:-.346).applyQuaternion(impactQ).applyQuaternion(fallAxis).add(origin);
+          q.x+=side*.046*swing;
+          pole.set(sg*.19,.36,.89).applyQuaternion(impactQ).applyQuaternion(fallAxis);
+        }else if(back){
+          q.set(sg*.174,.146+(lead?.51:.32)*Math.sin(Math.PI*sat((age-.028)/.615)),lead?.31:.156);
+          pole.set(sg*.51,1,.35);
+        }else{
+          q.set(sg*.227-side*.087*grip,.105+(lead?.19:.35)*(1-hit),sideways?lead?-.033:-.831:lead?.158:-.68);
+          pole.set(sg*.82,.48,1);
+        }
+        // Keep a support shoe under the weight transfer while the free
+        // leg moves to the deck. Its contact releases at the end of reach.
+        const kneeled=smooth(stand/.46);
+        const supportZ=lead?.043:-.326;
+        // Plant a foot next to the hips to roll into a crouch. Support it
+        // behind the centre of mass before bringing it across the tail.
+        const bend=lead?1:.45;
+        q.z+=.194*recoil-.18*rock*bend-.15*wind*(1-bend);
+        q.y+=.12*recoil*(1.23-bend)+.057*wind*bend;
+        const follow=sat((stand-.262)/.54);
+        q.lerp(local.set(sg*.237,.094,supportZ-.225*follow),kneeled);
+        q.y=Math.max(q.y,.10);
+        // The leading foot aims at the actual moving bolt, the other
+        // presses off the floor. This also works with a mirrored wipeout.
+        if(stand>.08){
+          const pass=smooth((stand-.08)/.33)*(1-step);
+          const at=lead?.328:.776;
+          const advect=Math.min(.34,Math.max(-.43,bz-at));
+          q.z+=pass*(advect+(lead?.178:-.097));
+          q.x+=pass*(lead?.135:-.244);
+          if(!lead)q.y+=.095*Math.sin(Math.PI*sat((stand-.34)/.211));
+        }
+        const boltZ=lead?.245:-.292;
+        q.lerp(local.set(bx+(lead?.018:.054)+boltZ*Math.sin(loose.angle),lead?.239:.235,bz+boltZ*Math.cos(loose.angle)),step);
+        pole.lerp(local.set(-.87,.23,lead?.88:-.58),step);
+        if(progress<1)q.lerp(releaseFeet[i],1-progress);
+        // At separation follow the moving surface briefly; the back shoe
+        // lifts off the tail before the nose overtakes the front shoe.
+        const toeOff=sat(age/.342);
+        const liftShoe=(lead?.223:.252)*Math.sin(Math.PI*Math.pow(toeOff,.953));
+        q.y+=.004*(1-progress)+.231*raise+liftShoe+Math.max(0,boardUp)*(1-smooth(toeOff));
+        if(!lead&&hold){
+          // Pull the shoe in, push once, then arc from its footprint to
+          // the rear truck. The floor contact cannot follow the moving root.
+          q.lerp(rider.worldToLocal(local.copy(standAnchor)),drawIn);
+          q.y+=.123*Math.sin(Math.PI*drawIn);
+          if(footSwing){
+            const arc=Math.sin(Math.PI*footSwing);
+            q.lerp(local.set(bx+.054+boltZ*Math.sin(loose.angle),.235,bz+boltZ*Math.cos(loose.angle)),footSwing);
+            q.x-=.183*arc;
+            q.y+=.328*arc;
           }
         }
-        target.y+=reach*(id?.115:.165);
-        const u=a.distanceTo(b),w=b.distanceTo(c);
-        axis.subVectors(target,a);
-        const d=Math.min(axis.length(),u+w-.0001);axis.normalize();
-        const run=(u*u-w*w+d*d)/(2*d);
-        // Preserve the original knee direction before shortening the leg.
-        // Projecting the thigh straight onto the new ankle axis folds it backwards on a flick.
-        pole.subVectors(c,a).normalize();
-        bend.subVectors(b,a).projectOnPlane(pole).normalize();
-        delta.setFromUnitVectors(pole,axis);bend.applyQuaternion(delta);
-        if(id){
-          // Open the rear knee outwards as the tail rises, away from the front truck.
-          const tuck=clamp01(k.crouch+1.75*lift+k.press*.77+Number(!!k.manual)*.5);
-          pole.set(-1,.62+.84*k.press*Math.abs(Math.sin(k.pitch)),-.82).applyEuler(plane).applyQuaternion(rider.quaternion).projectOnPlane(axis).normalize();
-          bend.lerp(pole,tuck).normalize();
+        if((lead?step:footSwing)<.93)clearBoard(q,.065,.113);
+        if(lead&&stand>.11)q.y+=.159*Math.sin(Math.PI*sat((stand-.142)/.38));
+        if(over&&age<.325){
+          const avoid=Math.sin(Math.PI*sat(age/.325))**2;
+          q.x-=side*(lead?.183:.097)*avoid;
+          q.y+=.065*avoid;
+          pole.x-=side*.43*avoid;
         }
-        bend.multiplyScalar(Math.sqrt(Math.max(0,u*u-run*run))).addScaledVector(axis,run);
-        align(hip,tmp.subVectors(b,a),bend);
-        knee.getWorldPosition(b);foot.getWorldPosition(c);
-        align(knee,tmp.subVectors(c,b),axis.subVectors(target,b));
-        foot.quaternion.copy(knee.getWorldQuaternion(q).invert()).multiply(orient);
-        foot.rotation.x+=lift*(id?-.12:.19);
-        // Constrain the sole normal, retaining the clip's toe direction across the board.
-        const ground=id?smooth((kick-.24)/.13)*(1-smooth((kick-.59)/.15))*(1-weight):0;
-        if(toe&&(sole>.001||ground>.001)){
-          toe.getWorldPosition(b);foot.getWorldPosition(c);tmp.subVectors(b,c);
-          pole.set(0,1,0).applyEuler(plane).applyQuaternion(rider.quaternion);
-          const drop=Math.min(tmp.length()*.88,id?.116+.008*ground:.09);
-          bend.copy(tmp).projectOnPlane(pole).setLength(Math.sqrt(tmp.lengthSq()-drop*drop)).addScaledVector(pole,-drop);
-          align(foot,tmp,bend.lerp(tmp,1-Math.max(sole,ground)));
+        q.y=Math.max(.098,q.y);
+        reach(leg,q,pole,bed+.091);
+        footQ.setFromAxisAngle(up,sg*.249*(1-step)+(lead?-1.10:-1.60)*step);
+        if(!lead&&hold)footQ.slerp(turn.setFromAxisAngle(up,plantYaw-rider.rotation.y),hold);
+        if(over&&step<.01){
+          const tuck=smooth((q.y-.176)/.27)*(1-kneeled);
+          footQ.slerp(turn.setFromAxisAngle(across,angle).multiply(base.setFromAxisAngle(up,sg*.23)),tuck);
+        }
+        if(progress<1)footQ.slerp(releaseQ[i],1-progress);
+        leg.end.quaternion.copy(leg.lower.getWorldQuaternion(inverse).invert()).multiply(rider.quaternion).multiply(footQ);
+        const arm=chains[i].arm;
+        const wrist=handGoals[i];
+        const sh=rider.worldToLocal(arm.upper.getWorldPosition(world));
+        const support=lead===(side>0);
+        const catchH=over?smooth((stage-.35)/.48)*(1-smooth((arc-(support?.311:.435))/.335)):back?
+          smooth((stage-.19)/.741)*(1-smooth((down-.008)/.24)):support?grip:grip*hit;
+        const plant=Math.max(catchH*(1-flex)*(1-(support?0:.728)*wind),low*(support?1:.78));
+        const flare=.34*Math.sin(stage*Math.PI);
+        if(over){
+          wrist.set(sg*(.232+.19*arc),-.257+.327*swing,.317-.275*arc);
+        }else if(back){
+          wrist.set(sg*(.271+flare),.221*(1-hit)-.128, .291);
+        }else{
+          wrist.set(sg*.339,-.22+flare,.269);
+        }
+        wrist.add(sh);
+        wrist.x+=sg*.134*recoil-side*.085*wind;
+        wrist.z+=.186*reachUp+.115*rock;
+        wrist.y+=(support?.038:.218)*wind;
+        const dirZ=back?-.176+.424*flex:.248-.16*rock;
+        wrist.lerp(local.set(sh.x+sg*(.124+.134*arc),.076,sh.z+dirZ),plant);
+        wrist.lerp(local.set(sh.x-(lead?.221:.064),sh.y-(lead?.481:.56),sh.z+sg*.131),lift);
+        if(progress<1)wrist.lerp(releaseHands[i],1-progress);
+        wrist.y=Math.max(.076,wrist.y);
+        clearBoard(wrist,.103,.158);
+        pole.set(sg*.96,.138,-.56).lerp(local.set(.91,-.47,-sg*.39),lift);
+        reach(arm,wrist,pole,bed+.089);
+        const flatHand=Math.max(plant,smooth((.309-wrist.y)/.226));
+        palmQ.copy(arm.lower.getWorldQuaternion(inverse).invert()).multiply(rider.quaternion)
+          .multiply(worldQ.setFromAxisAngle(up,-sg*1.315)).multiply(turn.setFromAxisAngle(zAxis,-.056*sg));
+        arm.end.rotation.set(-.12,.08*sg,-.09*sg);
+        arm.end.quaternion.slerp(palmQ,flatHand);
+        if(progress<1)arm.end.quaternion.slerp(releasePalm[i],1-progress);
+        limb[i].subVectors(wrist,sh);
+      }
+    }
+    // The player's label is attached to the ground pivot. It would float
+    // metres above a fall or sit across the board on an overhead camera.
+    // Only hide our own. Other visitors see it follow the actual rider.
+    let activeTag=null,tagY=0;
+    const markHead=vec(),markHips=vec(),markFoot=vec(),markHome=vec();
+    function followName(tag,dt){
+      if(!tag)return;
+      if(activeTag!==tag){
+        activeTag=tag;markHome.copy(tag.position);tagY=tag.position.y;
+      }
+      rider.worldToLocal(head.getWorldPosition(markHead));
+      rider.worldToLocal(pelvis.getWorldPosition(markHips));
+      let high=Math.max(markHead.y+.347,markHips.y+.39);
+      for(const chain of chains){
+        rider.worldToLocal(chain.leg.end.getWorldPosition(markFoot));
+        high=Math.max(high,markFoot.y+.245);
+      }
+      const f=1-Math.exp(-dt*(high>tagY?20:12));
+      tagY+=(high-tagY)*f;
+      markHips.lerp(markHead,.28).multiplyScalar(.77);
+      tag.position.lerp(markHips,f);tag.position.y=tagY;
+    }
+    function restore(){
+      if(rider._tag)rider._tag.visible=true;
+      if(activeTag)activeTag.position.copy(markHome);
+      activeTag=null;
+      for(const [n,pos,q] of saved){n.position.copy(pos);n.quaternion.copy(q);}
+      root.position.set(0,0,0);root.quaternion.identity();
+      if(ring)ring.visible=true;
+    }
+    const sat=clamp01;
+    let switched=false,lastShove=0,age=0,crashing=false,wasRiding=false;
+    function pose(k,dt,tag){
+      if(rider._tag)rider._tag.visible=false;
+      // The bind axes are those of the gallery mannequin. Reset the whole chain
+      // before solving so a previously playing emote can never contaminate a leg.
+      if(ring)ring.visible=false;
+      const fresh=k.time<=age||!age;
+      const impactFrame=!!k.bail&&!crashing&&!fresh;
+      if(fresh)wasRiding=false;
+      if(impactFrame){
+        wasRiding=true;
+        torso.forEach((node,i)=>recoveryQ[i].copy(node.quaternion));
+        recoveryP.copy(pelvis.position);
+        releaseBoard.copy(board.quaternion);releasePos.copy(board.position);
+        for(let i=0;i<2;i++){
+          releaseFeet[i].copy(lastFeet[i]);releaseQ[i].copy(lastFootQ[i]);
+          releaseHands[i].copy(lastHands[i]);releasePalm[i].copy(lastPalm[i]);
+        }
+      }
+      if(!k.bail||impactFrame)planted=false;
+      crashing=!!k.bail;age=k.time;
+      for(const n of bones)n.quaternion.identity();
+      if(k.bail){impactPose(k);followName(tag,dt);return;}
+      const v=sat(k.speed/11.6),m=k.mount,t=k.phase;
+      const step=smooth((m-.13)/.49),second=smooth((m-.56)/.41);
+      const weight=k.stance,brace=k.impact;
+      const pressure=k.compress||0,stepForce=k.stepForce||0,grab=k.grab||0,skid=k.skid||0;
+      const headingLook=k.armDrift??k.steer,load=k.rideLoad||0;
+      const anticipation=k.pop?smooth((t-.57)/.36):0;
+      const power=k.loadBias??stepForce;
+      const undulation=k.settle??0,windUp=k.winding||0;
+      const preparation=k.preload??(k.approach||0);
+      const soft=1-sat(Math.max(k.tail,grab,k.truckLoad||0));
+      const cruise=v*soft*(1-k.drive)*(1-k.brake)*(k.pop||k.onPath?0:1);
+      const hum=undulation*cruise,carving=k.lean*(1-k.tail);
+      const lock=k.catch||0;
+      const punch=k.catchT&&k.pop?Math.sin(Math.PI*sat((k.time-k.catchT)/.134)):0;
+      const braking=k.dragFoot||0;
+      const start=1-smooth(m/.46),palm=1-smooth((m-.04)/.27);
+      const path=k.onPath,fly=k.pop,wall=path?Math.sign(rider.position.x):0;
+      const floating=fly?smooth(t/.295)*(1-smooth((t-.63)/.335)):0;
+      // A toss into the air leads with the shoulders. On descent the pelvis
+      // catches up and the free arm opens to spot the landing.
+      const sweep=fly?Math.sin(t*tau)*floating:0;
+      const wind=path?Math.sign(k.curve?.turn||1):1;
+      const spot=fly?Math.sin(t*Math.PI):0;
+      const prepare=path?smooth(k.slope/1.35)*(fly?
+        1-smooth(t/.123)+smooth((t-.878)/.122):1):0;
+      const lay=path&&fly?smooth((k.slope-1.12)/.91)*smooth((.58-t)/.35):0;
+      const sweepOut=path&&fly?smooth((t-.28)/.24)*(1-smooth((t-.69)/.3)):0;
+      const wheelLoad=k.landing?Math.sin(Math.PI*sat(k.landing/.30))*brace:0;
+      // A late flick should not teleport the shoes to the grip at the lip.
+      const edgeMiss=k.glance;
+      const kickflip=k.flip||edgeMiss?.flip,shoving=k.shove||edgeMiss?.shove;
+      const flip=kickflip||shoving;
+      const dropped=edgeMiss?edgeMiss.angle%1:0;
+      const rotation=edgeMiss?dropped+(Math.round(dropped)-dropped)*smooth(edgeMiss.time/.156):
+        flip?Math.min(k.turns,k.move):0;
+      const gap=flip?Math.min(rotation,k.turns-rotation):0;
+      const flickClear=flip?Math.pow(Math.sin(Math.PI*.5*sat(gap/.197)),.9):0;
+      const flickFront=flip?Math.sin(Math.PI*sat(rotation/.66)):0;
+      // Land a shove-it switch. Keep the same end of the deck facing forward
+      // after the catch so the hardware never snaps through a half-turn.
+      if(!shoving&&lastShove>.90&&lastShove<1.5)switched=!switched;
+      lastShove=shoving?rotation:0;
+      const shove=(Number(switched)+lastShove)*Math.PI;
+      const rollAngle=kickflip?rotation*tau:0;
+      const pump=fly&&!path?smooth(t/.085)*(1-smooth((t-.07)/.42)):0;
+      // Pitch the nose before the rear knee rises. When the board is caught
+      // the front ankle checks its rotation, then the trucks level together.
+      const lift=fly&&!path?(.496-.31*grab)*Math.sin(Math.PI*Math.pow(sat(t/.45),.834))
+        -.146*Math.sin(Math.PI*sat((t-.437)/.541))+(k.ankle||0):0;
+      const balance=k.rollBias??k.balance,tail=k.tail;
+      const truck=k.truckLoad||0;
+      const teeter=truck*(.117+.113*balance+.016*Math.sin(k.stride*2.8));
+      const wheelie=k.rollAngle??tail*(.43+.128*balance);
+      const rise=teeter+Math.max(0,wheelie)+tail*.012*Math.sin(5.7*k.time)+.16*(k.heelTurn||0);
+      const push=k.drive,cycle=k.kick;
+      const reachFoot=smooth(cycle/.305)*(1-smooth((cycle-.72)/.28));
+      const drive=reachFoot*second;
+      const footDown=Math.max(k.plant,drive,braking);
+      const follow=smooth((cycle-.4)/.29)*(1-smooth((cycle-.75)/.25))*push;
+      const shift=Math.sin(tau*(cycle-.215))*push;
+      // Set the pelvis back as the planted foot passes the bolts. The
+      // shoulder continues over the front truck while the leg extends.
+      // Starting from the shoe position also handles a shortened push.
+      const extension=drive*smooth((.273-k.footZ)/.781);
+      const tuckFoot=extension*(1-smooth((cycle-.637)/.272));
+      const off=1-step;
+      const bendKnee=Math.sin(Math.PI*m);
+      const slide=Math.min(1,Math.abs(k.slide)*.64);
+      // The pitch axis belongs to the wall, even when the rider rotates over it.
+      const relative=rider.rotation.y-wall*Math.PI/2;
+      axis.set(Math.cos(relative),0,Math.sin(relative));
+      bank.setFromAxisAngle(axis,path?-k.slope:0);
+      const edge=.137*k.lean*(1-.57*floating)+.103*balance*slide+.074*skid-.308*grab+.055*flickFront;
+      const tweak=.145*grab-.051*windUp*floating;
+      surface.copy(bank).multiply(turn.setFromAxisAngle(across,-rise-lift-tweak)).multiply(turn.setFromAxisAngle(local.set(0,0,1),edge));
+      // Set the tail down outside the leading ankle. The rear foot remains
+      // weighted until both axles settle and the front foot has found the bolts.
+      const handoff=1-smooth((m-.19)/.34);
+      const boardX=.435*handoff,boardZ=.13*handoff;
+      const boardY=.32*Math.sin(rise)+.053*(1-Math.cos(rise))+.155*Math.abs(Math.sin(edge))+
+        .177*grab+.061*floating-.025*flickClear-.027*punch;
+      const dropAngle=1.15*start;
+      const placed=.59*Math.sin(dropAngle)-.19*Math.cos(dropAngle);
+      const dropY=Math.max(placed,.32*Math.sin(dropAngle)+.053*(1-Math.cos(dropAngle)));
+      board.position.set(boardX,boardY+dropY+.11*palm,boardZ);
+      board.quaternion.copy(surface);
+      board.quaternion.multiply(turn.setFromAxisAngle(across,-dropAngle));
+      board.quaternion.multiply(turn.setFromAxisAngle(up,.055*handoff));
+      // Rotate the graphic and wheels about the deck's thickness, not the origin at the floor.
+      const pivot=.126;
+      board.position.add(local.set(0,pivot,0).applyQuaternion(board.quaternion));
+      if(shove)board.quaternion.multiply(turn.setFromAxisAngle(up,shove));
+      board.quaternion.multiply(flick.setFromAxisAngle(local.set(0,0,1),rollAngle));
+      board.position.sub(local.set(0,pivot,0).applyQuaternion(board.quaternion));
+      const boardYaw=-1.41+.836*footDown+.176*v-.052*tail-.13*skid;
+      const drift=.019*Math.sin(1.95*k.time+k.stride*.28)*v*(1-floating)+.025*hum;
+      // Feet stay on the contact plane while the board rolls or spins under them.
+      for(let i=0;i<2;i++){
+        const front=!i;
+        const h=front?.237+.007*footDown+.023*pump+(fly?.01:0):.235;
+        const foot=feet[i].set(front?.018:.054,h+(.266+(front?.024:0))*flickClear+.046*(front?flickFront:0),
+          (front?.245:-.292)+(front?.064:-.03)*floating+(front?.074:0)*pump);
+        if(kickflip&&front)foot.x-=.171*flickClear+.147*flickFront;
+        if(shoving){foot.z+=(front?-.14:.169)*flickClear;foot.x+=(front?.105:-.087)*flickFront;}
+        if(kickflip&&!front)foot.z-=.103*flickFront;
+        foot.applyQuaternion(surface);foot.y+=boardY;
+        if(front){
+          const u=Math.sin(Math.PI*step);
+          foot.lerp(local.set(.085,.091,.065),off);foot.y+=.244*u;
+        }else{
+          const tap=Math.sin(Math.PI*k.stepPhase)**2*Math.min(1,Math.abs(k.steer));
+          const standing=1-second;
+          const driveOn=cycle<1;
+          const shoeZ=driveOn?k.footZ:-.12+.082*Math.sin(k.stepPhase*tau)-.277*braking*smooth(k.speed/3);
+          const liftH=driveOn?k.footH:.105*tap;
+          const stepLift=.207*Math.sin(Math.PI*second)*(1-k.plant)+.16*Math.sin(k.plant*Math.PI)
+            +.113*Math.sin(Math.PI*drive)+.149*Math.sin(Math.PI*braking)*(1-drive)*(1-k.plant);
+          foot.lerp(local.set(standing?-.096-.211*smooth(m/.41):k.footX,.091+liftH,standing?-.156:shoeZ),Math.max(standing,footDown));
+          foot.y+=stepLift;
+        }
+        if(k.pivot&&k.turnIn<1){
+          const u=Math.min(1,Math.max(0,k.turnIn*2-Number(front===(k.pivot>0))));
+          const step=Math.sin(Math.PI*u)*Math.min(1,Math.abs(k.pivot)/1.25);
+          foot.y+=.103*step;foot.z+=.068*step;
+        }
+        lastFeet[i].copy(foot);
+      }
+      // Load the inside leg in a carve. During a manual keep the hips above
+      // the back truck. On a push, the centre moves over the supporting foot.
+      const bias=smooth((m-.08)/.88);
+      const lowered=.334*weight+.050*drive+.119*bendKnee+.040*wheelLoad+.028*spot+.052*tuckFoot+
+        .046*preparation+.023*follow-.020*punch+.009*hum+
+        .069*pressure+.055*stepForce+.021*Math.abs(skid)+.029*grab;
+      const hx=-.135*(1-bias)+.068*weight-.21*k.lean-.041*push+.051*balance+drift-.051*grab+.044*windUp+.04*sweepOut;
+      const hz=-.045+.137*footDown-.251*tail-.187*truck-.208*tuckFoot+.027*weight-.105*k.brake+.055*shift+.078*sweep-.056*wheelLoad+
+        .057*power-.077*preparation-.033*cruise-.041*punch+
+        .04*v+.045*stepForce-.072*load-.058*grab-.068*tail*balance;
+      const hips=local.set(hx,1.115-lowered+.026*drift,hz);
+      hips.lerp(world.set(-.13*smooth(m/.31),1.015-.13*bendKnee,-.055),1-bias);
+      if(path)hips.applyQuaternion(bank);
+      // Find the highest attainable hip centre for both planted ankles, in the
+      // support frame. This keeps shin length constant on a moving board.
+      const pelvisYaw=boardYaw*bias-.16*k.lean+.148*shift-.097*tail-.17*grab-.079*windUp+.07*hum;
+      base.setFromAxisAngle(up,pelvisYaw);
+      {
+        const chain=chains[0].leg;
+        const reachLimit=(chain.l1+chain.l2)*.985;
+        let lower=-Infinity,upperBound=Infinity;
+        // Keep room for the calf between a raised board and the pelvis.
+        // Both legs share the same hip height, even halfway through a flip.
+        const closed=(chain.l1+chain.l2)*.347;
+        hips.applyQuaternion(inverse.copy(bank).invert());
+        for(let i=0;i<2;i++){
+          const ankle=world.copy(feet[i]).applyQuaternion(inverse);
+          const joint=target.set(i?-.082:.082,-.067,-.016).applyQuaternion(base);
+          const dx=ankle.x-hips.x-joint.x,dz=ankle.z-hips.z-joint.z;
+          const span=dx*dx+dz*dz;
+          if(fly&&span<closed*closed)lower=Math.max(lower,ankle.y-joint.y+Math.sqrt(closed*closed-span));
+          upperBound=Math.min(upperBound,ankle.y-joint.y+Math.sqrt(Math.max(.045,reachLimit*reachLimit-span)));
+        }
+        const zone=.065;
+        if(hips.y<lower+zone)hips.y=lower+Math.max(0,hips.y-lower+zone)**2/(4*zone);
+        // A small soft limit lets the hips sink before a straight knee
+        // reaches the end of its travel on the fastest push.
+        const range=.092*drive;
+        const space=upperBound-hips.y;
+        if(range>.001&&Math.abs(space)<range)hips.y-=(range-space)**2/(4*range);
+        else hips.y=Math.min(hips.y,upperBound);
+        hips.applyQuaternion(bank);
+      }
+      pelvis.position.copy(hips).multiplyScalar(1/sizes);
+      const lean=.179*weight+.143*push+.135*tuckFoot-.117*k.brake+.058*stepForce+.077*v+.137*grab-.38*lay+.089*cruise+.133*follow+.048*wheelLoad;
+      pelvis.quaternion.copy(bank).multiply(turn.setFromAxisAngle(across,lean)).multiply(base);
+      const upper=.113+.912*weight+.168*push+.41*bendKnee-.123*tail+.18*wheelLoad+.147*sweep+
+        .069*cruise+.056*hum+.179*preparation+.106*follow+.097*tuckFoot+.065*punch+.146*sweepOut+
+        .085*v+.14*stepForce+.61*grab+.053*anticipation+.052*pressure;
+      const wrapArm=.202*shift-.397*headingLook+.269*slide+.136*tail*Math.sin(k.time*3.5)+truck*(.26*balance+.179*Math.sin(k.time*4.2))+wind*(.487*sweep+.317*prepare)+.50*windUp
+        -.109*hum-.15*preparation+.227*lay*wind+.154*follow-.10*flickFront+.08*lock
+        -.51*skid-.37*grab+.22*anticipation+.112*balance;
+      const open=.415*bias+.122*weight+.092*tail+.29*slide-.229*footDown+.082*cruise;
+      spine.rotation.set(.29*upper,open*.28,-.09*k.lean+.13*tail);
+      middle.rotation.set(.25*upper,open*.30+wrapArm*.46,-.10*k.lean);
+      chest.rotation.set(.26*upper,open*.42+wrapArm*.54,-.178*k.lean+.104*balance-.122*floating-.131*sweepOut+.078*hum-.136*follow);
+      // Look through the line; the head does not spin at the same instant
+      // as the hips, nor does it stare down at the grip through a carve.
+      neck.rotation.set(-.401*upper+.135*spot,.378*bias-.12*shift-.132*sweep-.154*k.lean-.232*footDown+.112*windUp-.138*carving,.091*carving);
+      head.rotation.set(-.394*upper+.098*weight+.113*anticipation,.426*bias-.18*k.steer-.122*shift-.198*skid-.305*footDown-.141*hum-.186*slide-.128*windUp,.054*carving);
+      for(let i=0;i<2;i++)chains[i].shoulder.rotation.z=(i?-1:1)*.06*(floating+tail);
+      if(grab){
+        gripPoint.set(-.221,.241,-.035).applyQuaternion(surface);
+        gripPoint.y+=boardY;
+        rider.localToWorld(handWorld.copy(gripPoint));
+        dropShoulder(chains[1].shoulder,.39,smooth(grab));
+        dropShoulder(middle,.37,smooth(grab));
+        const curl=smooth((grab-.76)/.225);
+        if(thumb)thumb.rotation.z=.59*smooth(grab);
+        for(const finger of digits){
+          if(finger[0])finger[0].rotation.z=.11*curl;
+          if(finger[1])finger[1].rotation.z=.65*curl;
+          if(finger[2])finger[2].rotation.z=.91*curl;
+        }
+      }
+      for(let i=0;i<2;i++){
+        const lead=i===0,sign=lead?1:-1;
+        const chain=chains[i];
+        const foot=feet[i];
+        const planted=lead?off:Math.max(1-second,footDown);
+        const footYaw=(lead?-1.10+.88*footDown:-1.60)*(1-planted);
+        hintV.set(-.87,.23,lead?.88:-.58).lerp(world.set(-.07,.24,1),planted);
+        hintV.applyQuaternion(bank);
+        reach(chain.leg,foot,hintV,null);
+        footQ.copy(surface).multiply(turn.setFromAxisAngle(up,footYaw));
+        footQ.slerp(base.identity(),planted);
+        footQ.multiply(turn.setFromAxisAngle(across,(lead?-.19:.26)*flickClear+(lead?0:.33*drive*smooth((cycle-.61)/.17))));
+        chain.leg.end.quaternion.copy(chain.leg.lower.getWorldQuaternion(inverse).invert()).multiply(rider.quaternion).multiply(footQ);
+        // Hands are solved relative to the shoulders. Keep a distinct leading arm
+        // and trailing arm, with elbow bend and counter-rotation on each stroke.
+        rider.worldToLocal(chain.arm.upper.getWorldPosition(world));
+        const arm=arms[i],pole=poles[i];
+        const counter=sign*shift,rollWeight=Math.max(tail,slide);
+        const spread=.123+.183*v+.108*weight+.18*Math.abs(k.lean)+.14*wheelLoad;
+        const wave=.097*hum+.059*undulation*cruise;
+        const reachOut=.085*cruise+.102*wheelLoad;
+        arm.set(lead?-.218-.066*weight-.097*cruise:-.067+.208*cruise-.123*weight,
+          -.526+.11*v+.091*weight+.082*counter+sign*wave+(lead?.043:-.048)+drift,
+          sign*(spread+.167*counter+reachOut)+.094*k.lean+.038*pressure+.118*power);
+        if(preparation){
+          arm.lerp(target.set(lead?-.295:.064,lead?-.371:-.371,lead?.146:-.408),sat(preparation));
+        }
+        const carve=Math.abs(k.lean)*(1-floating);
+        const inside=k.lean*sign;
+        if(carve>.01)arm.lerp(target.set(-.128+inside*.362,-.181-.31*inside,sign*.463-.19*k.lean),carve);
+        if(k.brake)arm.lerp(target.set(lead?-.196:.113,-.294+sign*skid*.29,sign*.41),k.brake);
+        arm.lerp(target.set(lead?.05:-.05,-.52,sign*.097),off);
+        if(push>.01){
+          const swing=Math.sin(tau*(cycle-.305));
+          // Left leg leads. As the right shoe sweeps back, the right arm
+          // comes forward; switch the shoulders first, then let the wrist follow.
+          const forward=sign*swing;
+          arm.lerp(target.set(sign*(.174+.067*swing)-.071,-.401-.067*forward+.075*Math.abs(swing)+.055*power,
+            sign*.026-.423*forward+.003*stepForce),push);
+        }
+        if(prepare)arm.lerp(target.set(lead?-.219:-.18,lead?.003:-.248,sign*.416),prepare);
+        if(fly){
+          const raise=smooth(t/(path?.132:.176))*(1-smooth((t-.68)/.294));
+          if(path){
+            if(lead)target.set(-.26+.214*sweep+.135*windUp,.187+.27*sweep-.242*anticipation,.352-.169*sweep);
+            else target.set(-.205+.151*sweep-.122*windUp,-.287-.091*spot+.204*anticipation,-.312+.326*sweep);
+            if(lay)target.lerp(local.set(lead?-.352:.183,lead?.112:-.19,sign*.458),lay);
+            if(sweepOut&&!grab)target.lerp(local.set(lead?-.433:.263,lead?-.391:-.076,sign*.287),sweepOut);
+          }else{
+            const flick=k.flip?.18*flickClear:k.shove?-.12*flickClear:0;
+            target.set(-.086+sign*.244*sweep+.196*windUp,(lead?.198:-.069)+sign*.197*sweep+flick-.103*punch,sign*(.427-.09*sweep));
+          }
+          if(windUp)target.lerp(local.set(-.247+sign*.149,-.215+sign*.094,sign*.18),.82*Math.abs(windUp));
+          arm.lerp(target,raise);
+        }
+        if(rollWeight){
+          const sway=Math.sin(k.time*3.49)*.097+.117*truck*Math.cos(k.time*4.5);
+          const high=lead?.179+.364*balance+sway:-.077-.34*balance-sway;
+          arm.lerp(target.set(lead?-.267:.193,high,sign*(lead?.412:slide>.4?.398:.451)),rollWeight);
+        }
+        if(grab&&lead)arm.lerp(target.set(-.22,.236,.40),grab);
+        if(fresh)limb[i].copy(arm);
+        // Limit the instantaneous wrist displacement independently of the
+        // physics pose. Local arm momentum lags the shoulders by a few frames.
+        const follow=fly?25:push>.2?21:18;
+        limb[i].lerp(arm,1-Math.exp(-dt*follow));
+        arm.copy(limb[i]).applyQuaternion(bank).add(world);
+        if(grab&&!lead){
+          arm.lerp(gripPoint,smooth(grab));
+        }
+        if(lead&&palm){
+          target.set(switched?.243:-.243,.13,switched?-.414:.414).applyQuaternion(board.quaternion).add(board.position);
+          arm.lerp(target,palm);
+        }
+        pole.set(.91,-.47,-sign*.39).lerp(local.set(sign*.81,-.46,-.76),footDown).lerp(local.set(sign*.97,.06,-.45),1-bias).applyQuaternion(bank);
+        if(lead&&palm)pole.lerp(local.set(-.21,-.37,-1),palm);
+        reach(chain.arm,arm,pole);
+        chain.arm.end.rotation.set(-.12,.08*sign,-.09*sign);
+        if(grab&&!lead){
+          palmQ.copy(chain.arm.lower.getWorldQuaternion(inverse).invert()).multiply(rider.quaternion).multiply(surface)
+            .multiply(worldQ.setFromAxisAngle(local.set(0,0,1),1.555));
+          chain.arm.end.quaternion.slerp(palmQ,smooth(grab));
+        }
+      }
+      for(let i=0;i<2;i++){
+        rider.worldToLocal(chains[i].arm.end.getWorldPosition(lastHands[i]));
+        lastFootQ[i].copy(inverse.copy(rider.quaternion).invert()).multiply(chains[i].leg.end.getWorldQuaternion(footQ));
+        lastPalm[i].copy(chains[i].arm.end.quaternion);
+      }
+      if(path&&wall){
+        support.set(0,0,0);
+        solveRadius(wall);
+        board.position.add(support);
+        pelvis.position.addScaledVector(support,1/sizes);
+      }
+      followName(tag,dt);
+    }
+    return {pose,restore};
+  }
+  let riderPose;
+
+  // Chase the trajectory, never the board's spin. The wall camera has three
+  // independent controls: focus, boom elevation and azimuth along the wall.
+  function skateLens(k,dt,now){
+    const PI=Math.PI,b=k.curve,fly=b?.mode==='flight',down=b?.mode==='down';
+    const hand=lkId!==null||now-lookAt<1550;
+    const ease=r=>1-Math.exp(-r*dt),turn=a=>Math.atan2(Math.sin(a),Math.cos(a));
+    const v=clamp01(k.speed/11.6),portrait=cam.aspect<1;
+    const c=k.camera??={y:k.y,dx:0,dz:0,inset:0,az:0,tilt:0,bank:0,follow:1,walk:0,manual:0,lensSlide:0,length:k.mount<1?(portrait?1.06:2.80):0,shoulder:0,wall:0};
+    const arc=k.onPath?smooth(k.slope/1.48):0;
+    // Anticipate the chosen line before the wheels reach the transition.
+    // Keep some space for the player to look around at any speed.
+    const pre=k.approach*(b?0:1), heading=turn(k.yaw-k.travel);
+    const bend=.12*(k.armDrift||0)+.39*heading;
+    // Pitch leads the body by the response time of the boom. Vertical velocity
+    // determines the crest. A short kickturn never asks for an overhead shot.
+    const apex=fly?clamp01(.5-.5*k.vy/Math.max(1,b.up)):down?1:0;
+    const lift=fly||down?smooth((b.up-3)/6):0;
+    // Climb with the hips as the rider throws the trucks over the lip.
+    // On steep, fast launches the wheels crest before the centre of mass.
+    const above=fly?smooth((apex+.047+.084*lift)/.612):down?1:0;
+    const showPush=(1-pre)*(1-arc)*(1-k.tail)*smooth(k.speed/2)*(1-smooth((v-.44)/.52));
+    let elev=.181+.078*v-.028*pre,azimuth=k.travel+PI+.094+.253*showPush-bend;
+    if(!b&&!k.bail){
+      azimuth+=.38*Math.abs(k.skid)+.17*k.grab+.086*k.lean;
+      elev+=.07*Math.abs(k.skid)+.054*k.press-.022*k.grab;
+    }
+    // Open a three-quarter view as the nose lifts. The rear wheels and
+    // counterweight arm would overlap from directly behind.
+    // The camera has its own manual blend. Do not cross the cabinet
+    // as the front wheels rise, or whip past the player when they lower.
+    c.manual+=(k.tail-c.manual)*ease(k.tail>c.manual?9.4:7.2);
+    azimuth+=.673*c.manual+.59*(1-smooth((k.mount-.2)/.8));
+    // Keep the loose deck in the shot. At the first ground contact the
+    // eye follows the torso, then the nearer shoe, without following spin.
+    const spill=k.bail?smooth(k.bail/.25)*(1-smooth((k.recovery-.08)/.84)):0;
+    if(spill){
+      const speed=clamp01(k.crashSpeed/11.6);
+      const side=k.fallStyle===1?-.92*k.crashSide:.74*k.crashSide;
+      azimuth+=side*spill;
+      elev+=(k.fallStyle===2?.249:.139+.064*speed)*spill;
+    }
+    elev-=.08*c.manual;
+    // Stay on the room side of the START cabinet on approach, while sliding
+    // and after jumping out, regardless of which end the player started at.
+    const nearStart=smooth((k.z-15.92)/3.61)*smooth(Math.abs(Math.sin(k.travel))/.72);
+    c.lensSlide+=(nearStart-c.lensSlide)*ease(nearStart>c.lensSlide?17:9);
+    const cabinet=c.lensSlide;
+    const towards=Math.sign(Math.sin(k.travel));
+    if(cabinet){
+      const tangent=towards*PI/2+PI;
+      azimuth=lerpA(azimuth,tangent-towards*(.47+.15*Math.abs(k.slide)),cabinet);
+      elev+=cabinet*.052;
+    }
+    if(b){
+      const rollback=b.mode==='rollback';
+      const sweep=fly?smooth((apex+.038)/.902):down?1:rollback?smooth(b.rotation):0;
+      const start=b.entry+PI+b.offset;
+      const extent=rollback?1.73:1.805;
+      const leadAngle=.232+.251*smooth(arc+k.approach);
+      azimuth=start+b.turn*(leadAngle*(1-sweep)+extent*sweep)-b.offset*sweep;
+      c.wall=b.side;c.shoulder=b.turn;
+      elev=fly?-.066+above*(.596+.363*lift):down?.534+.354*arc:
+        rollback?.18+.345*sweep:.21-.28*arc;
+    }else if(k.exit>0){
+      const still=smooth((k.exit-.18)/.82);
+      const alongside=c.wall*PI/2+PI+c.shoulder*1.81;
+      azimuth=lerpA(k.travel+PI-c.shoulder*.17,alongside,still);
+      elev+=(k.retreat?.24:.313)*smooth((k.exit-.37)/.63);
+    }
+    // The external walls carve out forbidden directions for the boom. Keep
+    // the same shoulder while facing directly away from a wall. A change of
+    // side is then a continuous sweep through the room, not a mirror jump.
+    const inRoom=!hand&&!secIn&&Math.abs(k.x)<=HX&&Math.abs(k.z)<=HZ;
+    const width=portrait?4.63:3.46;
+    if(inRoom){
+      const radius=(width+c.length)*camZ*Math.max(.35,Math.cos(pitch));
+      const guard=(normal,gap)=>{
+        const q=Math.max(-.66,(gap-.59)/Math.max(.1,radius));
+        if(q>=1.2)return;
+        const a=turn(yaw-normal),delta=turn(azimuth-normal);
+        const edge=q>.82?Math.max(0,(1.2-q)*1.74):Math.acos(q)+.055;
+        const sign=Math.sign(Math.abs(a)>.01?a:delta)||1;
+        if(Math.abs(delta)<edge||Math.abs(delta-a)<PI&&delta*sign<0){
+          azimuth=normal+sign*edge;
         }
       };
-    });
-    return k=>{
-      if(baseRing)baseRing.visible=false;
-      if(!k.bail){
-        const turn=(.68*k.steer+.32*(k.intent??k.steer))*Math.max(k.planted||0,k.crouch||0,Math.min(1,Math.abs(k.steer)));
-        head.rotation.y-=turn*.46+.22*(k.slide||0);
-        chest.rotation.y-=turn*.25-.29*(k.slide||0);
-        chest.rotation.x+=.15*k.speedPose+.21*k.tail+.16*k.tail*k.balance+(k.crouch||0)*.32+k.press*.15+.18*k.tuck;
-        chest.rotation.z-=turn*.09+.095*k.carve;
-        chest.rotation.y+=.13*Math.sin(k.rollCycle-.4)*k.speedPose;
-        chest.rotation.y-=.17*k.driveStroke+.15*k.carve;
-        head.rotation.y+=.10*k.driveStroke;
-        head.rotation.x-=.31*k.speedPose+.19*k.tail+.24*k.crouch+.17*k.tuck+.12*k.press;
-        chest.rotation.y+=.26*Math.sin(2*Math.PI*k.phase)*k.tuck;
-        // Lead the rotation with the upper body and open the shoulders for the catch.
-        if(k.spin&&k.pop){
-          const lead=Math.sin(Math.PI*2*k.spinPhase)*k.spin;
-          chest.rotation.y+=.32*lead;head.rotation.y+=.22*lead;
-        }
-      }
-      for(const solve of legs)solve(k);
-    };
+      if(k.x<0)guard(-PI/2,HX+k.x+(c.inset<0?-c.inset:0));
+      else if(Math.abs(k.z-PZ)>PG.hw)guard(PI/2,HX-k.x+Math.max(c.inset,0));
+      if(k.z<0)guard(PI,HZ+k.z);else guard(0,HZ-k.z);
+    }
+    // Stay three-quarter side-on until the pickup pedestal clears both shoes.
+    const px=boardCenter[0]-k.x,pz=boardCenter[1]-k.z;
+    const gap=Math.hypot(px,pz);
+    if(gap<3.25){
+      const bearing=Math.atan2(px,pz),diff=turn(azimuth-bearing);
+      const spread=1.02*(1-smooth((gap-1.34)/1.91));
+      const side=Math.sign(Math.abs(diff)>.1?diff:turn(yaw-bearing))||1;
+      if(Math.abs(diff)<spread)azimuth=bearing+side*spread;
+    }
+    if(hand){c.az=0;c.tilt=0;c.follow=0;}
+    else{
+      c.follow+=(1-c.follow)*ease(7);
+      const tracking=b||k.exit>.48;
+      const rate=turn(azimuth-yaw)*(tracking?13.5:k.speed>.3?8.7:5.7);
+      const limit=k.mount<1?2.73:b?3.47:k.bail?2.81:c.manual>.12?2.85:3.71;
+      c.az+=(Math.max(-limit,Math.min(limit,rate))-c.az)*ease(tracking?19:16);
+      c.tilt+=(Math.max(-2.63,Math.min(3.47,(elev-pitch)*(b?16.3:10)))-c.tilt)*ease(b?24:16);
+      yaw+=c.az*dt*c.follow;pitch+=c.tilt*dt*c.follow;
+    }
+    const rise=k.pop&&!b?Math.max(0,k.y-k.h0):0;
+    const sink=k.bail?k.fall*(1-k.recovery):0;
+    // Leave room underneath the skater to read the catch, even on the
+    // highest line. Base it on clearance, never on a replay timer.
+    const frameLift=fly?.124*smooth((k.y-1.68)/1.96):0;
+    const catchUp=smooth(k.exit/.40);
+    // Frame the centre of mass. Keep both feet visible through the return
+    // arc even when the world-space up axis is almost along the deck.
+    // When falling fast on flat ground the eye otherwise settles a
+    // few ticks behind the tail. Lead by the damper lag, clamped so a
+    // drop from the cabinet never drags the horizon to the floor.
+    const landFocus=k.pop&&!b&&k.vy<0?Math.min(.222,-.029*k.vy):0;
+    const aim=k.y-.508*rise-(down?.561:.773)*arc-.61*sink-frameLift-.074*k.grab-landFocus;
+    c.y+=(aim-c.y)*ease(b?23:k.pop&&k.vy>0?10:15);
+    c.inset+=((b?.side||Math.sign(k.x))*(.782*Math.sin(k.slope)+(fly?.068:0))-c.inset)*ease(23);
+    const lead=b||k.bail?0:(.073+.63*v)*c.follow*(1-k.approach)*(1-.78*catchUp);
+    const forward=k.travel+.077*k.yawRate;
+    const away=spill&&!hand&&k.loose?.x!=null?(portrait?.32:.217)*spill:0;
+    const shiftX=away?away*(k.loose.x-k.x):0,shiftZ=away?away*(k.loose.z-k.z):0;
+    c.dx+=(Math.sin(forward)*lead+shiftX-c.dx)*ease(9);
+    c.dz+=(Math.cos(forward)*lead+shiftZ-c.dz)*ease(9);
+    // Give control back to the walking camera as the board is picked up.
+    const walking=k.off?1-smooth(k.mount/.86):1-smooth(k.mount/.375);
+    c.walk=walking;
+    const riderY=(portrait?1.10:1.202)-.121*k.stance-.086*k.preload
+      -(portrait?.031:.135)*k.tail*(1-.65*c.manual)-.051*k.stepForce;
+    tgt.set(me.position.x+c.dx-c.inset,c.y+riderY+walking*(1.55-riderY),me.position.z+c.dz);
+    c.length+=((.515*v-.262*above-.56*frameLift+.27*sink+.131*Math.abs(k.lean)-.109*k.tail)-c.length)*ease(6);
+    const dd=((width+c.length)*(1-walking)+(portrait?5.6:6.4)*walking)*camZ;
+    // The gallery has no roof. Let the camera rise above the blue fascia
+    // while keeping the eye on the room side of its vertical plane.
+    const angle=Math.max(-.60,pitch);
+    const cp=Math.cos(angle);
+    dir.set(Math.sin(yaw)*cp,Math.sin(angle),Math.cos(yaw)*cp);
+    if(inRoom){
+      // A second, geometrical bound protects the near plane during the lag
+      // of the chase spring. It also handles a pickup next to a corner.
+      let az=yaw;
+      const confine=(normal,gap)=>{
+        const u=(gap-.37)/Math.max(.01,dd*cp);
+        if(u>=1)return;
+        const offset=turn(az-normal);
+        const edge=Math.acos(Math.max(-.28,u));
+        if(Math.abs(offset)<edge)az=normal+(Math.sign(offset)||1)*edge;
+      };
+      if(tgt.x<0)confine(-PI/2,HX+tgt.x);
+      else if(Math.abs(tgt.z-PZ)>PG.hw)confine(PI/2,HX-tgt.x);
+      if(tgt.z<0)confine(PI,HZ+tgt.z);else confine(0,HZ-tgt.z);
+      if(az!==yaw){yaw=az;c.az*=.6;dir.set(Math.sin(yaw)*cp,Math.sin(angle),Math.cos(yaw)*cp);}
+    }
+    // Roll into the shoulder as the board clears the wall. Unwind into
+    // the catch, before the first push, independently from any spin trick.
+    const bank=fly?b.turn*.316*Math.sin(PI*apex)**1.44:
+      k.bail?-.137*k.crashSide*Math.sin(Math.PI*smooth((k.bail-.06)/.623)):.061*k.lean-.068*k.skid;
+    c.bank+=((hand?0:bank)-c.bank)*ease(13);
+    return dd;
   }
-  let poseLegs;
+
+  // Retain the room protocol. Body and board are solved locally on both ends.
+  function encodeBoard(packet,f,k){
+    const kind=k.bail?6:k.grind?5:k.manual?4:k.pop?(k.flip?2:k.shove?3:1):0;
+    // During a bail the ordinary push/stance channels are unused. Share
+    // the release, the contact side and the independently moving board
+    // within the existing server-validated packet shape.
+    if(kind===6&&k.loose){
+      const d=k.loose,pack=n=>f(clamp01(n*.5+.5));
+      packet.board=[6,f(clamp01(k.bail/boardPhysics.timeToFail)),k.crashSide*k.fallStyle*.25,
+        f(clamp01(k.impactAge/1.65)),f(clamp01(k.crashSpeed/12)),1];
+      packet.stance=[f(Math.max(-1.5,Math.min(1.5,(d.x-k.x)/2))),pack((d.z-k.z)/3),
+        pack(d.drop/1.5),pack(d.tip),0,pack(d.roll),f(Math.max(-1,Math.min(1,d.angle/2)))];
+      return;
+    }
+    // Negative is reserved for an over-vertical air. Keep the same
+    // bounded channel through older rooms without clipping a shoulder roll.
+    packet.stance=[f(k.slope>1.56?-k.slope*.50:k.slope),f(k.stance),f(k.plant),f(k.tail),Number(k.onPath),f(k.brake),f(k.slide*2/Math.PI)];
+    if((kind===2||kind===3)&&k.turns===2)packet.stance.push(1);
+    packet.board=[kind,f(k.bail?clamp01(k.bail/boardPhysics.timeToFail):k.pop?k.phase:k.stepPhase),
+      f(k.grind||k.manual?Math.max(-1,Math.min(1,k.balance)):k.steer),f(k.pop?k.move/k.turns:k.kick),f(k.pop?k.grab:k.drive),f(k.mount)];
+  }
+  function showBoard(p,dt){
+    if(!p.board||!gearRoot){
+      if(p.skater){
+        p.grp.remove(p.skater.deck);p.skater.rig.restore();p.skater=null;
+      }
+      return false;
+    }
+    if(!p.skater){
+      const copy=deck.clone();copy.name="Skateboard";copy.scale.setScalar(1);p.grp.add(copy);
+      p.skater={deck:copy,rig:boardRig(p.mx.getRoot(),p.grp,copy),time:0,stride:0,lean:0,crashSide:1,crashSpeed:5,impact:0};
+    }
+    const k=p.skater,[kind,phase,side,kick,push,mount]=p.board;
+    const [slope=0,bend=.14,plant=0,tail=0,onPath=0,brake=0,slide=0,double=0]=p.stance||[];
+    const blend=(key,value)=>k[key]=k[key]==null?value:k[key]+(value-k[key])*(1-Math.exp(-18*dt));
+    k.speed=p.cs;k.time+=dt;k.stride+=k.speed*dt;
+    k.grind=kind===5;k.manual=kind===4;k.pop=kind>=1&&kind<=3;
+    const previous=k.bail;
+    if(kind===6){
+      const raw=phase*boardPhysics.timeToFail;
+      const packed=side!==0&&p.stance?.length===7;
+      k.bail=Math.max(.001,raw);
+      if(previous>0&&Math.abs(previous-raw)<.21)k.bail=previous+(raw-previous)*(1-Math.exp(-22*dt));
+      k.fallStyle=packed?Math.max(1,Math.round(Math.abs(side)*4)):1;
+      k.crashSide=side<0?-1:1;k.crashSpeed=packed?12*push:6;
+      k.fall=clamp01(k.bail*(1.04+.043*k.crashSpeed+k.bail*(5.425+.16*k.crashSpeed)));
+      k.recovery=smooth((k.bail-.733)/1.071);
+      blend('impactAge',packed?kick*1.65:Math.max(0,k.bail-.3));
+      const d=k.loose??={x:0,z:0,drop:0,tip:0,roll:0,angle:0};
+      const lerp=(key,v)=>d[key]+=(v-d[key])*(previous?1-Math.exp(-24*dt):1);
+      k.x=k.z=0;
+      lerp('x',packed?2*slope:0);lerp('z',packed?6*(bend-.5):1.36*k.fall*(1-k.recovery));
+      lerp('drop',packed?3*(plant-.5):0);lerp('tip',packed?2*tail-1:0);
+      lerp('roll',packed?2*brake-1:0);lerp('angle',packed?2*slide:0);
+      k.stance=.21;k.rig.pose(k,dt,p.tag);return true;
+    }
+    k.bail=k.fall=k.recovery=k.impactAge=0;k.loose=null;
+    k.steer=k.manual||k.grind?0:side;k.balance=k.manual||k.grind?side:0;
+    k.onPath=!!onPath;k.stepPhase=phase;
+    k.flip=kind===2;k.shove=kind===3;k.turns=double?2:1;
+    blend('slope',slope<0&&onPath?-2*slope:slope);blend('stance',bend);blend('plant',plant);blend('tail',tail);
+    blend('mount',mount);blend('drive',k.pop?0:push);blend('grab',k.pop?push:0);blend('slide',slide*Math.PI/2);
+    blend('brake',brake);blend('lean',k.steer*clamp01(k.speed/10));
+    blend('armDrift',k.steer*clamp01(k.speed/11.6));
+    blend('dragFoot',brake*(1-smooth((k.speed-1.55)/3.68)));
+    blend('rollBias',k.balance);blend('truckLoad',k.grind?1:0);
+    blend('stepForce',!k.pop&&kick>.31&&kick<.63?push:0);
+    blend('rideLoad',onPath&&!k.pop?Math.sin(slope)*clamp01(k.speed/9):0);
+    if(k.pop){
+      if(k.phase>phase+.4)k.phase=0;
+      blend('phase',phase);blend('move',kick*k.turns);k.kick=1;
+    }else{
+      k.move=k.phase=0;
+      if(k.kick>kick+.45)k.kick=kick;
+      blend('kick',kick);
+    }
+    const reach=smooth(k.kick/.31),stroke=clamp01((k.kick-.31)/.30),back=clamp01((k.kick-.61)/.39);
+    k.footZ=-.28+.65*reach-.87*stroke+.20*smooth(back)-.20*Math.sin(Math.PI*back);
+    k.footX=-.31+.035*back;
+    k.footH=.16*Math.sin(Math.PI*reach)+.36*Math.sin(Math.PI*Math.pow(back,.80))+.14*back;
+    blend('preload',!k.pop&&!onPath&&!k.manual&&!k.grind?smooth((bend-.6)/.38):0);
+    blend('loadBias',.88*k.stepForce-.63*k.brake);
+    blend('settle',Math.sin(k.stride*1.05-1.8)*clamp01(k.speed/11.6));
+    k.rig.pose(k,dt,p.tag);return true;
+  }
+
+  // The board changes parent on pickup. Never register its meshes
+  // as architecture or a wall ray can turn them into wireframe.
+  deck.traverse(m=>{if(m.isMesh)m.userData.equippedBoard=true;});
   const glowMap=ctex(128,128,c=>{
     const grad=c.createRadialGradient(64,64,0,64,64,64);
     grad.addColorStop(0,'#eaff8d');grad.addColorStop(.33,'#c8ff16ad');grad.addColorStop(1,'#c8ff1600');
@@ -1609,48 +2838,155 @@ window.JLGame = function (o) {
     b.onclick=e=>{if(e.detail===0&&!e.pointerType){strike(i,b);releaseChord(b)}};
   });
   on(window,'keyup',e=>{if(gear==='guitar')releaseChord(keyOwner(e))},true);
-  // Real wheel and deck recordings. Decode only when the board is first picked up.
-  const wheelClips = {};
-  let wheelLoop=null, boardAir=false, boardAirTime=0;
+  // Only field recordings. One lossless sprite keeps the four seamless loops
+  // gapless across browsers. Region boundaries are seconds, not output samples.
+  const wheelClips={},surfaceCuts={"creep":[0.0,2.435],"cruise":[2.467,5.111],"rush":[5.143,7.543],"slide":[7.575,8.552],"slamA":[8.584,9.095],"slamB":[9.127,9.663],"toss":[9.695,10.856],"tap":[10.888,11.145],"wheels":[11.177,11.376],"scrub":[11.408,11.822],"skid":[11.854,12.954],"shoeD":[12.986,13.321],"shoeB":[13.353,13.688]};
+  let boardMix;
   function primeBoardAudio(){
-    try {
-      if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)();
+    try{
+      if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();
       if(actx.state==='suspended')actx.resume().catch(()=>{});
-      for(const name of ['roll','pop','land']){
+      for(const file of ['surface.wav','pop.mp3','land.mp3']){
+        const name=file.split('.')[0];
         if(wheelClips[name])continue;
         wheelClips[name]=true;
-        fetch(o.base+'skate/'+name+'.mp3').then(r=>{if(!r.ok)throw Error('missing skate clip');return r.arrayBuffer()})
-          .then(bytes=>actx.decodeAudioData(bytes)).then(b=>{if(alive)wheelClips[name]=b}).catch(()=>{wheelClips[name]=null});
+        fetch(o.base+'skate/'+file)
+          .then(r=>{if(!r.ok)throw Error('missing skate clip');return r.arrayBuffer()})
+          .then(bytes=>actx.decodeAudioData(bytes))
+          .then(buffer=>{if(alive)wheelClips[name]=buffer})
+          .catch(()=>{wheelClips[name]=null});
       }
-    } catch(e){}
+    }catch(e){}
   }
-  function boardClip(name,gain,rate,loop=false){
-    const buffer=wheelClips[name];
-    if(!buffer?.duration||actx.state!=='running')return null;
-    const node=actx.createBufferSource(), level=actx.createGain();
-    node.buffer=buffer;node.loop=loop;node.playbackRate.value=rate;
-    level.gain.value=gain;node.connect(level);level.connect(actx.destination);node.start();
-    return {node,level};
+  function createBoardMix(ctx){
+    const bus=ctx.createGain(),limit=ctx.createDynamicsCompressor();
+    bus.gain.value=0;
+    limit.threshold.value=-5;limit.knee.value=5;limit.ratio.value=8;
+    limit.attack.value=.002;limit.release.value=.092;
+    bus.connect(limit);limit.connect(ctx.destination);
+    const beds=new Map(),sources=new Set();
+    let master=-1,stepIndex=0,falls=0,skidVoice,lastSkid=-1,lastPush=-1;
+    function source(name,gain,rate,at,loop=false){
+      const cut=surfaceCuts[name],buffer=wheelClips[cut?'surface':name];
+      if(!buffer?.duration)return null;
+      const node=ctx.createBufferSource(),level=ctx.createGain();
+      node.buffer=buffer;node.playbackRate.value=rate;
+      level.gain.value=gain;node.connect(level);level.connect(bus);
+      const voice={node,level,rate,gain};
+      sources.add(voice);
+      node.onended=()=>{sources.delete(voice);level.disconnect();node.disconnect()};
+      if(loop){
+        node.loop=true;node.loopStart=cut[0];node.loopEnd=cut[1];
+        // Stagger restarts so that a push never reveals the same seam.
+        node.start(at,cut[0]+(cut[1]-cut[0])*((at*.317)%1));
+      }else if(cut)node.start(at,cut[0],cut[1]-cut[0]);
+      else node.start(at);
+      return voice;
+    }
+    function fade(voice,at){
+      voice.level.gain.setTargetAtTime(0,at,.011);
+      if(sources.has(voice))voice.node.stop(at+.073);
+    }
+    function stop(at){
+      for(const voice of sources)fade(voice,at);
+      beds.clear();sources.clear();skidVoice=null;
+      master=-1;
+    }
+    function update(k,volume,at){
+      if(volume!==master){bus.gain.setTargetAtTime(volume,at,.011);master=volume;}
+      const speed=clamp01(k.speed/11.6),ride=!k.pop&&!k.grind&&!k.bail&&!k.off&&k.mount>=1;
+      const force=ride?(.25+.67*Math.sqrt(speed))*smooth(k.speed/.87)*(1-.18*k.tail)*(1-.56*k.plough):0;
+      const load=1+.095*Math.abs(k.lean)-.09*k.stepForce+.20*k.compress+.095*k.rideLoad;
+      // Release the slide with the brake pedal. A tap doesn't play a full stop.
+      if(skidVoice&&(!ride||k.plough<.035||k.speed<2)){
+        fade(skidVoice,at);skidVoice=null;
+      }
+      // Keep the tire chatter continuous under a crossfade between concrete passes.
+      const low=smooth((k.speed-1.15)/4.18)*Math.PI/2,high=smooth((k.speed-5.35)/4.75)*Math.PI/2;
+      function bed(name,gain,rate){
+        let voice=beds.get(name);
+        if(!voice){
+          if(gain<.003)return;
+          voice=source(name,0,rate,at,true);
+          if(!voice)return;
+          beds.set(name,voice);
+        }
+        if(gain<.001){
+          if(voice.idle==null)voice.idle=at;
+          if(at-voice.idle>.24){fade(voice,at);beds.delete(name);return;}
+          gain=0;
+        }else voice.idle=null;
+        if(Math.abs(voice.rate-rate)>.003){
+          voice.node.playbackRate.setTargetAtTime(rate,at,.04);voice.rate=rate;
+        }
+        if(Math.abs(voice.gain-gain)>.002||gain===0&&voice.gain!==0){
+          voice.level.gain.setTargetAtTime(gain,at,gain===0?.012:.031);voice.gain=gain;
+        }
+      }
+      bed('creep',force*load*(.71+.38*Math.cos(low)),.77+.45*speed);
+      bed('cruise',force*load*.64*Math.sin(low)*Math.cos(high),.81+.33*clamp01(k.speed/9.8));
+      bed('rush',force*load*.63*Math.sin(high),.86+.226*speed);
+      bed('slide',k.grind?.59+.30*speed+.075*Math.abs(k.balance):0,.82+.27*speed);
+      for(const {name,strength:v,fall,hard} of k.sounds){
+        switch(name){
+          case 'set':source('tap',.22+.32*v,.89,at);break;
+          case 'pop':source('pop',.68*v,1.09+.1*speed,at);break;
+          case 'land':
+            source('land',.46+.47*v,1.05-.11*speed,at);
+            source('wheels',.21+.164*v,1.19,at);break;
+          case 'reentry':
+            source('land',.40+.36*v,.94-.035*v,at);
+            source('wheels',.30+.19*v,1.06,at);break;
+          case 'ledge':source('tap',.78,.91,at);break;
+          case 'push':
+            if(at-lastPush>.19){source(++stepIndex%2?'shoeD':'shoeB',.29+.25*v,.956+.195*speed,at);lastPush=at;}
+            break;
+          case 'brake':
+            if(at-lastSkid>.39){skidVoice=source('skid',.48+.37*v,1.04-.18*v,at);lastSkid=at;}
+            break;
+          case 'scrub':
+            if(at-lastSkid>.32){source('scrub',.16+.185*v,1.06-.17*v,at);lastSkid=at;}
+            break;
+          case 'slip':
+            if(fall===4)source('tap',.32+.26*v,.94+.075*v,at);
+            else source('scrub',.13+.24*v,1.15-.23*v,at);
+            break;
+          case 'body':
+            source((falls+++(fall===4||fall===2?1:0))%2?'slamB':'slamA',.49+.37*v,1.057-.139*v,at);
+            break;
+          case 'loose':{
+            if(hard){
+              source('toss',.31+.37*v,1.095-.13*v,at);
+            }else{
+              // A kicked-out deck skitters away on its wheels on a flat miss.
+              // The rolling take tails off as the deck comes to rest.
+              source(fall===2?'tap':'wheels',.34+.46*v,.91+.28*v,at);
+              const drift=source('creep',.22+.25*v,1.03+.34*v,at);
+              if(drift){
+                drift.node.playbackRate.setTargetAtTime(.79,at+.10,.17);
+                drift.level.gain.setTargetAtTime(0,at+.16+.28*v,.106);
+                drift.node.stop(at+1.08);
+              }
+            }
+            break;
+          }
+          case 'rattle':source('wheels',.075+.27*v,1.16-.128*v,at);break;
+        }
+      }
+    }
+    return {stop,update};
   }
-  function boardAudioTick(dt){
-    if(gear!=='board'||document.hidden||!actx){
-      if(wheelLoop){wheelLoop.level.gain.setTargetAtTime(0,actx.currentTime,.012);wheelLoop.node.stop(actx.currentTime+.08);wheelLoop=null}
-      boardAir=false;boardAirTime=0;return;
+  function boardAudioTick(){
+    const gain=guitarMuted?0:Number(volume.value)/100;
+    if(gear!=='board'||!gain||document.hidden||actx?.state!=='running'){
+      if(boardMix)boardMix.stop(actx.currentTime);
+    }else{
+      if(!boardMix)boardMix=createBoardMix(actx);
+      boardMix.update(skate,gain,actx.currentTime);
     }
-    const speed=Math.min(1,(skate.rollbackSpeed||Math.abs(roll))/8), v=guitarMuted?0:Number(volume.value)/100;
-    if(air)boardAirTime+=dt;
-    if(air!==boardAir){
-      if(v&&air&&jvy>0)boardClip('pop',v*.68,1.09+speed*.1);
-      if(!air){if(v&&boardAirTime>.105)boardClip('land',v*Math.min(.93,.4+boardAirTime*.75),1.05-speed*.11);boardAirTime=0}
-      boardAir=air;
-    }
-    if(!wheelLoop&&v&&speed>.02&&!air)wheelLoop=boardClip('roll',0,1,true);
-    if(wheelLoop){
-      wheelLoop.node.playbackRate.setTargetAtTime(.66+speed*.66,actx.currentTime,.06);
-      wheelLoop.level.gain.setTargetAtTime(air||speed<.02?0:v*.48*Math.sqrt(speed),actx.currentTime,.025);
-    }
+    if(skate.sounds)skate.sounds.length=0;
   }
-  on(document,'visibilitychange',()=>{if(document.hidden)boardAudioTick(0)});
+  on(document,'visibilitychange',()=>{if(document.hidden)boardAudioTick()});
   const releaseGear=()=>{
     if(!gear)return;
     if(gear==='guitar'){
@@ -1659,20 +2995,20 @@ window.JLGame = function (o) {
       fretLight.visible=false;
     }
     if(gear==='board'){meter.hidden=true;trickBar.hidden=true;vx=vz=0;hint.style.top=hint.style.bottom='';hint.hidden=true;}
-    if(gear==='board'){restoreRing(gearRoot);gearRoot.rotation.set(0,0,0);gearRoot.scale.y=1;me.rotation.y=heading;}
-    gear='';lkShow();roll=pushMix=0;gearRoot.position.x=gearRoot.position.y=gearRoot.position.z=0;activeChord='';hitTime=0;
-    if(!DESK)jb.style.bottom='';
-    wheelShade.visible=false;pads.hidden=true;db.hidden=DESK;rack();
+    if(gear==='board'){riderPose?.restore();riderPose=null;me.rotation.y=heading;if(!me._q&&body)body.color.setHex(0x7d7d7d);}
+    gear='';lkShow();roll=0;gearRoot.position.x=gearRoot.position.y=gearRoot.position.z=0;activeChord='';hitTime=0;
+    if(!DESK){jb.style.bottom='';jb.textContent='JUMP';}
+    pads.hidden=true;db.hidden=DESK;rack();
     if(LV)sendPose(true);
-    skate.fallActions=null;for(const k of ['ride','push','bail','recover'])A[k].stop().setEffectiveWeight(0);
   };
   const takeGear=k=>{
     if(gear==='board'){
-      if(!air&&!skate.bail&&!skate.grind&&!skate.curve&&skate.mount===1){skate.stopping=true;skate.manual=false;skate.load=skate.charge=0;}
-      return;
+      if(skate.grind)balanceMode();
+      skate.stopping=true;skate.manual=skate.manualQueued=skate.press=skate.lockEdge=false;
+      skate.charge=skate.load=0;return;
     }
     if(gear){releaseGear();return;}
-    if(!gearReady||RN||seat||pendingSeat||air||falling)return;
+    if(!gearRoot||k==='guitar'&&!gearReady||RN||seat||pendingSeat||air||falling)return;
     stopDance();dWant=false;emote=null;if(k==='board')vx=vz=0;db.hidden=true;gear=k;lkShow();if(k==='board')primeBoardAudio();
     if(k==='guitar'){
       if(!DESK)jb.style.bottom='calc(194px + env(safe-area-inset-bottom))';
@@ -1684,31 +3020,26 @@ window.JLGame = function (o) {
     }else{
       // Leave the pedestal facing open floor even when approached head-on.
       const away=Math.atan2(me.position.x-boardCenter[0],me.position.z-boardCenter[1]);
-      heading=Math.cos(yaw+Math.PI-away)<.2?away:yaw+Math.PI;resetSkate();
-      skate.mountYaw=me.rotation.y;
-      const back=heading-Math.PI;
-      const fromStand=Math.atan2(Math.sin(away-heading),Math.cos(away-heading));
-      const shoulder=Math.sign(Math.sin(yaw-back))||1;
-      skate.mountView=back+(Math.abs(fromStand)<1.08?(fromStand>0?-1:fromStand<0?1:shoulder)*(1.08-Math.abs(fromStand)):0);
-      skate.camStart=yaw;
-      skate.start={x:.23,z:.11};skate.angle=-.165;
-      skate.viewY=me.position.y;pitch=.34;
+      heading=boardPhysics.startHeading(Math.cos(yaw+Math.PI-away)<.2?away:yaw+Math.PI);
+      boardPhysics.reset();riderPose=boardRig(gearRoot,me,deck);
+      if(!me._q&&body)body.color.setHex(0x514b67);
+      trickName.textContent='';lookAt=-9999;
       if(!DESK)jb.style.bottom='calc(148px + env(safe-area-inset-bottom))';
       me.add(deck);deck.rotation.order='XYZ';deck.scale.setScalar(1);trickBar.hidden=false;if(LV)sendPose(true);
 
-      A.ride.reset().play();A.push.reset().play();
       hint.style.top='calc(86px + env(safe-area-inset-top))';hint.style.bottom='auto';
-      note(DESK?'SHIFT PUSH · S BRAKE · SPACE → Z/X/C':'↑ PUSH · ↓ BRAKE · JUMP → TRICK');
+      note(DESK?'SHIFT PUSH · S BRAKE · SPACE → Z/X/C · V GRAB':'↑ PUSH · ↓ BRAKE · JUMP → TRICK');
     }
   };
   const loadGear=async g=>{
+    gearRoot=g;
     try{
-      const clips=Object.assign({},...await Promise.all(['gear','bail'].map(n=>fetch(o.base+n+'.json').then(r=>r.json()))));if(!alive)return;
+      const clips=await fetch(o.base+'guitar.json').then(r=>r.json());if(!alive)return;
       for(const [k,c] of Object.entries(clips)){
         const tracks=c.tr.map(t=>new (/quaternion$/.test(t.n)?T.QuaternionKeyframeTrack:T.VectorKeyframeTrack)(t.n,t.t,t.v));
         A[k]=mixer.clipAction(new T.AnimationClip(k,c.d,tracks)).setEffectiveWeight(0);
       }
-      gearRoot=g;poseLegs=skateContacts(g);gearReady=true;
+      gearReady=true;
     }catch(e){console.warn('Gallery gear unavailable',e);}
   };
   let falling = false, fallVy = 0, errShown = false, respT = 0;
@@ -1905,55 +3236,6 @@ window.JLGame = function (o) {
     g.traverse(m => { if (m.isMesh) { m.material = mat; m.frustumCulled = false; } }); if (!isGh(q.id)) rigOn(g); const bub = bubble(); grp.add(g); const tag = label(nk(q), ncol(q)); grp.add(tag); grp.add(bub); grp.position.set(q.x, q.y, q.z); grp.rotation.y = q.r; sc.add(grp);
     const mx = new T.AnimationMixer(g), a = {}; ['idle', 'walk', 'run'].forEach(k => { a[k] = mx.clipAction(CL[k]); a[k].play(); a[k].setEffectiveWeight(k === 'idle' ? 1 : 0); });
     OTH.set(q.id, { grp, board:q.board,stance:q.stance, guitar:!!q.guitar, tag, q: { id:q.id,nick: q.nick, cc: q.cc, st: q.st }, mx, a, bub, ar: mkAir(mx), as: { runw: 0, lt: -1, w: 0, tf: 0 }, nick: q.nick, hue: q.hue, admin: q.admin, air: 0, aw: 0, x: q.x, y: q.y, z: q.z, r: q.r, s:Math.max(0,q.s||0),dn:q.s<0?-q.s-1:-1,epoch:q.epoch,cs:0 }); onl(); };
-  function showBoard(p,dt){
-    const root=p.mx.getRoot();
-    if(!p.board||!gearReady){
-      if(p.skater){
-        p.grp.remove(p.skater.deck);p.skater.ride.stop();p.skater.push.stop();for(const a of p.skater.fallActions||[])a.stop();
-        root.rotation.set(0,0,0);root.position.x=root.position.y=root.position.z=0;restoreRing(root);p.skater=null;
-      }
-      return false;
-    }
-    if(!p.skater){
-      const copy=deck.clone();copy.rotation.order='XYZ';copy.scale.setScalar(1);copy.name='Skateboard';p.grp.add(copy);
-      p.skater={deck:copy,ride:p.mx.clipAction(A.ride.getClip()).reset().play(),
-        push:p.mx.clipAction(A.push.getClip()).reset().play(),legs:skateContacts(root,p.grp),
-        start:{x:.23,z:.11},angle:-.165,landing:0,phase:0};
-    }
-    const k=p.skater,[kind,phase,steer,kick,mix,mount]=p.board;
-    if(!kind&&k.pop)k.landing=.27;
-    k.landing=Math.max(0,k.landing-dt);
-    const blend=1-Math.exp(-dt*23);
-    const prev=k.pop;
-    k.mount=(k.mount??mount)+(mount-(k.mount??mount))*blend;k.steer=steer;k.flip=kind===2;k.shove=kind===3;k.pop=kind>=1&&kind<=3;
-    k.manual=kind===4;k.drift=k.manual?(k.drift||0)+dt:0;k.grind=kind===5;k.bail=kind===6?phase*bailDuration:0;
-    k.balance=k.manual||k.grind?steer:0;
-    if(k.manual||k.grind)k.steer=0;
-    // Interpolate packet samples without blending through the reset between two strokes.
-    const follow=(value,next)=>value==null||next<value-.35?next:value+(next-value)*blend;
-    const twice=p.stance?.[7]===1;
-    if(twice&&prev&&k.turns===1)continueDouble(k);
-    k.turns=twice?2:1;
-    k.move=k.pop&&prev?follow(k.move,kick*k.turns):kick*k.turns;k.kick=k.pop?1:follow(k.kick,kick);
-    k.stepPhase=!kind?phase:0;
-    k.plant=!kind&&p.s<.52&&kick===1?clamp01(mix/.92):0;
-    k.bend=!kind?Math.min(1,(p.cs/11)**2*.5+Math.abs(steer)*p.cs*.05):0;
-    const x=p.grp.position.x,z=p.grp.position.z,dx=.32*Math.sin(p.grp.rotation.y),dz=.32*Math.cos(p.grp.rotation.y);
-    k.slope=k.pop?0:-Math.atan2(bankY(x+dx,z+dz)-bankY(x-dx,z-dz),.64);
-    if(p.stance){
-      const [pitch,bend,plant,fly]=p.stance;k.onPath=!!p.stance[4];k.braking=p.stance[5]||0;k.slide=p.stance[6]||0;
-      k.pitchSmooth=(k.pitchSmooth??pitch)+(pitch-(k.pitchSmooth??pitch))*(1-Math.exp(-dt*24));
-      k.slope=k.pitchSmooth;k.bend=bend;k.plant=plant;k.fly=fly;
-    }
-    k.phase=k.pop?(prev?follow(k.phase,phase):phase):0;
-    k.tail=(k.tail||0)+((k.manual?1+.30*k.balance+.045*Math.sin(k.drift*5.3):0)-(k.tail||0))*(1-Math.exp(-dt*22));
-    for(const a of Object.values(p.ar))a.setEffectiveWeight(0);
-    p.a.walk.setEffectiveWeight(0);p.a.run.setEffectiveWeight(0);
-    drawSkate(k,k.phase,k.deck,root,p.a,p.cs,mix,false,dt);
-    k.ride.setEffectiveWeight(Math.max(0,1-p.a.idle.getEffectiveWeight()-mix));
-    k.push.timeScale=0;k.push.time=.58+1.28*(k.plant>.08?.524:kick);k.push.setEffectiveWeight(mix);
-    playFall(k,p.a,p.mx);p.mx.update(dt);k.legs(k);return true;
-  }
   const dropOther = id => { const p = OTH.get(id); if (p) { sc.remove(p.grp); OTH.delete(id); onl(); } };
   /* admission: ask the gate for a seat (layer) before opening the socket; queue ticket when full; old server = direct socket */
   let qT = 0, qTk = '', qFail = 0, qLimit=6,qEl = null, qGen = 0, LV = false;
@@ -2231,7 +3513,7 @@ const covered=(g,newer)=>{
   };
   const guestTick=now=>{
     if(!npill)return;
-    const typing=npill.contains(document.activeElement),hidden=RN||chatOn||dcb;
+    const typing=npill.contains(document.activeElement),hidden=RN||chatOn||dcb||gear==='board';
     npill.style.display=hidden?'none':'flex';
     const kb=typing&&vv?Math.max(0,box.getBoundingClientRect().bottom-vv.height-vv.offsetTop):0;
     npill.style.bottom='calc('+Math.max(kb+6,DESK?60:56)+'px + env(safe-area-inset-bottom))';
@@ -2326,14 +3608,7 @@ const covered=(g,newer)=>{
   const sendPose=(sync=false)=>{
     const f=v=>Math.round(v*100)/100,p=me.position;
     const packet={t:'p',guitar:gear==='guitar',x:f(p.x),y:f(p.y),z:f(p.z),r:f(me.rotation.y),s:dance>=0?-(dance+1):f(spd),a:air||falling?1:0};
-    if(gear==='board'){
-      const k=skate;
-      const kind=k.bail?6:k.grind?5:k.manual?4:k.pop?(k.flip?2:k.shove?3:1):0;
-      packet.stance=[f(k.slope),f(k.bend),f(k.plant),f(k.fly||0),Number(!!k.onPath),f(k.braking),f(k.slide)];
-      if((kind===2||kind===3)&&k.turns===2)packet.stance.push(1);
-      packet.board=[kind,f(k.bail?k.bail/bailDuration:k.pop?k.phase||0:k.stepPhase),
-        f(k.grind||k.manual?k.balance:k.steer),f(k.pop?k.move/k.turns:k.kick),f(pushMix),f(k.mount)];
-    }
+    if(gear==='board')encodeBoard(packet,f,skate);
     const key=JSON.stringify(packet),now=performance.now();
     if(!sync&&key===lastPose&&now-lastSent<2000)return;
     lastPose=key;lastSent=now;raw({...packet,sync});
@@ -2383,9 +3658,9 @@ const covered=(g,newer)=>{
     eligible.clear();if(RN)return null;
     if(gear)return gear==='guitar'?'return':'dismount';
     if(PR?.inside)return null;if(seat)return 'sofa';
-    if(gearReady&&!air&&!falling&&!pendingSeat&&me.position.y<.3){
+    if(gearRoot&&!air&&!falling&&!pendingSeat&&me.position.y<.3){
       const close=g=>{const [x,z]=g===stand?guitarCenter:boardCenter;return Math.hypot(x-me.position.x,z-me.position.z)<1.85};
-      if(secIn&&close(stand))return 'guitar';
+      if(gearReady&&secIn&&close(stand))return 'guitar';
       if(!secIn&&close(boardStand))return 'board';
     }
     if(secIn)return null;
@@ -2544,60 +3819,13 @@ const covered=(g,newer)=>{
     if ((k === 't' || k === 'enter') && LV) { e.preventDefault(); openChat(); return; } if(k==='?'){fullHelp=!fullHelp;lkShow();return;} if(k===' '){e.preventDefault();if(!e.repeat&&!keys[k])jump();}keys[k]=1; if (k === 'f' && !e.repeat) startDance();
     if (!RN&&k === 'e' && near) { e.preventDefault(); if (!e.repeat) btn.click(); } if (!RN&&k === 'q' && !btn2.hidden) btn2.click(); });
   on(window, 'keyup', e => { keys[kk(e)] = 0; if (e.key === 'Shift') keys.shift = 0; if (e.key === 'Alt') { keys.alt = 0; e.preventDefault(); /* Alt walks slowly; keep Windows from jumping to the browser menu */ } });
-  const jump = trick => { if(gear==='board'){
-      if(skate.rollbackSpeed||skate.stopping||skate.off||skate.bail||skate.mount<1)return;
-      if(skate.curve&&!skate.vert){
-        if(!trick&&skate.curve.mode==='up'){skate.curve.pump=true;return}
-        const path=skate.curve;
-        if(path.mode==='down'&&path.s+truck<Math.abs(path.velocity)*.15){
-          if(!trick)path.nextPop=true;
-          else if(path.nextPop){
-            if(trick==='spin')path.nextSpin=true;
-            else{path.nextDouble=path.nextTrick===trick;path.nextTrick=trick;}
-          }
-          return;
-        }
-        if(trick&&skate.curve.mode==='up'&&skate.curve.s>arcEnd-.55){
-          if(trick==='spin')skate.entrySpin=true;else{skate.entryDouble=skate.entryTrick===trick;skate.entryTrick=trick;}
-        }
-        return;
-      }
-      if(!trick&&air&&!skate.curve&&!falling&&jvy<0&&me.position.y<.95){
-        skate.buffer=.17;skate.queued=null;skate.queuedTwice=false;skate.queuedSpin=skate.queueEdge=false;return;
-      }
-      if(skate.load>0||skate.buffer>0){
-        if(trick==='spin')skate.queuedSpin=true;else if(trick){skate.queuedTwice=skate.queued===trick;skate.queued=trick;}
-        return;
-      }
-      if(!trick&&!air&&!skate.grind&&!skate.releasing&&!falling){
-        skate.charge=0;skate.load=.092;skate.queued=null;skate.queuedTwice=false;skate.queuedSpin=skate.queueEdge=false;return;
-      }
-      if(trick){
-        if(!air||!skate.pop){note(DESK?'SPACE FIRST · THEN Z / X / C':'JUMP FIRST · THEN TRICK');return}
-        if(trick==='spin'){
-          if(skate.spin&&skate.spinPhase<1)return;
-          skate.spin=skate.vert?.dir||(skate.steer>.1?-1:1);
-          skate.spinPhase=0;
-        }else{
-          if((skate.flip||skate.shove)&&skate.move<skate.turns){
-            if(skate.turns===2||skate.move>.735||skate.flip!==(trick==='flip'))return;
-            continueDouble(skate);
-          }else{
-            skate.turns=1;skate.move=0;skate.flip=trick==='flip';skate.shove=trick==='shove';
-          }
-        }
-        const boardTrick=skate.flip?(skate.turns===2?'DOUBLE FLIP':'KICKFLIP'):skate.shove?(skate.turns===2?'360 SHOVE-IT':'SHOVE-IT'):'';
-        trickName.textContent=[skate.spin?'360°':'',boardTrick].filter(Boolean).join(' + ');
-        return;
-      }
-    } if (seat && seat.ph !== 'walk') { standUp(); return; } if (!ready || falling || air) return; if(seat||pendingSeat)cancelSeat();learn(2);stopDance(); air = true; jvy = 6.6;
-    if(gear==='board'){
-      jvy=skate.popSpeed=6.25+.95*skate.charge;skate.charge=0;skate.plant=0;skate.pop=true;skate.turns=1;skate.landing=skate.balance=skate.move=skate.spin=skate.spinPhase=0;
-      skate.fromLedge=skate.grind;
-      if(skate.grind){heading=skate.travel=heading>0?2.16:-2.16;}
-      skate.grind=skate.manual=skate.flip=skate.shove=skate.lockEdge=false;
-      trickName.textContent='OLLIE';
-    } emote = null; AST.runw = spd > 2.6 ? 1 : 0; };
+  const jump=trick=>{
+    if(gear==='board'){boardPhysics.button(trick);return;}
+    if(seat&&seat.ph!=='walk'){standUp();return;}
+    if(!ready||falling||air)return;
+    if(seat||pendingSeat)cancelSeat();
+    learn(2);stopDance();air=true;jvy=6.6;emote=null;AST.runw=spd>2.6?1:0;
+  };
   /* DANCE button above JUMP (touch layouts; on desktop the key is F) */
   const db = document.createElement('button'); db.type = 'button'; db.textContent = 'DANCE'; db.hidden = true;
   Object.assign(db.style, { position: 'absolute', right: 'calc(18px + env(safe-area-inset-right))', bottom:'calc(10px + env(safe-area-inset-bottom))',width:'60px',height:'34px',borderRadius:'0', border: '2px solid rgba(238,238,228,.75)', background: 'rgba(16,17,14,.3)', color: '#fff', font: '900 11px Archivo', letterSpacing: '.03em', touchAction: 'manipulation', zIndex: 3, padding: '0' });
@@ -2634,8 +3862,8 @@ const covered=(g,newer)=>{
   box.appendChild(trickBar);
   let jumpId=null;
   on(jb,'pointerdown',e=>{e.preventDefault();if(jumpId!==null)return;jumpId=e.pointerId;try{jb.setPointerCapture(jumpId);}catch{}jump();});
-  for(const ev of ['pointerup','pointercancel','lostpointercapture'])on(jb,ev,e=>{if(e.pointerId===jumpId){jumpId=null;if(ev==='pointercancel')skate.load=skate.charge=0;}});
-  const resetInput=()=>{jumpId=null;skate.buffer=skate.load=skate.charge=0;relAll();jx=jy=0;for(const k in keys)keys[k]=0;};
+  for(const ev of ['pointerup','pointercancel','lostpointercapture'])on(jb,ev,e=>{if(e.pointerId===jumpId){jumpId=null;if(ev==='pointercancel'){skate.press=skate.armed=false;skate.load=skate.charge=0;}}});
+  const resetInput=()=>{jumpId=null;skate.press=skate.armed=skate.queuedSpin=false;skate.queuedMove='';skate.buffer=skate.load=skate.charge=0;relAll();jx=jy=0;for(const k in keys)keys[k]=0;};
   on(window,'blur',resetInput);
   on(window,'pagehide',()=>{resetInput();abortRun();});
   on(document,'visibilitychange',()=>{nickAt=performance.now();resetInput();if(document.hidden)abortRun();else{mNext=0;raw({t:'clock',sent:Date.now()});}});
@@ -2674,7 +3902,7 @@ const covered=(g,newer)=>{
   sc.children.forEach(root => { if (root.userData.noOcl || root === me || root === staticW || root === staticP || root.isPoints || root.isLine || root.isLineSegments || PLM.indexOf(root) >= 0 || GL.m.indexOf(root) >= 0) return; const bb = new T.Box3().setFromObject(root); if (bb.isEmpty() || bb.max.y < .1 || (outside(root) && !root.userData.occ)) return;
     const c = bb.getCenter(new T.Vector3()), iw = Math.abs(c.x) < 4.9 && Math.abs(Math.abs(c.z) - 7) < .5 && bb.max.z - bb.min.z < .8, g = iw ? IW[c.z > 0 ? 0 : 1] : { m: [], o: 0, on: 0, cm: new Map() };
     const cl = q => { let r = g.cm.get(q); if (!r) { r = q.clone(); g.cm.set(q, r); } return r; };
-    root.traverse(m => { if (!m.isMesh || m.isSkinnedMesh || !m.material) return; m.material = Array.isArray(m.material) ? m.material.map(cl) : cl(m.material); m._wg = g; g.m.push(m); OCL.push(m); }); });
+    root.traverse(m => { if (!m.isMesh || m.isSkinnedMesh || !m.material || m.userData.equippedBoard) return; m.material = Array.isArray(m.material) ? m.material.map(cl) : cl(m.material); m._wg = g; g.m.push(m); OCL.push(m); }); });
   const DG = { on: false, el: null, marks: [], gaps: [], hit: [], lt: 0, mxL: 0, mxR: 0, raf: 0, t: 0 }, mark = s => { if (DG.on) DG.marks.push([performance.now(), s]); };
   const dgToggle = () => { DG.on = !DG.on; if (!DG.el) { DG.el = document.createElement('div'); DG.el.style.cssText = 'position:absolute;right:12px;bottom:12px;z-index:30;padding:8px 10px;background:#ffffe1;color:#10110E;border:1.5px solid #10110E;font:700 11px/1.5 JetBrains Mono,monospace;white-space:pre;pointer-events:none'; box.appendChild(DG.el);
       try { new PerformanceObserver(l => { DG.lt += l.getEntries().length; }).observe({ entryTypes: ['longtask'] }); } catch (e) {} const g = rd.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); DG.gpu = x ? String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)).replace(/^ANGLE \(|, D3D.*$|\)$/g, '').slice(0, 60) : '?'; }
@@ -2701,49 +3929,22 @@ const covered=(g,newer)=>{
       const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw), mx = (rx * ix - fx * iy), mz = (rz * ix - fz * iy);
       const l = Math.hypot(mx, mz) || 1; dvx = mx / l * want; dvz = mz / l * want; }
     if(gear==='board'){
-      skateDrive(dt,ix,iy,now);
+      boardPhysics.update(dt,ix,iy);
     }else { const ac = Math.min(1, dt * (air ? 4 : mag ? 11 : 15)); vx += (dvx - vx) * ac; vz += (dvz - vz) * ac; spd = Math.hypot(vx, vz); if (spd > .25) me.rotation.y = lerpA(me.rotation.y, Math.atan2(vx, vz), Math.min(1, dt * 14)); }
-    const onCurve=gear==='board'&&skate.onPath;
-    if (!falling&&!onCurve) { const X = me.position.x, Z = me.position.z; let gy = 0;
+    const onBoard=gear==='board';
+    if (!falling&&!onBoard) { const X = me.position.x, Z = me.position.z; let gy = 0;
       gy=bankY(X,Z);
-      // Ease into the existing cabinet edge during descent, keeping the launch line on a miss.
-      const approach=gear==='board'&&air&&skate.lockEdge&&me.position.y>=(jvy>0?.58:.83)&&
-        Math.abs(Z-ledgeZ)<.68&&Math.abs(X)<13.45&&roll>1.4&&Math.abs(Math.sin(heading))>.74;
-      if(approach){
-        const eta=(jvy+Math.sqrt(jvy*jvy+38*Math.max(0,me.position.y-.9)))/19;
-        const grip=smooth(1-eta/.22);
-        const align=1-Math.exp(-dt*grip*28);
-        heading=lerpA(heading,Math.sign(Math.sin(heading))*Math.PI/2,align);
-        skate.travel=lerpA(skate.travel,heading,align);
-        me.position.z+=(ledgeZ-.025-Z)*align;vz*=1-grip;
-      }
-      if(approach&&jvy<=0&&me.position.y+(jvy-19*dt)*dt<=.9){
-        skate.grind=true;skate.balance=skate.drift=skate.steer=pushMix=0;
-        skate.travel=heading=Math.sign(Math.sin(heading))*Math.PI/2;
-        me.position.z=ledgeZ-.025;me.position.y=.847;air=false;vx=roll*Math.sin(heading);vz=0;
-      }
-
       for (let k = 0; k < COL.length; k++) { const c = COL[k]; if(seat&&c[4]===.433)continue;if (c[4] != null && c[4] > gy && c[4] <= me.position.y + .45 && X > c[0] - .2 && X < c[1] + .2 && Z > c[2] - .2 && Z < c[3] + .2) gy = c[4]; }
-      if(gear==='board'&&skate.grind)gy=.847;
       if (air) { jvy -= 19 * dt; me.position.y += jvy * dt; if (jvy <= 0 && me.position.y <= gy) { me.position.y = gy; air = false; } }
       else if (me.position.y > gy + .05) { air = true; jvy = 0; AST.runw = 0; } else me.position.y = gy;
       if (!air && me.position.y < .05 && !(PR && PR.holds(X, Z)) && (Math.abs(Z) > HZ + .7 || X < -HX - .7 || X > (Math.abs(Z) < 5.7 ? 25.7 : HX + .7))) { falling = true; fallVy = -1.5; } }
-    if (!falling && !onCurve && spd > .02) { const px = me.position.x, pz = me.position.z; let x = px + vx * dt, z = pz + vz * dt; const R = .42;
+    if (!falling && !onBoard && spd > .02) { const px = me.position.x, pz = me.position.z; let x = px + vx * dt, z = pz + vz * dt; const R = .42;
       for (let k = 0; k < COL.length; k++) { const c = COL[k]; if (c[4] != null && (me.position.y >= c[4] - .35 || (c[5] != null && me.position.y + 1.7 <= c[5]))) continue; const cx = Math.max(c[0], Math.min(c[1], x)), cz = Math.max(c[2], Math.min(c[3], z)), dx = x - cx, dz = z - cz, d2 = dx * dx + dz * dz;
         if (d2 < R * R) { if (d2 > 1e-6) { const d = Math.sqrt(d2); x = cx + dx / d * R; z = cz + dz / d * R; } else { x = px; z = pz; } } }
       const dr = Math.abs(z - PZ) < PG.hw - .42 && me.position.y < PG.h - 1.8, maxX = Math.abs(z) < 4.5 ? 24.4 : dr ? 70 : HX - R, inn = me.position.y < WH - .9 && Math.abs(pz) <= HZ - R + .02 && px >= -HX + R - .02 && px <= (Math.abs(pz) < 4.5 ? 24.4 : HX - R) + .02;
       if(secIn){x=Math.max(HX+.6+R,Math.min(25-R,x));z=Math.max(-5+R,Math.min(5-R,z));}
       else if (inn) { x = Math.max(-HX + R, Math.min(maxX, x)); z = Math.max(-HZ + R, Math.min(HZ - R, z)); } else { x = Math.max(-70, Math.min(70, x)); z = Math.max(-70, Math.min(70, z)); }
       const st = Math.hypot(x - px, z - pz); me.position.x = x; me.position.z = z;
-      // Ignore a brush with a corner. A hard, head-on hit in mid-air
-      // should shed forward speed, not carry it through to the landing.
-      if(gear==='board'&&air&&skate.pop&&!skate.airHit&&!skate.lockEdge&&roll>5.2&&dt>0){
-        const projection=((x-px)*vx+(z-pz)*vz)/(dt*(vx*vx+vz*vz)||1);
-        if(projection<.12){
-          skate.airHit=true;
-          roll=spd=vx=vz=0;
-        }
-      }
       /* #1: check if player stepped into unloaded floor hole */
       if (me.position.y < .1 && x > HOLE.x0 + .3 && x < HOLE.x1 - .3 && z > HOLE.z0 + .3 && z < HOLE.z1 - .3) { falling = true; fallVy = -1.5; air = false; }
       // A flat end is a solid side, not a second ramp.
@@ -2751,31 +3952,11 @@ const covered=(g,newer)=>{
         const centre=Math.sign(x)*10.5;
         if(Math.abs(pz-centre)>coveHalf&&Math.abs(z-centre)<=coveHalf&&bankY(x,z)>me.position.y+.07){
           z=me.position.z=centre+Math.sign(pz-centre)*(coveHalf+.001);
-          if(gear==='board')roll*=.75;
         }
       }
       const before=bankY(px,pz),after=bankY(x,z);
       if(!air&&!falling&&me.position.y<=before+.08){
-        if(gear==='board'&&!skate.bail&&!skate.off&&Math.abs(px)<bankStart+.39&&Math.abs(x)>=bankStart-truck&&Math.abs(x)>Math.abs(px)&&
-           Math.abs(z-Math.sign(x)*10.5)<coveLane&&Math.sin(skate.travel)*Math.sign(x)>.62){
-          enterCove(Math.sign(x),z,Math.abs(x)-bankStart);
-        }else if(before||after)me.position.y=after;
-      }
-      if(gear==='board'&&skate.bail&&Math.hypot(x-px,z-pz)<spd*dt*.8)skate.skid=0;
-      if(gear==='board'&&!skate.curve&&dt>0&&!air&&!skate.grind&&!skate.bail){
-        const progress=Math.hypot(x-px,z-pz)/Math.max(.0001,spd*dt);
-        if(progress<.35){
-          if(roll>5.2)loseBoard(true);
-          else if(!skate.rollbackSpeed){
-            skate.blocked=skate.travel;skate.kick=1;skate.power=0;
-            roll=spd=vx=vz=0;
-          }
-        }else if(progress<.97&&roll>.35){
-          // Glancing contact projects momentum onto the free wall tangent.
-          const tangent=Math.atan2(x-px,z-pz);
-          skate.travel=tangent;heading=lerpA(heading,tangent,.86);
-          roll*=Math.max(.5,progress);
-        }
+        if(before||after)me.position.y=after;
       }
       if(gear!=='board')fpd += st; if (gear!=='board'&&fpd > (spd > 3 ? 1.05 : .6)) { fpd = 0; fps = -fps; const f = FP[fpi++ % FP.length], a = me.rotation.y; f.position.x = x + Math.cos(a) * .14 * fps; f.position.z = z - Math.sin(a) * .14 * fps; f.rotation.z = a; } }
     if (falling) {
@@ -2821,21 +4002,18 @@ const covered=(g,newer)=>{
     }
 
     if(transport.playing)mpTime=(transport.offset+Date.now()+skew-transport.epoch)/1000; lcd(Math.floor(mpTime)); mpKnob.position.x = -1.55 + ((mpTime % 30) / 30) * 3.1; { const pu = eqActive ? 1 + Math.abs(Math.sin(tm * 9)) * .16 : 1; for (let k = 0; k < CONE.length; k++) CONE[k].scale.set(1, pu * pu, 1); }
-    if (mixer) { const tw = { idle: Math.max(0, 1 - spd / 1.2), run: Math.max(0, Math.min(1, (spd - WALK) / (RUN - WALK - 1.2))) }; tw.walk = Math.max(0, 1 - tw.idle - tw.run);
+    if(mixer&&gear==='board'){
+      riderPose.pose(skate,dt);
+    }else if (mixer) { const tw = { idle: Math.max(0, 1 - spd / 1.2), run: Math.max(0, Math.min(1, (spd - WALK) / (RUN - WALK - 1.2))) }; tw.walk = Math.max(0, 1 - tw.idle - tw.run);
       eW += ((emote ? 1 : 0) - eW) * Math.min(1, dt * 10); if (emote && spd > 1 && emote !== A.jump) { emote = null; }
       if (dance >= 0 && (spd > .6 || air || falling)) stopDance(); dW += ((dance >= 0 ? 1 : 0) - dW) * Math.min(1, dt * (seat ? 14 : 8));
       if(dAct){blendTo(mixer,dAct,dW,dt);if(dance<0&&dW<.02){dAct.setEffectiveWeight(0).stop();dAct=null;dW=0;}}
       talkWeight(me,!emote&&!seat&&!air&&!falling&&spd<.15&&dance<0);for (const k in w) { w[k] += (tw[k] - w[k]) * Math.min(1, dt * 10); A[k].setEffectiveWeight(w[k] * (1 - eW * .92) * (1 - aW * .88) * (1 - dW * .98)); }
       aW = poseAir(AIR, AST, air, jvy, falling, dt);
       ['jump', 'wave'].forEach(k => { if (A[k]) A[k].setEffectiveWeight(emote === A[k] ? eW : Math.min(A[k].getEffectiveWeight(), eW)); });
-      if(gear==='board'){
-        for(const k of ['idle','walk','run','wave','jump'])A[k]?.setEffectiveWeight(0);
-        for(const a of Object.values(AIR))a.setEffectiveWeight(0);
-        skatePose(dt);A.ride.setEffectiveWeight(Math.max(0,1-A.idle.getEffectiveWeight()-pushMix));A.push.setEffectiveWeight(pushMix);playFall(skate,A,mixer);
-      }else if(localLayer&&hitTime>0){
-        hitTime=Math.max(0,hitTime-dt);
-      }
-      gph = gait(A, w.walk, w.run, spd, gph, dt); mixer.update(dt);if(gear==='board')poseLegs(skate);else bindSeat(mixer,ND&&dance>=ND);localLayer?.(dt,hitTime,lastFret); }
+      if(localLayer&&hitTime>0)hitTime=Math.max(0,hitTime-dt);
+      gph=gait(A,w.walk,w.run,spd,gph,dt);mixer.update(dt);bindSeat(mixer,ND&&dance>=ND);localLayer?.(dt,hitTime,lastFret);
+    }
     if(LV&&now-netT>100){netT=now;sendPose();}
     OTH.forEach(p => { const k = Math.min(1, dt * 10), g = p.grp; g.position.x += (p.x - g.position.x) * k; g.position.y += (p.y - g.position.y) * k; g.position.z += (p.z - g.position.z) * k; g.rotation.y = lerpA(g.rotation.y, p.r, k); p.cs += (p.s - p.cs) * k;
       const wi = Math.max(0, 1 - p.cs / 1.2), wr = Math.max(0, Math.min(1, (p.cs - WALK) / (RUN - WALK - 1.2))); { const yy = p.grp.position.y, v0 = (yy - (p.py == null ? yy : p.py)) / Math.max(dt, .001); p.py = yy; p.vy = (p.vy || 0) * .6 + v0 * .4; if (p.air && !p.as.pa) p.as.runw = p.cs > 2.6 ? 1 : 0; p.aw = poseAir(p.ar, p.as, !!p.air, p.vy, false, dt); } const seated=seats.find(a=>a?.id===p.q.id);
@@ -2898,32 +4076,17 @@ const covered=(g,newer)=>{
       secIn=false; me.position.x=HX-1.5; me.position.z+=hallZ-roomZ;
     }
     if (secIn && !secDone && me.position.x > HX + 1.6) secFound();
-    // Track the upper body with a damped aim point. The lens travels only a fraction
-    // of the vertical distance, rather than being strapped to the board.
-    let framing=0;
-    if(gear==='board'){
-      const k=skate;
-      const height=me.position.y;
-      const wall=k.curve,manualView=lkId!==null||now-lookAt<1650;
-      const gain=1-Math.exp(-dt*9);
-      // Keep the lens below the apex, then look down the return line before touchdown.
-      const flight=wall?.mode==='flight',u=flight?wall.age/wall.duration:0;
-      const incline=wall?.mode==='up'?smooth((wall.s+truck)/(arcEnd+truck)):0;
-      const swing=flight?-.38-.30*Math.sin(Math.PI*u)+1.06*smooth((u-.31)/.69):wall?.mode==='down'?.38:incline*-.38;
-      k.camLift+=((!manualView?swing:0)-k.camLift)*(1-Math.exp(-dt*10));
-      // Follow terrain, but only a fraction of an ollie. Start lowering the aim
-      // during descent so the wheels stay above the touch bar on impact.
-      const rise=!wall&&air&&k.pop?Math.max(0,(k.popSpeed*k.popSpeed-jvy*jvy)/38):0;
-      const drop=k.fromLedge&&!wall&&air&&k.pop?smooth((k.phase-.22)/.62):0;
-      const aim=height+(flight?jvy*.052:0)-.64*(rise+drop*Math.max(0,height-rise));
-      k.viewY+=(aim-k.viewY)*(1-Math.exp(-dt*(wall?22:air?8:11)));
-      k.inset+=((wall?wall.side*(.53*Math.abs(Math.sin(k.slope))+.16*k.float):0)-k.inset)*gain;
-      framing=manualView?0:k.camLift;
-      tgt.set(me.position.x-k.inset,(cam.aspect<1?1.07:1.12)+k.viewY-.12*k.speedPose-.29*Math.abs(Math.sin(k.slope))-.14*k.float,me.position.z);
-      tgt.x+=Math.sin(k.travel)*k.lead;tgt.z+=Math.cos(k.travel)*k.lead;
-    }else tgt.set(me.position.x,me.position.y+1.55,me.position.z);
-    const opi = Math.max(-.55, pitch+framing), up = -.12 - Math.min(-.12, pitch), cp = Math.cos(opi); dir.set(Math.sin(yaw) * cp, Math.sin(opi), Math.cos(yaw) * cp);
-    camZ += (camZt - camZ) * Math.min(1, dt * 9); let dd = (gear==='board'?(cam.aspect<1?4.72:3.94)+skate.lead*.24-.58*skate.float-.22*skate.reach:cam.aspect < 1 ? 5.6 : 6.4) * camZ; ray.set(tgt, dir); ray.far = dd + .3; cameraHits.length=0;const hit = ray.intersectObjects(CAMSOLID,true,cameraHits)[0]; if (hit && !falling) dd = Math.max(.9, hit.distance - .3);
+    let dd,up=0;
+    camZ+=(camZt-camZ)*Math.min(1,dt*9);
+    if(gear==='board')dd=skateLens(skate,dt,now);
+    else{
+      tgt.set(me.position.x,me.position.y+1.55,me.position.z);
+      const opi=Math.max(-.63,pitch),cp=Math.cos(opi);
+      up=-.12-Math.min(-.12,pitch);
+      dir.set(Math.sin(yaw)*cp,Math.sin(opi),Math.cos(yaw)*cp);
+      dd=(cam.aspect<1?5.6:6.4)*camZ;
+    }
+    ray.set(tgt, dir); ray.far = dd + .3; cameraHits.length=0;const hit = ray.intersectObjects(CAMSOLID,true,cameraHits)[0]; if (hit && !falling) dd = Math.max(.9, hit.distance - .3);
     // Keep the lens on the player's side even at contact with the recessed window.
     if(secIn){
       if(dir.x<-.01)dd=Math.min(dd,(HX+.72-tgt.x)/dir.x);
@@ -2936,10 +4099,6 @@ const covered=(g,newer)=>{
       { ray.set(tgt, dir); ray.far = dd; const h1 = ray.intersectObjects(OCL); ray.set(v3, v3b.copy(tgt).addScaledVector(dir, dd).sub(v3).normalize()); const h2 = ray.intersectObjects(OCL); WG.forEach(g => { g.o = 0; });
         for (const h of h1) { h.object._wg.o = 1; WG.add(h.object._wg); } for (const h of h2) { h.object._wg.o = 1; WG.add(h.object._wg); }
         WG.forEach(g => { if (g.on !== g.o) { g.on = g.o; mark('wall to wireframe'); for (const m of g.m) { const w = m.userData && m.userData.art ? !!g.o : (!!g.o || wireOn), mt = m.material; if (Array.isArray(mt)) mt.forEach(q => { q.wireframe = w; }); else mt.wireframe = w; } } if (!g.o) WG.delete(g); }); } }
-    if(gear==='board'&&lkId===null&&now-lookAt>1650){
-      const close=smooth((4.35-Math.min(dd,dist))/1.9);
-      tgt.y-=close*(cam.aspect<1?.23:.38);
-    }
     dist = dd < dist ? dd : dist + (dd - dist) * Math.min(1, dt * 5); cam.position.copy(tgt).addScaledVector(dir, dist); if (!falling && cam.position.y < .35) cam.position.y = .35;
     if(gear==='board'&&!falling){
       // The curved ramp is outside CAMSOLID. Reserve space for the near plane.
@@ -2949,7 +4108,9 @@ const covered=(g,newer)=>{
         p.y=Math.max(p.y,.28+bankY(p.x,Math.sign(p.x)*10.5));
       }
     }
-    { const ly = tgt.y + (gear==='board'?.01:.2) - cam.position.y, lh = Math.max(.01, Math.hypot(tgt.x - cam.position.x, tgt.z - cam.position.z)), la = Math.min(1.45, Math.atan2(ly, lh) + up); cam.lookAt(cam.position.x + (tgt.x - cam.position.x) / lh, cam.position.y + Math.tan(la), cam.position.z + (tgt.z - cam.position.z) / lh); } me.visible = dist > 1.5;
+    { const ly = tgt.y + (gear==='board'?.01+.19*skate.camera.walk:.2) - cam.position.y, lh = Math.max(.01, Math.hypot(tgt.x - cam.position.x, tgt.z - cam.position.z)), la = Math.min(1.45, Math.atan2(ly, lh) + up); cam.lookAt(cam.position.x + (tgt.x - cam.position.x) / lh, cam.position.y + Math.tan(la), cam.position.z + (tgt.z - cam.position.z) / lh); }
+    if(gear==='board')cam.rotateZ(skate.camera.bank);
+    me.visible = dist > 1.5;
     /* snow */
     for (let k = 0; k < SN; k++) { const i = k * 3; sp[i + 1] -= sv[k] * dt; sp[i] += Math.sin(tm * .7 + k) * dt * .25; if (sp[i + 1] < 0) sp[i + 1] += 20;
       let dx = sp[i] - cam.position.x, dz = sp[i + 2] - cam.position.z; if (dx > 22) sp[i] -= 44; else if (dx < -22) sp[i] += 44; if (dz > 22) sp[i + 2] -= 44; else if (dz < -22) sp[i + 2] += 44; }
@@ -3012,6 +4173,6 @@ const covered=(g,newer)=>{
       else { btn.style.left = btn2.style.left = '50%'; btn.style.transform = btn2.style.transform = 'translateX(-50%)'; btn.style.top = '64%'; btn2.style.top = 'calc(64% + 46px)'; } }
     if (DG.on) { const tB = performance.now(); rd.render(sc, cam); dgFrame(now, tA, tB, performance.now()); } else rd.render(sc, cam); if(burst&&!photoOpen)captureFrame(now); };
   requestAnimationFrame(loop);
-  if (o.debug) o.debug({ DG,course,route:()=>routeId, dgToggle, gpu: GPUN, weak: WEAK, me, cam, P, rd, gv, vidMesh, VP, sit: () => btn.onclick(), state: () => ({ gear,gearReady,activeChord,roll,skating:gear==='board'?{...skate,fallActions:undefined}:null,running:!!RN,secIn,seat: seat ? seat.ph : '', route: ROUTE_N, chat: [...clog.children].map(d => d.textContent), oair: [...OTH.values()].map(p => p.air), npc: NPC && [+NPC.grp.position.x.toFixed(1), +NPC.grp.position.z.toFixed(1), npcT.a], tags: WF.tags.map(g => g.s), nick: me._nick, others: [...OTH.values()].map(p => [+p.grp.position.x.toFixed(1), +p.grp.position.z.toFixed(1)]), air, x: me.position.x, y: me.position.y, z: me.position.z, spd, yaw, ready, wireOn, musicOn, falling, near: near && (near.w ? near.w.t : near), dance, dW, odance: [...OTH.values()].map(p => [p.dn, +(p.dw || 0).toFixed(2)]), art: artNear && artNear.w.k, vidOn: !!(cur && cur.mesh.visible), pool: VP.map(q => [q.art && q.art.w.k, q.v.readyState]), w }), set: (a, b) => { jx = a; jy = b; }, plats: () => COL.filter(c => c[5] != null).map(c => c.slice()), tp: (x, y, z) => { me.position.set(x, y, z); vx = vz = 0; air = false; jvy = 0; falling = false; }, dance: startDance, npcAct: (a2, sp, x, z, r) => { npcT = { x: x == null ? npcT.x : x, z: z == null ? npcT.z : z, r: r == null ? npcT.r : r, s: sp || 0, a: a2 }; }, look: (a, b) => { yaw = a; if (b != null) pitch = b; }, setWire, setMusic, respawn, npcSay: t => { if (NPC) NPC.bub.say(t); }, kick: () => { PUSH.forEach(p => { p.vx = 4; p.vz = -3; p.vy = 2; p.sp = 8; }); } });
+  if (o.debug) o.debug({ DG,course,route:()=>routeId, dgToggle, gpu: GPUN, weak: WEAK, me, cam, P, rd, gv, vidMesh, VP, sit: () => btn.onclick(), state: () => ({ gear,gearReady,activeChord,roll,skating:gear==='board'?{...skate}:null,running:!!RN,secIn,seat: seat ? seat.ph : '', route: ROUTE_N, chat: [...clog.children].map(d => d.textContent), oair: [...OTH.values()].map(p => p.air), npc: NPC && [+NPC.grp.position.x.toFixed(1), +NPC.grp.position.z.toFixed(1), npcT.a], tags: WF.tags.map(g => g.s), nick: me._nick, others: [...OTH.values()].map(p => [+p.grp.position.x.toFixed(1), +p.grp.position.z.toFixed(1)]), air, x: me.position.x, y: me.position.y, z: me.position.z, spd, yaw, ready, wireOn, musicOn, falling, near: near && (near.w ? near.w.t : near), dance, dW, odance: [...OTH.values()].map(p => [p.dn, +(p.dw || 0).toFixed(2)]), art: artNear && artNear.w.k, vidOn: !!(cur && cur.mesh.visible), pool: VP.map(q => [q.art && q.art.w.k, q.v.readyState]), w }), set: (a, b) => { jx = a; jy = b; }, plats: () => COL.filter(c => c[5] != null).map(c => c.slice()), tp: (x, y, z) => { me.position.set(x, y, z); vx = vz = 0; air = false; jvy = 0; falling = false; }, dance: startDance, npcAct: (a2, sp, x, z, r) => { npcT = { x: x == null ? npcT.x : x, z: z == null ? npcT.z : z, r: r == null ? npcT.r : r, s: sp || 0, a: a2 }; }, look: (a, b) => { yaw = a; if (b != null) pitch = b; }, setWire, setMusic, respawn, npcSay: t => { if (NPC) NPC.bub.say(t); }, kick: () => { PUSH.forEach(p => { p.vx = 4; p.vz = -3; p.vy = 2; p.sp = 8; }); } });
   return () => { alive=false;photoBox.remove();burst=null;dampStrings(true);pads.remove();meter.remove();trickBar.remove();qGen++;clearTimeout(qT);clearInterval(tyT);clearInterval(clockTimer);clearTimeout(draftTimer);tools.remove();lkHint.remove();if (PR) PR.dispose(); db.remove(); fsb.remove(); fsx.remove(); hud.remove(); if (gt) gt.style.display = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} pad.remove(); dlg.remove(); clog.remove(); cbtn.remove(); clearTimeout(questionPendingTimer);panel.remove();cbar.remove(); chist.remove(); if (npill) npill.remove();  clearTimeout(noteT); if (ws) try { ws.close(); } catch (e) {} clearTimeout(respT); setMusic(false); if (actx) try { actx.close(); } catch (e) {} wbtn.remove(); btn2.remove(); errBox.remove(); offs.forEach(f => f()); if (gv) { VP.forEach(q => { q.v.pause(); q.v.removeAttribute('src'); q.v.load(); }); } VP.forEach(q => q.tex.dispose()); cache.forEach(c=>sc.add(c.staticP,c.dynamicP));sc.traverse(m => { try { if (m.geometry) m.geometry.dispose(); (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach(q => { if (q.map && q.map.dispose) q.map.dispose(); q.dispose(); }); } catch (e) {} }); rd.dispose(); try { rd.forceContextLoss(); } catch (e) {} };
 };
