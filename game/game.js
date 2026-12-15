@@ -756,19 +756,37 @@ window.JLGame = function (o) {
   const IMG={};let wallFrame=0,wallNear=false;
   // Never start a gallery-wide burst of PNG requests at spawn.
   const wakeWall=()=>{if(!wallNear){wallNear=true;drawTags();}};
+  let pendingInk=0;
+  function readInk(){
+    if(!wallNear||!o.net||!alive)return;
+    // Priority goes to the newest stamps. Never tie up an entire browser
+    // connection pool or queue 128 simultaneous requests at the Worker.
+    for(let k=WF.tags.length-1;k>=0&&pendingInk<5;k--){
+      const g=WF.tags[k],key=g.i+'_'+g.v;
+      if(!g.v||IMG[key]||hiddenTags.has(g.i))continue;
+      const im=IMG[key]=new Image();pendingInk++;
+      im.crossOrigin='anonymous';im.decoding='async';im.fetchPriority='low';
+      im.onload=im.onerror=()=>{
+        pendingInk--;if(!alive)return;
+        readInk();
+        if(IMG[key]===im&&im.naturalWidth&&!wallFrame)
+          wallFrame=requestAnimationFrame(()=>{wallFrame=0;if(alive)drawTags();});
+      };
+      im.src=o.net.replace(/^ws/,'http')+'img?i='+g.i+'&v='+g.v;
+    }
+  }
   const drawTags=(tags,canvas=WF.c,omit=null)=>{
     if(tags){
       WF.tags=tags;
       const current=new Set(tags.map(g=>g.i+'_'+g.v));
-      for(const key of Object.keys(IMG))if(!current.has(key))delete IMG[key];
+      for(const key of Object.keys(IMG))if(!current.has(key)||!IMG[key].naturalWidth&&IMG[key].complete)delete IMG[key];
     }
+    readInk();
     const c=canvas.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#10110E'; c.fillRect(0, 0, 2048, 1024); c.fillStyle = '#D6D6CB'; c.fillRect(10, 10, 2028, 1004); c.fillStyle = '#000660'; c.fillRect(10, 10, 2028, 150);
     c.fillStyle = '#C8FF16'; c.font = '900 104px Archivo, sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillText('★ WALL OF FAME', 44, 90); c.fillStyle = '#fff'; c.font = '700 40px Archivo, sans-serif'; c.textAlign = 'right'; c.fillText((WF.total??WF.tags.length) + ' SIGNATURES', 2000, 92);
     c.textAlign = 'center'; WF.tags.forEach((g,j) => { if(hiddenTags.has(g.i)||g.i===omit)return; const col = g.i % 8, row = Math.floor(g.i / 8) % 6, cx = g.x??(10 + (col + .5) * 253.5), cy = g.y??(170 + (row + .5) * 140), a = ((g.i * 37) % 13 - 6) * .02;
       c.globalAlpha=Math.max(.34,1-Math.max(0,WF.tags.length-j-24)*.007);
-      if (g.v) { const key = g.i + '_' + g.v; let im = IMG[key]; if (!im && o.net && wallNear) { im = IMG[key] = new Image(); im.crossOrigin = 'anonymous'; im.decoding='async';im.onload=()=>{
-        if(alive&&IMG[key]===im&&!wallFrame)wallFrame=requestAnimationFrame(()=>{wallFrame=0;if(alive)drawTags();});
-      }; im.fetchPriority='low'; im.src = o.net.replace(/^ws/, 'http') + 'img?i=' + g.i + '&v=' + g.v; } if (im && im.complete && im.naturalWidth) g.x==null?c.drawImage(im,cx-122,cy-67,244,135):g.small?c.drawImage(im,cx-90,cy-50,180,100):c.drawImage(im,cx-120,cy-66,240,132); return; } let fs = 72; c.font = 'italic 900 ' + fs + 'px Archivo, sans-serif'; const tw = c.measureText(g.s).width; if (tw > 236) fs = Math.floor(fs * 236 / tw);
+      if (g.v) { const key = g.i + '_' + g.v; const im=IMG[key]; if (im && im.complete && im.naturalWidth) g.x==null?c.drawImage(im,cx-122,cy-67,244,135):g.small?c.drawImage(im,cx-90,cy-50,180,100):c.drawImage(im,cx-120,cy-66,240,132); return; } let fs = 72; c.font = 'italic 900 ' + fs + 'px Archivo, sans-serif'; const tw = c.measureText(g.s).width; if (tw > 236) fs = Math.floor(fs * 236 / tw);
       c.save(); c.translate(cx, cy); c.rotate(a); c.font = 'italic 900 ' + fs + 'px Archivo, sans-serif'; c.lineJoin = 'round'; c.lineWidth = Math.max(6, fs * .16); c.strokeStyle = '#10110E'; c.strokeText(g.s, 0, 0); c.fillStyle = 'hsl(' + g.h + ',95%,58%)'; c.fillText(g.s, 0, 0); c.restore(); }); c.globalAlpha=1; if(canvas===WF.c){WF.t.needsUpdate=true;refreshBoard();} };
   drawTags([]);
   let sofaMesh,wallTerminal;
@@ -5845,6 +5863,9 @@ const covered=(g,newer)=>{
       else if(near==='player'){btn.hidden=false;btn.textContent=KE+(transport.playing?'⏭ NEXT TRACK':'♪ PLAY MUSIC');}else if(near==='sofa'||near==='wing'){btn.hidden=false;btn.textContent=KE+(seat?'STAND UP':(near==='wing'?seats.slice(2):seats.slice(0,2)).every(Boolean)?'OCCUPIED':'SIT DOWN');}
       else if (near === 'npc') { btn.hidden = false; btn.textContent = KE+'TALK'; } else if (near === 'tag') { btn.hidden = false; btn.textContent = KE + '✎ DRAW ON THE WALL'; }
       else btn.hidden = true; }
+    // Decorative pop-ups may drift across the balcony exactly as the
+    // glove reaches the drone. Don't cover the comparison for this viewer.
+    if(near==='compare'&&GL.n)for(const m of GL.m)m.visible=false;
     // From behind the plinth, the spinning CRT can cover the whole artwork
     // without crossing either of the usual player occlusion rays.
     for(const prop of PUSH)if(prop.standParts){
