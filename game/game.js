@@ -1251,7 +1251,9 @@ window.JLGame = function (o) {
   // The left half is the final shot. The right half is the aligned plate.
   // Seconds of matching material in each film. Never cut the original timeline.
   const comparisons={pizza:[0,Infinity],lambo:[0,Infinity],unitel:[0,Infinity],
-    neckday:[0,394/30],snowdubai:[0,592/30]};
+    neckday:[0,394/30],snowdubai:[0,592/30],
+    toycar:[0,Infinity],oppo:[0,Infinity],msi:[0,Infinity],treadmill:[0,Infinity],
+    antalya:[0,393/25]};
   const canCompare=s=>{
     if(!s?.paired||!s.art||!s.mesh.visible)return false;
     const [from,to]=comparisons[s.art.w.k],t=s.v.currentTime;
@@ -5983,7 +5985,10 @@ const covered=(g,newer)=>{
       watchedArt=watching;watchSince=now;
       if(compareInput!=null)revealPlate(null);
     }
-    if(watching&&(now-watchSince<1000||!canCompare(cur)))nn=null;
+    if(watching&&(now-watchSince<1000||!canCompare(cur))){
+      if(compareInput!=null)revealPlate(null);
+      nn=null;
+    }
     if(RN||chatOn||dcb)btn2.hidden=true;
     if (me.position.y > 14.7 && me.position.z < -29.8 && !topSent) { topSent = true; ev('top'); }
     if (nn !== near) {
