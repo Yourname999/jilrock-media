@@ -37,7 +37,12 @@ window.JLGame = function (o) {
       });
     });
   }
-  const on = (el, ev, fn, opt) => { el.addEventListener(ev, fn, opt); offs.push(() => el.removeEventListener(ev, fn, opt)); };
+  let minimized=false;
+  const on = (el, ev, fn, opt) => {
+    const handler=(el===window||el===document)&&/^(key|mouse|pointer|touch|wheel|click)/.test(ev)&&ev!=='pointerlockchange'
+      ? function(event){if(!minimized)return fn.call(this,event);} : fn;
+    el.addEventListener(ev,handler,opt);offs.push(()=>el.removeEventListener(ev,handler,opt));
+  };
   const INK = 0x10110E, IVORY = 0xEEEEE4, LIME = 0xC8FF16;
   const isMob = innerWidth < 760 || 'ontouchstart' in window, DESK = !isMob && matchMedia('(pointer:fine)').matches, KE = DESK ? '[E] ' : '';
   let locked = false, lookAt = 0, FLF = ''; const LS = DESK ? .72 : 1, BS = DESK ? .6 : 1;
@@ -323,7 +328,7 @@ window.JLGame = function (o) {
     if(LV){sendPose(true);raw({t:'music',track,playing});}
     else syncMusic({track,playing,epoch:Date.now()+skew,offset:0});
   };
-  const tickMusic = () => { if (!transport.playing||!musicOn || !actx || actx.state !== 'running') return; if (!mIn) { mIn = actx.createGain(); mIn.gain.value = 0; mIn.connect(actx.destination); const len = actx.sampleRate * .5, buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; mNoise = buf; }
+  const tickMusic = () => { if (minimized||!transport.playing||!musicOn || !actx || actx.state !== 'running') return; if (!mIn) { mIn = actx.createGain(); mIn.gain.value = 0; mIn.connect(actx.destination); const len = actx.sampleRate * .5, buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; mNoise = buf; }
     const tr = TRK[trk], sd = 60 / tr.bpm / 4; if (!mPat) mPat = mkPat(tr); if(mNext<actx.currentTime){
       const elapsed=Math.max(0,(transport.offset+Date.now()+skew-transport.epoch)/1000);
       step=Math.ceil(elapsed/sd);mNext=actx.currentTime+step*sd-elapsed;
@@ -4478,7 +4483,7 @@ window.JLGame = function (o) {
   const openDlg = (title, ph, max, cb) => { if (locked) document.exitPointerLock(); dlg.querySelector('.dt').textContent = title; di.value = ''; di.placeholder = ph; di.maxLength = max; dcb = cb; dlg.style.display = 'flex'; jx = jy = 0; for (const k in keys) keys[k] = 0; setTimeout(() => di.focus(), 30); };
   dlg.querySelector('.dno').onclick = closeDlg; dlg.querySelector('.dok').onclick = () => { const v = di.value.trim(), cb = dcb; closeDlg(); if (v && cb) cb(v); };
   di.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') dlg.querySelector('.dok').click(); else if (e.key === 'Escape') closeDlg(); }); di.addEventListener('keyup', e => e.stopPropagation());
-  const ev = k => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'ev', k })); }; let topSent = false, artT = 0, dropSent = false;
+  const ev = k => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'ev', k })); }; let topSent = false, dropSent = false;
   const send = m => { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(m)); return true; } note('NO CONNECTION'); return false; };
   const pad = document.createElement('div'); Object.assign(pad.style, { position: 'absolute', inset: 0, zIndex: 28, display: 'none', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,6,96,.45)', padding: '12px' });
   pad.innerHTML = '<div style="width:100%;max-width:420px;max-height:96%;overflow:auto;background:#D6D6CB;color:#10110E;border:2px solid #fff;outline:1.5px solid #10110E;box-shadow:5px 5px 0 #10110E"><div style="background:#000660;color:#fff;padding:7px 10px;font:800 14px Archivo,sans-serif">✎ PAINT.EXE · your spot on the wall</div><div style="padding:10px"><canvas class="pc" width="288" height="160" style="display:block;width:100%;background:#D6D6CB;border:2px solid;border-color:#8a8a80 #fff #fff #8a8a80;outline:1px solid #10110E;touch-action:none"></canvas><div style="font:13px Tahoma;color:black;margin-top:6px">Tap or drag to place your drawing</div><canvas class="board" width="2048" height="1024" style="width:100%;touch-action:none;display:block"></canvas><div style="display:flex;gap:6px;font:13px Arial;color:black"><span class="status" style="flex:1"></span><button class="hideTag">Hide</button><button class="reportTag">Report</button></div><div class="pp"  style="display:flex;gap:6px;margin-top:8px"></div><div style="display:flex;gap:8px;margin-top:10px"><button class="pk" style="flex:1.3;height:44px;border:2px solid #10110E;background:#C8FF16;color:#10110E;font:900 15px Archivo,sans-serif;box-shadow:3px 3px 0 #10110E">PUT ON THE WALL</button><button class="paintClear" style="flex:.7;height:44px;border:1.5px solid #10110E;background:#D6D6CB;color:#10110E;font:700 14px Archivo,sans-serif">Clear</button><button class="pn" style="flex:.7;height:44px;border:1.5px solid #10110E;background:#D6D6CB;color:#10110E;font:700 14px Archivo,sans-serif">Cancel</button></div></div></div>'; box.appendChild(pad);
@@ -5024,19 +5029,16 @@ const covered=(g,newer)=>{
   photoStyle.textContent='.jl-posing > :not(canvas):not(.jl-studio){visibility:hidden!important}.jl-posing>.jl-studio{visibility:visible!important}';
   box.append(photoStage,photoStyle);
   const aperture=photoStage.firstChild,photoCount=aperture.querySelector('span'),names=aperture.querySelector('canvas');
-  const [photoExit,photoPose,photoTake]=aperture.querySelectorAll('button');
-  const photoDance=photoPose.cloneNode();
+  const [photoExit,photoDance,photoTake]=aperture.querySelectorAll('button');
   photoDance.textContent=DESK?'[F] DANCE':'DANCE';
-  photoPose.after(photoDance);
-  const photoJump=photoPose.cloneNode();
+  const photoJump=photoDance.cloneNode();
   photoJump.textContent='JUMP';
   if(!DESK)photoDance.after(photoJump);
-  for(const b of [photoExit,photoPose,photoDance,photoJump,photoTake]){
+  for(const b of [photoExit,photoDance,photoJump,photoTake]){
     b.style.cssText+=';color:#10110e;font:bold 13px Tahoma,Arial;padding:0;cursor:pointer;touch-action:manipulation;border:2px outset white;border-radius:0';
     if(b!==photoTake)b.style.background='#d3d3cb';
   }
-  const poseName=()=>DESK?'[Q] POSE':'POSE',takeName=()=>DESK?'[E] SHOOT':'SHOOT';
-  photoPose.textContent=poseName();photoTake.textContent=takeName();
+  photoTake.textContent=DESK?'[E] SHOOT':'SHOOT';
   const photoID=()=>LV?me._id:'solo';
   function loadPortraits(){
     if(!portraitLoad)portraitLoad=fileData(o.base+'photo_poses.json').then(r=>{if(!r.ok)throw Error();return r.json();})
@@ -5045,20 +5047,13 @@ const covered=(g,newer)=>{
   }
   function studioRequest(op){
     if(LV){raw({t:'booth',op,live:true,free:true});return;}
-    const [a]=portraits.people;
     if(op==='leave')return syncPortrait({people:[],at:0});
     if(op==='enter')return syncPortrait({people:[{id:'solo',pose:0,live:true}],at:0});
-    if(!a||burst)return;
-    if(op==='move')a.live=true;
-    if(op==='pose'){a.pose=a.live?0:(a.pose+1)%6;a.live=false;}
   }
-  async function enterStudio(){
-    if(boothPending||posing||seat||pendingSeat||falling||air||chatOn||RN||gear||photoOpen||burst||!ready)return;
+  function enterStudio(){
+    if(boothPending||posing||seat||pendingSeat||falling||air||chatOn||RN||gear||photoOpen||burst||!ready||near!=='booth')return;
     boothPending=true;
     resetInput();if(locked)document.exitPointerLock();stopDance();dWant=false;
-    const ok=await loadPortraits();
-    if(!alive||!boothPending)return;
-    if(!ok||near!=='booth'||seat||gear||air){boothPending=false;if(!ok)note('CAMERA OFFLINE · TRY AGAIN');return;}
     if(LV)sendPose(true);
     boothWait=setTimeout(()=>{if(boothPending){boothPending=false;note('TRY AGAIN');studioRequest('leave');}},5000);
     studioRequest('enter');
@@ -5080,7 +5075,7 @@ const covered=(g,newer)=>{
   function syncPortrait(m){
     const self=m.people.some(a=>a.id===photoID());
     portraits.people=m.people;
-    if(m.people.length)loadPortraits();
+
     if(!self){if(posing)stopPortrait();return;}
     if(!posing){
       if(!boothPending)return;
@@ -5092,11 +5087,10 @@ const covered=(g,newer)=>{
     }
   }
   photoExit.onclick=leaveStudio;
-  photoPose.onclick=()=>{if(posing&&!burst&&!air){vx=vz=spd=0;stopDance();studioRequest('pose');}};
   photoJump.onpointerdown=e=>{e.preventDefault();if(posing&&!burst)jump();};
   photoDance.onclick=()=>{if(posing&&!burst)startDance();};
   photoTake.onclick=()=>{if(posing&&!burst)shootPending=true;};
-  const boneMap=new WeakMap();
+
   const shotW=1062,shotH=900;
   names.width=shotW;names.height=shotH;
   // Camera faces -Z. Bound only the floor footprint, using the same projection
@@ -5113,8 +5107,9 @@ const covered=(g,newer)=>{
     const span=frameWidth(p.z);
     p.x=Math.max(markX-span,Math.min(markX+span,p.x));
     if(!clear(p.x))p.x=[markX,markX-.94,markX+.94,-span+markX,span+markX].find(clear)??p.x;
-    me.rotation.y=0;
+    manualTurn=false;me.rotation.y=lensHeading();
   }
+  const lensHeading=()=>Math.atan2(markX-me.position.x,lensZ-me.position.z);
   function moveInFrame(){
     const self=portraits.people.find(a=>a.id===photoID());
     if(self&&!self.live){self.live=true;studioRequest('move');}
@@ -5125,7 +5120,7 @@ const covered=(g,newer)=>{
   const photoStick=joy.cloneNode(true);
   photoStick.hidden=false;photoStick.style.pointerEvents='none';
   photoStage.append(photoStick);
-  let walkFinger=null,spinFinger=null;
+  let walkFinger=null,spinFinger=null,manualTurn=false;
   function resetFrameInput(){
     walkFinger=spinFinger=null;photoStick.classList.remove('on');
   }
@@ -5136,7 +5131,7 @@ const covered=(g,newer)=>{
       walkFinger={id:e.pointerId,x:e.clientX,y:e.clientY};
       Object.assign(photoStick.style,{left:e.clientX+'px',top:e.clientY+'px'});
       photoStick.firstElementChild.style.transform='';photoStick.classList.add('on');
-    }else if(!spinFinger)spinFinger={id:e.pointerId,x:e.clientX};
+    }else if(!spinFinger)spinFinger={id:e.pointerId,x:e.clientX,start:e.clientX};
     else return;
     e.preventDefault();photoStage.setPointerCapture(e.pointerId);
   });
@@ -5146,13 +5141,18 @@ const covered=(g,newer)=>{
       jx=dx/d;jy=dy/d;
       photoStick.firstElementChild.style.transform='translate('+jx*28+'px,'+jy*28+'px)';
     }else if(e.pointerId===spinFinger?.id){
-      me.rotation.y+=(e.clientX-spinFinger.x)*.016;
+      if(Math.abs(e.clientX-spinFinger.start)>3)manualTurn=true;
+      me.rotation.y+=(e.clientX-spinFinger.x)*.012;
       spinFinger.x=e.clientX;
     }
   });
   for(const type of ['pointerup','lostpointercapture','pointercancel'])on(photoStage,type,e=>{
     if(e.pointerId===walkFinger?.id){walkFinger=null;jx=jy=0;photoStick.classList.remove('on');}
-    if(e.pointerId===spinFinger?.id)spinFinger=null;
+    if(e.pointerId===spinFinger?.id){
+      const delta=me.rotation.y-lensHeading();
+      if(Math.abs(e.clientX-spinFinger.start)<4||Math.cos(delta)>.92)manualTurn=false;
+      spinFinger=null;
+    }
   });
   function portraitTick(){
     const group=portraits.people;
@@ -5161,14 +5161,6 @@ const covered=(g,newer)=>{
       if(self&&!posing||!self&&!other)continue;
       const actor=self?me:other.grp;
       actor.visible=true;
-      // Keep the normal mixer running until this visitor explicitly picks a pose.
-      if(a.live||!portraitData||(self?dance:other.dn)>=0||(self?air:other.air)||(self?spd:other.s)>.15)continue;
-      const root=(self?mixer:other.mx).getRoot();
-      let bones=boneMap.get(root);
-      if(!bones){bones=portraitData.keys.map(n=>root.getObjectByName(n));boneMap.set(root,bones);}
-      const pose=portraitData.poses[a.pose];
-      bones[0].position.fromArray(pose);
-      for(let b=1;b<bones.length;b++)bones[b].quaternion.fromArray(pose,b*4-1).normalize();
     }
   }
   let lastLabels='';
@@ -5178,20 +5170,21 @@ const covered=(g,newer)=>{
       const self=id===photoID(),other=OTH.get(id);
       const p=(self?me:other?.grp)?.position;
       if(!p)continue;
-      const name=self?me._nick||myNick||'GUEST':other.nick;
+      const q=self?me._q:other?.q;
+      const name=q?nk(q):(me._nick||myNick||'GUEST');
       const scale=shotH/(2*lensSlope*Math.max(1,lensZ-p.z));
       const x=Math.round(shotW/2+(p.x-markX)*scale);
       const y=Math.max(42,Math.round(shotH/2-(p.y+1.99-lensY)*scale));
       list.push({name,x,y});
     }
-    const key=JSON.stringify(list);
+    const key=FLF+JSON.stringify(list);
     if(key===lastLabels)return;
     lastLabels=key;
     const c=names.getContext('2d');
     c.clearRect(0,0,shotW,shotH);
     c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';
     c.fillStyle='#fff';c.strokeStyle='#10110e';c.lineWidth=8;
-    c.font='900 41px Arial,sans-serif';
+    c.font='900 41px '+FLF+'Archivo,Arial,sans-serif';
     // Stack only colliding tags, even when two players swap sides.
     const drawn=[];
     for(const item of list.sort((a,b)=>b.y-a.y)){
@@ -5216,8 +5209,8 @@ const covered=(g,newer)=>{
       hide(boothMesh);hide(NPC?.grp);GL.m.forEach(hide);
       OTH.forEach((p,id)=>{if(!people.some(a=>a.id===id))hide(p.grp);});
       for(const {id} of people){
-        const actor=id===photoID()?me:OTH.get(id)?.grp;
-        actor?.traverse(m=>{if(m.isSprite||m.userData.jlJoint)hide(m);});
+        // Only the nameplate is redrawn, to keep names inside the print.
+        hide(id===photoID()?me._tag:OTH.get(id)?.tag);
       }
       if(!wireOn)WG.forEach(g=>g.m.forEach(m=>{
         const mt=m.material;
@@ -5454,7 +5447,6 @@ const covered=(g,newer)=>{
       if(posing&&/^(w|a|s|d|arrowup|arrowdown|arrowleft|arrowright|shift)$/.test(kk(e)))keys[kk(e)]=1;
       if(!e.repeat){
         if(e.key==='Escape')leaveStudio();
-        else if(e.code==='KeyQ')photoPose.click();
         else if(e.code==='KeyF')photoDance.click();
         else if(e.code==='Space'&&posing)jump();
         else if(e.code==='KeyE')photoTake.click();
@@ -5696,7 +5688,30 @@ const covered=(g,newer)=>{
       OCL.forEach(m => { (Array.isArray(m.material) ? m.material : [m.material]).forEach(q => { if (q._wm) return; q._wm = 1; wm.push([q, q.wireframe]); q.wireframe = true; }); }); rd.render(sc, cam); } catch (e) {} wm.forEach(a => { a[0].wireframe = a[1]; a[0]._wm = 0; }); st.forEach(a => { a[0].visible = a[1]; a[0].frustumCulled = a[2]; }); rd.setRenderTarget(null); rt.dispose(); };
   let idleAt = 0, skipF = false, oclT = 0; const minFrame = JT.cap != null ? JT.cap : isMob ? 27 : WEAK ? 11 : 0;
   
-  const loop = now => { if (!alive) return; requestAnimationFrame(loop); const tA = DG.on ? performance.now() : 0; if (document.hidden) { last = now; return; }
+  // Minimize only the local view. The room, seat and avatar stay connected.
+  let resumeVideo=null;
+  box.galleryPause=hidden=>{
+    if(!alive||minimized===hidden)return;
+    minimized=hidden;
+    resetInput();
+    if(hidden){
+      if(locked)document.exitPointerLock();
+      if(fsOn)setFs(false);
+      setOptions(false);vx=vz=spd=0;stopDance();
+      if(LV)sendPose(true);
+      resumeVideo=gv&&!gv.paused?gv:null;
+      resumeVideo?.pause();
+      silenceGuitar();
+      if(actx)actx.suspend().catch(()=>{});
+    }else{
+      size();last=performance.now();mNext=0;
+      if(actx)actx.resume().catch(()=>{});
+      if(resumeVideo&&resumeVideo===cur?.v)resumeVideo.play().catch(()=>{});
+      resumeVideo=null;
+      if(LV)raw({t:'clock',sent:Date.now()});
+    }
+  };
+  const loop = now => { if (!alive) return; requestAnimationFrame(loop); const tA = DG.on ? performance.now() : 0; if (minimized||document.hidden) { last = now; return; }
     { let act = now - lookAt < 400 || CF.life > 0 || jx || jy || mvId !== null || lkId !== null || air || falling || chatOn; if (!act) for (const k in keys) if (keys[k]) { act = 1; break; } if (act) idleAt = now; if (!DESK && now - idleAt > 1500) { if (now - last < 30) return; } else if (minFrame && now - last < minFrame) return; }
     const dt = Math.min(.05, (now - last) / 1000); last = now; tm += dt; if (document.hidden) return;guestTick(now);
     let ix = jx + ((keys.d || keys.arrowright) ? 1 : 0) - ((keys.a || keys.arrowleft) ? 1 : 0), iy = jy + ((keys.s || keys.arrowdown) ? 1 : 0) - ((keys.w || keys.arrowup) ? 1 : 0);
@@ -5707,7 +5722,7 @@ const covered=(g,newer)=>{
     const want = !mag ? 0 : ((keys.shift&&!jx&&!jy)||Math.hypot(jx,jy)>=.95) ? SPRINT : mag < .55 ? WALK : WALK + (RUN - WALK) * Math.min(1, (mag - .55) / .35); let dvx = 0, dvz = 0;
     { const sv = seatTick(dt, mag); if (sv) { dvx = sv[0]; dvz = sv[1]; } }
     if(posing&&mag){
-      moveInFrame();
+      moveInFrame();if(!spinFinger)manualTurn=false;
       const speed=(keys.shift?3.8:WALK)*mag/Math.hypot(ix,iy);
       dvx=ix*speed;dvz=iy*speed;
     }else if (mag) {
@@ -5715,7 +5730,9 @@ const covered=(g,newer)=>{
       const l = Math.hypot(mx, mz) || 1; dvx = mx / l * want; dvz = mz / l * want; }
     if(gear==='board'){
       boardPhysics.update(dt,ix,iy);
-    }else { const ac = Math.min(1, dt * (air ? 4 : mag ? 11 : 15)); vx += (dvx - vx) * ac; vz += (dvz - vz) * ac; spd = Math.hypot(vx, vz); if (spd > .25&&!spinFinger) me.rotation.y = lerpA(me.rotation.y, Math.atan2(vx, vz), Math.min(1, dt * 14)); }
+    }else { const ac = Math.min(1, dt * (air ? 4 : mag ? 11 : 15)); vx += (dvx - vx) * ac; vz += (dvz - vz) * ac; spd = Math.hypot(vx, vz); if (spd > .25&&!spinFinger&&(!posing||mag)) me.rotation.y = lerpA(me.rotation.y, Math.atan2(vx, vz), Math.min(1, dt * 14)); }
+    if(posing&&!mag&&!spinFinger&&!manualTurn&&!air)
+        me.rotation.y=lerpA(me.rotation.y,lensHeading(),1-Math.exp(-dt*13));
     const onBoard=gear==='board';
     if (!falling&&!onBoard) { const X = me.position.x, Z = me.position.z; let gy = 0;
       gy=bankY(X,Z);
@@ -5787,7 +5804,10 @@ const covered=(g,newer)=>{
     /* #3: music player proximity & bouncing equalizer */
     const dPlayer=Math.hypot(me.position.x-PLX,me.position.z-PLZ,me.position.y);
     boardAudioTick(dt);
-    if(mIn)mIn.gain.setTargetAtTime(musicOn&&transport.playing?(+volume.value/100)*Math.max(0,Math.min(1,(14-dPlayer)/12)):0,actx.currentTime,.06);const eqActive = transport.playing && dPlayer < 14;
+    const u=Math.min(1,Math.max(0,(dPlayer-5)/25));
+    const reach=1-u*u*(3-2*u);
+    if(mIn)mIn.gain.setTargetAtTime(musicOn&&transport.playing?(+volume.value/100)*1.1*reach:0,actx.currentTime,.06);
+    const eqActive=transport.playing&&reach>0;
     for (let k = 0; k < EQ.length; k++) {
       const h = eqActive ? (.18 + Math.abs(Math.sin(tm * (5.5 + k * .7) + k * 1.3)) * .85) : .12;
       EQ[k].scale.y += (h - EQ[k].scale.y) * Math.min(1, dt * 14);
@@ -5965,7 +5985,7 @@ const covered=(g,newer)=>{
     }
     if(watching&&(now-watchSince<1000||!canCompare(cur)))nn=null;
     if(RN||chatOn||dcb)btn2.hidden=true;
-    if (me.position.y > 14.7 && me.position.z < -29.8 && !topSent) { topSent = true; ev('top'); } if (artNear) { artT += dt; if (artT > 25) { artT = -60; ev('art'); } } else if (artT > 0) artT = 0;
+    if (me.position.y > 14.7 && me.position.z < -29.8 && !topSent) { topSent = true; ev('top'); }
     if (nn !== near) {
       if(near==='compare')revealPlate(null);
       near = nn;
