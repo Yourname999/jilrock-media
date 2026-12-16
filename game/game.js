@@ -4562,7 +4562,7 @@ const covered=(g,newer)=>{
   };
   let hiY = 0;
 
-  /* shared chat: log on the left, one button, a slim input bar at the top */
+  /* shared chat: log on the left, one button, a slim input bar at the bottom */
   const clog = document.createElement('div'); Object.assign(clog.style, { position: 'absolute', left: '10px', top: 'calc(52px + env(safe-area-inset-top))', width: '64%', zIndex: 3, pointerEvents: 'none', font: '700 11px/1.25 Archivo,sans-serif', color: '#fff', textShadow: '0 0 3px #10110E,0 1px 0 #10110E,1px 0 0 #10110E' }); if(!DESK)clog.style.marginTop='31px'; box.appendChild(clog); clogTop = () => { const t = fsOn ? 'calc(10px + env(safe-area-inset-top))' : 'calc(52px + env(safe-area-inset-top))'; if (!DESK) clog.style.top = t; hud.style.top = t; hud.style.right = fsOn ? 'calc(52px + env(safe-area-inset-right))' : 'calc(10px + env(safe-area-inset-right))'; };
   let tyEl = null, tyT = 0; const typing = on => { clearInterval(tyT); if (tyEl) { tyEl.remove(); tyEl = null; } if (NPC && NPC.bub._ty) { NPC.bub.visible = false; NPC.bub._ty = false; } if (!on) return;
     tyEl = document.createElement('div'); tyEl.style.cssText = 'margin-top:3px;opacity:.85;font-style:italic'; const b = document.createElement('b'); b.style.color = '#5CFF3B'; b.textContent = 'JILROCK.EXE'; const sp = document.createElement('span'); tyEl.append(b, sp); clog.appendChild(tyEl); let k = 0; const tick = () => { k = (k + 1) % 4; sp.textContent = ' is typing' + '.'.repeat(k); if (NPC) { NPC.bub.say('.'.repeat(k || 1)); NPC.bub._ty = true; NPC.bub.until = performance.now() + 9e9; } }; tick(); tyT = setInterval(tick, 420); setTimeout(() => { if (tyEl && tyEl.isConnected) typing(0); }, 15000); };
@@ -4575,69 +4575,55 @@ const covered=(g,newer)=>{
   const ci = cbar.querySelector('.ci');
   const chist = document.createElement('div'); Object.assign(chist.style, { position: 'absolute', left: '8px', right: '8px', zIndex: 27, display: 'none', boxSizing: 'border-box', overflowY: 'auto', WebkitOverflowScrolling: 'touch', touchAction: 'pan-y', overscrollBehavior: 'contain', padding: '8px 14px', border: '1.5px solid rgba(238,238,228,.4)', background: 'rgba(16,17,14,.55)', color: '#fff', font: '700 13px/1.35 Archivo,sans-serif', wordBreak: 'break-word' }); box.appendChild(chist); on(chist, 'mousedown', e => e.preventDefault());
   if (DESK) { Object.assign(cbar.style, { left: '50%', right: 'auto', transform: 'translateX(-50%)', width: 'min(560px, 70%)' }); Object.assign(chist.style, { left: '12px', right: 'auto', top: 'auto', bottom: '62px', width: 'min(460px, 34%)', maxHeight: '300px', padding: '6px 10px' }); Object.assign(cbtn.style, { left: '50%', transform: 'translateX(-50%)', textAlign: 'center', width: '230px' }); Object.assign(clog.style, { top: 'auto', bottom: '62px', left: '14px', width: 'min(460px, 60%)', font: '700 13px/1.3 Archivo,sans-serif' }); cbtn.textContent = 'press ENTER to chat'; cbtn.style.maxWidth = '230px'; }
-  const panel=document.createElement('section'),notice=document.createElement('div'),answerStatus=document.createElement('div');
-  panel.className='jl-conversation';
-  panel.style.cssText='display:none;position:absolute;z-index:27;left:50%;transform:translateX(-50%);width:min(560px,calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)));box-sizing:border-box;flex-direction:column;background:#10110ef5;border:2px outset white;color:white;font:700 14px/1.35 Archivo,Arial,sans-serif';
-  notice.style.cssText='padding:8px 10px;background:#000080;color:white;font:700 13px/1.4 Arial,sans-serif';
-  answerStatus.style.cssText='color:#c8ff16;padding:0 10px;flex:none';
+  // Both conversations use the original game feed and bottom input.
+  const answerStatus=document.createElement('div');
   answerStatus.setAttribute('role','status');
-  const style=document.createElement('style');
-  style.textContent='.jl-conversation .cx,.jl-conversation .cs{height:44px!important}.jl-conversation button{min-height:44px;cursor:pointer;touch-action:manipulation}.jl-conversation button:disabled{opacity:.72}';
-  panel.append(style,notice);box.appendChild(panel);
+  answerStatus.style.cssText='position:absolute;bottom:100%;left:0;max-width:100%;background:rgba(16,17,14,.76);color:#c8ff16;font:700 12px/1.45 Archivo,sans-serif;padding:0 5px;pointer-events:none';
+  cbar.appendChild(answerStatus);
   const vv=window.visualViewport;
   const cbarPos=()=>{
     if(!chatOn)return;
     const r=box.getBoundingClientRect(),top=Math.max(0,(vv?.offsetTop||0)-r.top),
       bottom=Math.min(r.bottom,(vv?.offsetTop||0)+(vv?.height||innerHeight))-r.top;
-    if(toNpc){
-      const h=bottom-top,margin=h<340?4:h<520?48:Math.min(132,Math.round(h*.15));
-      panel.style.top='max('+ (top+margin)+'px,env(safe-area-inset-top))';
-      panel.style.maxHeight='calc('+Math.min(470,h-margin-6)+'px - env(safe-area-inset-bottom))';
-      chist.scrollTop=chist.scrollHeight;
-      return;
-    }
-    const ct=Math.max(4,bottom-cbar.offsetHeight-16);
+    const ct=Math.max(top+3,bottom-cbar.offsetHeight-16);
     cbar.style.top=ct+'px';
-    if(!DESK&&chist.style.display!=='none'){
-      chist.style.maxHeight=Math.max(60,Math.min(260,ct-6-top-56))+'px';
-      chist.style.top=(ct-6-chist.offsetHeight)+'px';chist.scrollTop=1e6;
+    if(chist.style.display!=='none'){
+      const gap=Math.max(6,answerStatus.offsetHeight+3);
+      const h=Math.max(0,ct-gap-top-54);
+      chist.style.maxHeight=Math.min(DESK?300:108,h,Math.round((bottom-top)*(DESK?.55:.24)))+'px';
+      chist.style.bottom=(r.height-ct+gap)+'px';
+      chist.scrollTop=chist.scrollHeight;
     }
   };
   if(vv){on(vv,'resize',cbarPos);on(vv,'scroll',cbarPos);}on(window,'resize',cbarPos);
-  let questionPending=null,retryDraft=null,questionPendingTimer,topic=null,artistTopic=false,topicUntil=0,restoreChat;
+  let questionPending=null,retryDraft=null,questionPendingTimer;
   function finishQuestion(m){
     if(!questionPending)return;
     clearTimeout(questionPendingTimer);
     if(m.reason){
       retryDraft=questionPending;
       if(!ci.value)ci.value=retryDraft.m;
-      answerStatus.textContent=m.reason==='distance'?(chipLang?'Подойди ближе и повтори':'Move closer and retry'):(chipLang?'Попробуй ещё раз через пару секунд':'Try again in a few seconds');
+      answerStatus.textContent=m.reason==='distance'?(chatLang?'Подойди ближе и повтори':'Move closer and retry'):(chatLang?'Попробуй ещё раз через пару секунд':'Try again in a few seconds');
     }else{
-      answerStatus.textContent='';topic=m.work;artistTopic=m.artist;topicUntil=Date.now()+60000;
+      answerStatus.textContent='';
       retryDraft=null;
     }
-    questionPending=null;refreshQuick();
+    questionPending=null;refreshPrompt();
   }
   const closeChat=()=>{
     if(chatOn&&toNpc){
       send({t:'talk',off:1});clearTimeout(questionPendingTimer);questionPending=retryDraft=null;
-      panel.style.display='none';box.append(chist,cbar);
-      chist.style.cssText=restoreChat[0];cbar.style.cssText=restoreChat[1];
     }
+    answerStatus.textContent='';
+    if(!DESK&&chatOn)db.style.visibility=jb.style.visibility='';
     chatOn=false;toNpc=false;cbar.style.display=chist.style.display='none';
     clog.style.visibility=cbtn.style.visibility='';ci.blur();
   };
   const openChat=to=>{
     if(chatOn)return;
     chatOn=true;toNpc=to===1;
-    if(toNpc){
-      if(Date.now()>topicUntil){topic=null;artistTopic=false;}
-      restoreChat=[chist.style.cssText,cbar.style.cssText];answerStatus.textContent='';
-      panel.append(chist,answerStatus,quick,cbar);panel.style.display='flex';
-      chist.style.cssText+=';position:static;width:100%;min-height:0;flex:0 1 auto;max-height:260px;padding:8px 12px;font-size:15px;border:0;background:transparent';
-      cbar.style.cssText+=';position:static;width:100%;height:54px;transform:none;flex:none;background:#10110e';
-      refreshQuick();
-    }
+    if(!DESK)db.style.visibility=jb.style.visibility='hidden';
+    if(toNpc)refreshPrompt();
     if(!toNpc)ci.placeholder='say something...';
     cbar.style.display='flex';cbtn.style.visibility=clog.style.visibility='hidden';
     chist.textContent='';HIST.forEach(hrow);chist.style.display=HIST.length?'block':'none';
@@ -4684,61 +4670,26 @@ const covered=(g,newer)=>{
   };
   const beginGuest=()=>{try{myNick=localStorage.getItem('jl-nick')||'';}catch{}if(o.net){if(!myNick)showNick();connect();}};
   const rename=document.createElement('button');rename.textContent='Name';rename.onclick=()=>{closeChat();showNick();};cbar.appendChild(rename);
-  const quick=document.createElement('div');
-  quick.style.cssText='display:flex;flex:none;gap:6px;background:#000080;padding:6px';
-  const chips = {
-  toycar: [["Whose toy?", "Чья машинка?"], ["When's the swap?", "Где подмена?"]],
-  oppo: [["Why those cubes?", "Почему кубы такие?"], ["How did he aim?", "Как он попадал?"]],
-  antalya: [["Where's the cut?", "Где склейка?"], ["Was the bike real?", "Велик настоящий?"]],
-  treadmill: [["Real treadmill?", "Дорожка настоящая?"], ["Who was watching?", "Кто смотрел?"]],
-  samsung: [["Real Fold?", "Настоящий Fold?"], ["Back support?", "На что он опёрся?"]],
-  bmw: [["What's in his hand?", "Что в ладони?"], ["How'd they paint it?", "Как рисовали трассу?"]],
-  oppocinema: [["Real crowd?", "Зрители настоящие?"], ["What went wrong?", "Что случилось?"]],
-  msi: [["What tore?", "Что рвалось?"], ["How did he act?", "Как он играл?"]],
-  warby: [["Who filmed it?", "Кто снимал?"], ["Why so many takes?", "Зачем столько дублей?"]],
-  snowdubai: [["How many actors?", "Сколько актёров?"], ["Any AI?", "Это нейросеть?"]],
-  unitel: [["Behind the tower?", "Что за башней?"], ["Hardest part?", "Что было сложно?"]],
-  neckday: [["Real fridge?", "Холодильник настоящий?"], ["Whose bike?", "Чей велик?"]],
-  basket: [["Motion capture?", "Захват движений?"], ["And the balls?", "А мячи?"]],
-  lambo: [["How'd it rejoin?", "Как сошлись половинки?"], ["Real driver?", "Водитель настоящий?"]],
-  jelly: [["Why mask windows?", "Зачем маски на окнах?"], ["How'd he see the roof?", "Как увидел крышу?"]],
-  pizza: [["Who handed it over?", "Кто передал пиццу?"], ["Why's it special?", "Чем ролик особенный?"]]
-};
-  let chipLang=+(/^ru/i.test(o.lang||document.documentElement.lang||navigator.language));
-  function refreshQuick(){
+  let chatLang=+(/^ru/i.test(o.lang||document.documentElement.lang||navigator.language));
+  function refreshPrompt(){
     if(!chatOn||!toNpc)return;
-    ci.placeholder=chipLang?'Спроси…':'Ask…';
-    notice.textContent='JILROCK.EXE · '+(chipLang?'Видно всем в зале':'Visible to everyone here');
-    quick.replaceChildren();
-    const work=topic;
-    const pairs=chips[work]||(artistTopic?[['What does he drive?','На чём он ездит?'],['What tools does he use?','В чём он работает?']]:
-      [['Who is Sasha?','Кто такой Саша?'],['How did they bend Jelly Tower?','Как гнули башню?']]);
-    quick.style.display='none';cbarPos();return;
-    for(const pair of pairs){
-      const q=pair[chipLang],b=document.createElement('button');
-      b.disabled=!!questionPending;b.textContent=q;
-      b.style.cssText='flex:1 1 0;min-width:0;min-height:44px;background:#eeeEE4;color:#10110e;border:2px outset white;padding:5px;white-space:normal;overflow-wrap:anywhere;font:700 14px/1.2 Arial,sans-serif';
-      b.onpointerdown=e=>e.preventDefault();
-      b.onclick=()=>{if(!questionPending){ci.value=q;sendChat(work||undefined);}};
-      quick.appendChild(b);
-    }
+    ci.placeholder=DESK?(chatLang?'JILROCK.EXE · Видно всем':'JILROCK.EXE · Public'):(chatLang?'JILROCK · Всем':'JILROCK · Public');
     cbarPos();
   }
   rename.style.cssText='background:silver;color:black;border:2px outset white;padding:4px';
-  const sendChat=hint=>{
+  const sendChat=()=>{
     if(questionPending){
-      answerStatus.textContent=chipLang?'Дождись ответа и отправь ещё раз':'Wait for the reply, then send again';
-      return;
+      answerStatus.textContent=chatLang?'Дождись ответа и отправь ещё раз':'Wait for the reply, then send again';
+      cbarPos();return;
     }
     const v=ci.value.trim();
     if(!v){if(!toNpc)closeChat();return;}
-    if(/[а-яё]/i.test(v))chipLang=1;else if(/[a-z]/i.test(v))chipLang=0;
+    if(/[а-яё]/i.test(v))chatLang=1;else if(/[a-z]/i.test(v))chatLang=0;
     sendPose(true);
     if(!toNpc){send({t:'c',m:v});ci.value='';closeChat();return;}
-    const work=typeof hint==='string'?hint:retryDraft?.m===v?retryDraft.work:undefined;
-    questionPending={t:'c',m:v,ai:1,work};
-    ci.value='';answerStatus.textContent=chipLang?'Куратор отвечает…':'Waiting for the curator…';
-    refreshQuick();
+    questionPending={t:'c',m:v,ai:1};
+    ci.value='';answerStatus.textContent=chatLang?'Куратор отвечает…':'Waiting for the curator…';
+    refreshPrompt();
     if(!send(questionPending))return finishQuestion({reason:'offline'});
     questionPendingTimer=setTimeout(()=>finishQuestion({reason:'timeout'}),14000);
   };
@@ -4746,7 +4697,7 @@ const covered=(g,newer)=>{
   // Cancelling a touch pointerdown suppresses the send click on WebKit.
   on(cbar.querySelector('.cs'), 'mousedown', e => e.preventDefault());
   ci.addEventListener('keydown', e => { e.stopPropagation(); if(e.isComposing||e.repeat)return; if (e.key === 'Enter') sendChat(); else if (e.key === 'Escape') closeChat(); }); ci.addEventListener('keyup', e => e.stopPropagation()); ci.addEventListener('blur', () => setTimeout(() => { if (chatOn && !toNpc && document.activeElement !== ci) closeChat(); }, 400));
-  on(panel,'keydown',e=>{if(e.key==='Escape'){e.stopPropagation();closeChat();}});
+
   const talk = openChat;
   const writeTag = () => openDlg('✎ Your tag on the wall', 'One word, up to 14 letters', 14, v => { let tok = ''; try { tok = localStorage.getItem('jl-tok') || ''; if (!tok) { tok = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('jl-tok', tok); } } catch (e) { tok = 'x' + Math.random().toString(36).slice(2) + Date.now().toString(36); } send({ t: 'tag', text: v, tok }); });
 
@@ -6037,7 +5988,7 @@ const covered=(g,newer)=>{
   };
   requestAnimationFrame(loop);
   if (o.debug) o.debug({ DG,course,route:()=>routeId,exitX, dgToggle, gpu: GPUN, weak: WEAK, me, cam, P, rd, gv, vidMesh, VP, sit: () => btn.onclick(), state: () => ({ archive:fork.inside,studio:posing,people:portraits.people,counts,photoOpen,gear,guitarOwner:guitarOwner?.nick||'',guitarOnStand:stand.visible&&guitar.parent===stand,gearReady,activeChord,roll,skating:gear==='board'?{...skate}:null,running:!!RN,secIn,seat: seat ? seat.ph : '', route: ROUTE_N, chat: [...clog.children].map(d => d.textContent), oair: [...OTH.values()].map(p => p.air), motion:npcT.motion, npc: NPC && [+NPC.grp.position.x.toFixed(1), +NPC.grp.position.z.toFixed(1), npcT.a], tags: WF.tags.map(g => g.s), nick: me._nick, others: [...OTH.values()].map(p => [+p.grp.position.x.toFixed(1), +p.grp.position.z.toFixed(1)]), air, x: me.position.x, y: me.position.y, z: me.position.z, spd, yaw, ready, wireOn, musicOn, falling, near: near && (near.w ? near.w.t : near), dance, dW, odance: [...OTH.values()].map(p => [p.dn, +(p.dw || 0).toFixed(2)]), art: artNear && artNear.w.k, vidOn: !!(cur && cur.mesh.visible), pool: VP.map(q => [q.art && q.art.w.k, q.v.readyState]), w }), set: (a, b) => { jx = a; jy = b; }, plats: () => COL.filter(c => c[5] != null).map(c => c.slice()), tp: (x, y, z) => { me.position.set(x, y, z); vx = vz = 0; air = false; jvy = 0; falling = false; }, dance: startDance, npcAct: (a2, sp, x, z, r) => { npcT = { x: x == null ? npcT.x : x, z: z == null ? npcT.z : z, r: r == null ? npcT.r : r, s: sp || 0, a: a2 }; }, look: (a, b) => { yaw = a; if (b != null) pitch = b; }, setWire, setMusic, respawn, npcSay: t => { if (NPC) NPC.bub.say(t); }, kick: () => { PUSH.forEach(p => { p.vx = 4; p.vz = -3; p.vy = 2; p.sp = 8; }); } });
-  return () => { alive=false;clearTimeout(guitarWait);[...OTH.keys()].forEach(dropOther);clearTimeout(boothWait);photoStage.remove();photoStyle.remove();box.classList.remove('jl-posing');photoTarget?.dispose();photoBox.remove();burst=null;dampStrings(true);pads.remove();meter.remove();trickBar.remove();qGen++;clearTimeout(qT);clearInterval(tyT);clearInterval(clockTimer);clearTimeout(draftTimer);tools.remove();menuButton.remove();if(gt&&originalTitle)gt.prepend(originalTitle);if (PR) PR.dispose(); db.remove(); fsb.remove(); fsx.remove(); hud.remove(); if (gt) gt.style.display = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} pad.remove(); dlg.remove(); clog.remove(); cbtn.remove(); clearTimeout(questionPendingTimer);panel.remove();cbar.remove(); chist.remove(); if (npill) npill.remove();  clearTimeout(noteT); if (ws) try { ws.close(); } catch (e) {} clearTimeout(respT); setMusic(false); if (actx) try { actx.close(); } catch (e) {} wbtn.remove(); btn2.remove(); errBox.remove(); offs.forEach(f => f()); if (gv) { VP.forEach(q => { q.v.pause(); q.v.removeAttribute('src'); q.v.load(); }); } VP.forEach(q => q.tex.dispose()); cache.forEach(c=>sc.add(c.staticP,c.dynamicP));sc.traverse(m => { try { if (m.geometry) m.geometry.dispose(); (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach(q => { if (q.map && q.map.dispose) q.map.dispose(); q.dispose(); }); } catch (e) {} }); rd.dispose(); try { rd.forceContextLoss(); } catch (e) {} };
+  return () => { alive=false;clearTimeout(guitarWait);[...OTH.keys()].forEach(dropOther);clearTimeout(boothWait);photoStage.remove();photoStyle.remove();box.classList.remove('jl-posing');photoTarget?.dispose();photoBox.remove();burst=null;dampStrings(true);pads.remove();meter.remove();trickBar.remove();qGen++;clearTimeout(qT);clearInterval(tyT);clearInterval(clockTimer);clearTimeout(draftTimer);tools.remove();menuButton.remove();if(gt&&originalTitle)gt.prepend(originalTitle);if (PR) PR.dispose(); db.remove(); fsb.remove(); fsx.remove(); hud.remove(); if (gt) gt.style.display = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} pad.remove(); dlg.remove(); clog.remove(); cbtn.remove(); clearTimeout(questionPendingTimer);answerStatus.remove();cbar.remove(); chist.remove(); if (npill) npill.remove();  clearTimeout(noteT); if (ws) try { ws.close(); } catch (e) {} clearTimeout(respT); setMusic(false); if (actx) try { actx.close(); } catch (e) {} wbtn.remove(); btn2.remove(); errBox.remove(); offs.forEach(f => f()); if (gv) { VP.forEach(q => { q.v.pause(); q.v.removeAttribute('src'); q.v.load(); }); } VP.forEach(q => q.tex.dispose()); cache.forEach(c=>sc.add(c.staticP,c.dynamicP));sc.traverse(m => { try { if (m.geometry) m.geometry.dispose(); (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach(q => { if (q.map && q.map.dispose) q.map.dispose(); q.dispose(); }); } catch (e) {} }); rd.dispose(); try { rd.forceContextLoss(); } catch (e) {} };
 };
 
 // Keep new media with this entry script while older assets keep their independent pin.
