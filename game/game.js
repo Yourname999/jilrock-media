@@ -1270,6 +1270,8 @@ window.JLGame = function (o) {
   const adist = a => Math.hypot(a.fx - me.position.x, a.fz - me.position.z);
   const slotFor = (a,keep) => { let s = VP.find(q => q.art === a); if (s) return s; let fd = -1; for (const q of VP) { if (q === cur||keep?.includes(q.art)) continue; const d = q.art ? adist(q.art) : 1e9; if (d > fd) { fd = d; s = q; } }
     s.mesh.visible = false; s.art = a; s.tries = 0; s.paired=a.w?.k==='pizza'&&!a.room&&!saveData;
+    // Avoid downloading entire neighbours in the background while traversing the hall.
+    s.v.preload=keep?'metadata':'auto';
     s.v.src = s.paired?o.base+'pizza-pair.mp4':a.url || CDN + 'm/' + a.w.k + '.mp4'; return s; };
   gv = VP[0].v; const vidMesh = VP[0].mesh;
   const sign = (txt, sub, w, h, x, y, z, ry, bg) => { const t = ctex(1024, Math.round(1024 * h / w), (c, cvs) => { const H = cvs.height; c.fillStyle = '#10110E'; c.fillRect(0, 0, 1024, H); c.fillStyle = bg; c.fillRect(8, 8, 1008, H - 16); c.fillStyle = '#d6d6cb'; c.fillRect(8, 8, 1008, 70); c.fillStyle = '#10110E'; c.fillRect(8, 78, 1008, 5);
@@ -5835,12 +5837,12 @@ const covered=(g,newer)=>{
     if(best!==artNear){
       if(cur){revealPlate(null);cur.v.pause();cur.mesh.visible=false;}
       artNear=best;cur=null;
-      if(best&&!saveData){cur=slotFor(best);gv=cur.v;gv.play().catch(()=>{});showVid();}
+      if(best&&!saveData){cur=slotFor(best);gv=cur.v;gv.preload='auto';gv.play().catch(()=>{});showVid();}
     }else if(cur&&!cur.mesh.visible)showVid();
     if(!isMob&&!saveData&&!JT.novid&&now-vpT>300&&me.position.y<6.5){
       vpT=now;
       // Protect already buffered neighbours from eviction by the next candidate.
-      const neighbours=P.filter(a=>a!==artNear&&!!a.room===inside&&adist(a)<24&&screenOK(a))
+      const neighbours=P.filter(a=>a!==artNear&&!!a.room===inside&&adist(a)<12&&screenOK(a))
         .sort((a,b)=>adist(a)-adist(b)).slice(0,VP.length-(cur?1:0));
       const next=neighbours.find(a=>!VP.some(q=>q.art===a));
       if(next)slotFor(next,neighbours);
