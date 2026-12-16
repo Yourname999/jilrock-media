@@ -798,7 +798,7 @@ window.JLGame = function (o) {
   { const back = new T.Mesh(new T.BoxGeometry(WF.w + .6, WF.h + .6, .5), lam(0xD6D6CB)); back.position.set(0, 19.6, -34.3); back.userData.occ = 1; destination.add(back); const m = new T.Mesh(new T.PlaneGeometry(WF.w, WF.h), new T.MeshBasicMaterial({ map: WF.t })); m.position.set(0, 19.6, -34.03); m.userData.occ = 1; destination.add(m);
     const term = new T.Mesh(new T.BoxGeometry(1.2, 1.1, .6), lam(0xD6D6CB)); term.position.set(0, 15.55, -32.8); term.add(new T.LineSegments(new T.EdgesGeometry(term.geometry), edge)); wallTerminal=term;term.userData.occ = 1; destination.add(term); const scr = new T.Mesh(new T.PlaneGeometry(1, .7), bas(LIME)); scr.position.set(0, 15.65, -32.49); scr.userData.occ = 1; destination.add(scr); }
   // Both sofas use the same four seat anchors as the server and the sit clips.
-  const wing=new T.Group(),sideSeat={x:14.26,z:17.34};
+  const wing=new T.Group(),sideSeat={x:13.32,z:16.63};
   {
     const frame=lam(0xe4e4da), foot=lam(0x05060b),rubber=lam(0x040427);
     const cloth=lam(0x0a12c3),side=lam(0x050875),welt=lam(0x020339);
@@ -5028,7 +5028,10 @@ const covered=(g,newer)=>{
   const photoDance=photoPose.cloneNode();
   photoDance.textContent=DESK?'[F] DANCE':'DANCE';
   photoPose.after(photoDance);
-  for(const b of [photoExit,photoPose,photoDance,photoTake]){
+  const photoJump=photoPose.cloneNode();
+  photoJump.textContent='JUMP';
+  if(!DESK)photoDance.after(photoJump);
+  for(const b of [photoExit,photoPose,photoDance,photoJump,photoTake]){
     b.style.cssText+=';color:#10110e;font:bold 13px Tahoma,Arial;padding:0;cursor:pointer;touch-action:manipulation;border:2px outset white;border-radius:0';
     if(b!==photoTake)b.style.background='#d3d3cb';
   }
@@ -5041,11 +5044,12 @@ const covered=(g,newer)=>{
     return portraitLoad;
   }
   function studioRequest(op){
-    if(LV){raw({t:'booth',op,live:true});return;}
+    if(LV){raw({t:'booth',op,live:true,free:true});return;}
     const [a]=portraits.people;
     if(op==='leave')return syncPortrait({people:[],at:0});
     if(op==='enter')return syncPortrait({people:[{id:'solo',pose:0,live:true}],at:0});
     if(!a||burst)return;
+    if(op==='move')a.live=true;
     if(op==='pose'){a.pose=a.live?0:(a.pose+1)%6;a.live=false;}
   }
   async function enterStudio(){
@@ -5064,7 +5068,8 @@ const covered=(g,newer)=>{
     if(!posing)return;
     posing=false;shootPending=false;stopDance();box.classList.remove('jl-posing');photoStage.style.display='none';resetInput();
     if(!photoOpen&&burst?.kind==='studio'){burst=null;}
-    me.position.set(me.position.x,0,studioZ-2.22);me.rotation.y=0;vx=vz=spd=jvy=0;
+    // Leave exactly where the shutter caught us, including a jump in progress.
+    vx=vz=spd=0;
     if(LV)sendPose(true);
     if(photoTarget){photoTarget.dispose();photoTarget=null;}
   }
@@ -5081,27 +5086,83 @@ const covered=(g,newer)=>{
       if(!boothPending)return;
       clearTimeout(boothWait);boothPending=false;posing=true;
       box.classList.add('jl-posing');photoStage.style.display='block';resetInput();vx=vz=spd=0;
+      enterFrame();
+      if(LV)sendPose(true);
       if(locked)document.exitPointerLock();
     }
   }
   photoExit.onclick=leaveStudio;
-  photoPose.onclick=()=>{if(posing&&!burst){stopDance();studioRequest('pose');}};
+  photoPose.onclick=()=>{if(posing&&!burst&&!air){vx=vz=spd=0;stopDance();studioRequest('pose');}};
+  photoJump.onpointerdown=e=>{e.preventDefault();if(posing&&!burst)jump();};
   photoDance.onclick=()=>{if(posing&&!burst)startDance();};
   photoTake.onclick=()=>{if(posing&&!burst)shootPending=true;};
   const boneMap=new WeakMap();
   const shotW=1062,shotH=900;
   names.width=shotW;names.height=shotH;
-  const markX=studioX+.09,markZ=studioZ-2.22;
+  // Camera faces -Z. Bound only the floor footprint, using the same projection
+  // for the preview, the exported picture and name positions.
+  const markX=studioX+.09,lensZ=studioZ+1.62,lensY=1.365;
+  const farMark=15.55,nearMark=17.39,lensSlope=.46;
+  const frameWidth=z=>(lensZ-z)*lensSlope*portraitAspect-.57;
+  function enterFrame(){
+    // Only the arriving visitor steps in. Leave everyone already posing alone.
+    const p=me.position;
+    const others=portraits.people.filter(a=>a.id!==photoID()).map(a=>OTH.get(a.id)?.grp.position).filter(Boolean);
+    const clear=x=>others.every(q=>Math.hypot(q.x-x,q.z-p.z)>.72);
+    p.z=Math.min(nearMark,Math.max(farMark,p.z));
+    const span=frameWidth(p.z);
+    p.x=Math.max(markX-span,Math.min(markX+span,p.x));
+    if(!clear(p.x))p.x=[markX,markX-.94,markX+.94,-span+markX,span+markX].find(clear)??p.x;
+    me.rotation.y=0;
+  }
+  function moveInFrame(){
+    const self=portraits.people.find(a=>a.id===photoID());
+    if(self&&!self.live){self.live=true;studioRequest('move');}
+    if(dance>=0||dWant)stopDance();
+  }
+  // Drag on the left to walk, on the right to turn. A second finger is
+  // independent, so the shutter and jump stay available while moving.
+  const photoStick=joy.cloneNode(true);
+  photoStick.hidden=false;photoStick.style.pointerEvents='none';
+  photoStage.append(photoStick);
+  let walkFinger=null,spinFinger=null;
+  function resetFrameInput(){
+    walkFinger=spinFinger=null;photoStick.classList.remove('on');
+  }
+  on(photoStage,'pointerdown',e=>{
+    if(!posing||photoOpen||e.target.closest('button')||e.button!==0)return;
+    const r=photoStage.getBoundingClientRect();
+    if(e.pointerType!=='mouse'&&e.clientX<r.left+r.width/2&&!walkFinger){
+      walkFinger={id:e.pointerId,x:e.clientX,y:e.clientY};
+      Object.assign(photoStick.style,{left:e.clientX+'px',top:e.clientY+'px'});
+      photoStick.firstElementChild.style.transform='';photoStick.classList.add('on');
+    }else if(!spinFinger)spinFinger={id:e.pointerId,x:e.clientX};
+    else return;
+    e.preventDefault();photoStage.setPointerCapture(e.pointerId);
+  });
+  on(photoStage,'pointermove',e=>{
+    if(e.pointerId===walkFinger?.id){
+      const dx=e.clientX-walkFinger.x,dy=e.clientY-walkFinger.y,d=Math.max(44,Math.hypot(dx,dy));
+      jx=dx/d;jy=dy/d;
+      photoStick.firstElementChild.style.transform='translate('+jx*28+'px,'+jy*28+'px)';
+    }else if(e.pointerId===spinFinger?.id){
+      me.rotation.y+=(e.clientX-spinFinger.x)*.016;
+      spinFinger.x=e.clientX;
+    }
+  });
+  for(const type of ['pointerup','lostpointercapture','pointercancel'])on(photoStage,type,e=>{
+    if(e.pointerId===walkFinger?.id){walkFinger=null;jx=jy=0;photoStick.classList.remove('on');}
+    if(e.pointerId===spinFinger?.id)spinFinger=null;
+  });
   function portraitTick(){
     const group=portraits.people;
     for(let i=0;i<group.length;i++){
       const a=group[i],self=a.id===photoID(),other=self?null:OTH.get(a.id);
       if(self&&!posing||!self&&!other)continue;
       const actor=self?me:other.grp;
-      actor.position.set(markX+(i-(group.length-1)/2)*.86,0,markZ);
-      actor.rotation.y=0;actor.visible=true;
+      actor.visible=true;
       // Keep the normal mixer running until this visitor explicitly picks a pose.
-      if(a.live||!portraitData||(self?dance:other.dn)>=0)continue;
+      if(a.live||!portraitData||(self?dance:other.dn)>=0||(self?air:other.air)||(self?spd:other.s)>.15)continue;
       const root=(self?mixer:other.mx).getRoot();
       let bones=boneMap.get(root);
       if(!bones){bones=portraitData.keys.map(n=>root.getObjectByName(n));boneMap.set(root,bones);}
@@ -5112,7 +5173,17 @@ const covered=(g,newer)=>{
   }
   let lastLabels='';
   function labelPortrait(people){
-    const list=people.map(({id})=>id===photoID()?me._nick||myNick||'GUEST':OTH.get(id)?.nick||'');
+    const list=[];
+    for(const {id} of people){
+      const self=id===photoID(),other=OTH.get(id);
+      const p=(self?me:other?.grp)?.position;
+      if(!p)continue;
+      const name=self?me._nick||myNick||'GUEST':other.nick;
+      const scale=shotH/(2*lensSlope*Math.max(1,lensZ-p.z));
+      const x=Math.round(shotW/2+(p.x-markX)*scale);
+      const y=Math.max(42,Math.round(shotH/2-(p.y+1.99-lensY)*scale));
+      list.push({name,x,y});
+    }
     const key=JSON.stringify(list);
     if(key===lastLabels)return;
     lastLabels=key;
@@ -5120,21 +5191,25 @@ const covered=(g,newer)=>{
     c.clearRect(0,0,shotW,shotH);
     c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';
     c.fillStyle='#fff';c.strokeStyle='#10110e';c.lineWidth=8;
-    const step=shotH*.86/portraitHeight(list.length);
-    list.forEach((name,i)=>{
-      const x=shotW/2+(i-(list.length-1)/2)*step;
-      const width=list.length===1?shotW-70:step-17;
-      c.font='900 44px Arial,sans-serif';
-      c.strokeText(name,x,65,width);c.fillText(name,x,65,width);
-    });
+    c.font='900 41px Arial,sans-serif';
+    // Stack only colliding tags, even when two players swap sides.
+    const drawn=[];
+    for(const item of list.sort((a,b)=>b.y-a.y)){
+      const w=Math.min(list.length>1?300:440,Math.ceil(c.measureText(item.name).width));
+      const x=Math.max(w/2+14,Math.min(shotW-w/2-14,item.x));
+      const crowded=y=>drawn.some(n=>Math.abs(x-n.x)<(w+n.w)/2+16&&Math.abs(y-n.y)<54);
+      let y=item.y;
+      while(y>40&&crowded(y))y-=54;
+      if(y<40){y=item.y;while(crowded(y))y+=54;}
+      drawn.push({x,y,w});
+      c.strokeText(item.name,x,y,w);c.fillText(item.name,x,y,w);
+    }
   }
-  const portraitHeight=n=>n===3?2.92:2.78;
   function drawPortrait(people,scale,aspect){
-    const d=studioZ-.45-markZ;
     portraitCam.aspect=aspect;
-    portraitCam.fov=2*Math.atan(portraitHeight(people.length)*scale/(2*d))*180/Math.PI;
-    portraitCam.position.set(markX,1.052,markZ+d);
-    portraitCam.lookAt(markX,1.052,markZ);portraitCam.updateProjectionMatrix();
+    portraitCam.fov=2*Math.atan(lensSlope*scale)*180/Math.PI;
+    portraitCam.position.set(markX,lensY,lensZ);
+    portraitCam.lookAt(markX,lensY,lensZ-1);portraitCam.updateProjectionMatrix();
     const hidden=[],solid=[];
     const hide=m=>{if(m?.visible){hidden.push(m);m.visible=false;}};
     try{
@@ -5161,7 +5236,7 @@ const covered=(g,newer)=>{
     const people=portraits.people;
     labelPortrait(people);
     drawPortrait(people,h/crop,w/h);
-    const count='● LIVE';
+    const count=DESK?(crop>356?'WASD MOVE   ·   SPACE JUMP   ·   DRAG TO TURN':'WASD · SPACE'):(crop>192?'← MOVE  ·  TURN →':'');
     if(photoCount.textContent!==count)photoCount.textContent=count;
     if(shootPending&&!photoOpen){
       shootPending=false;
@@ -5376,11 +5451,13 @@ const covered=(g,newer)=>{
   on(window, 'keydown', e => { if(e.target.closest?.('input,textarea,[contenteditable]'))return;if (e.key === 'F2') { e.preventDefault(); dgToggle(); return; } if (dcb || chatOn || e.metaKey || e.ctrlKey) return; if(photoOpen){if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();dismissPhoto()}return}
     if(posing||boothPending){
       e.preventDefault();e.stopImmediatePropagation();
+      if(posing&&/^(w|a|s|d|arrowup|arrowdown|arrowleft|arrowright|shift)$/.test(kk(e)))keys[kk(e)]=1;
       if(!e.repeat){
         if(e.key==='Escape')leaveStudio();
         else if(e.code==='KeyQ')photoPose.click();
         else if(e.code==='KeyF')photoDance.click();
-        else if(e.code==='KeyE'||e.code==='Space')photoTake.click();
+        else if(e.code==='Space'&&posing)jump();
+        else if(e.code==='KeyE')photoTake.click();
       }
       return;
     }
@@ -5406,7 +5483,8 @@ const covered=(g,newer)=>{
     if(seat&&seat.ph!=='walk'){standUp();return;}
     if(!ready||falling||air)return;
     if(seat||pendingSeat)cancelSeat();
-    forkJump();stopDance();air=true;jvy=6.6;emote=null;AST.runw=spd>2.6?1:0;
+    if(posing)moveInFrame();else forkJump();
+    stopDance();air=true;jvy=posing?5.3:6.6;emote=null;AST.runw=spd>2.6?1:0;
   };
   /* DANCE button above JUMP (touch layouts; on desktop the key is F) */
   const db = document.createElement('button'); db.type = 'button'; db.textContent = 'DANCE'; db.hidden = true;
@@ -5445,7 +5523,7 @@ const covered=(g,newer)=>{
   let jumpId=null;
   on(jb,'pointerdown',e=>{e.preventDefault();if(jumpId!==null)return;jumpId=e.pointerId;try{jb.setPointerCapture(jumpId);}catch{}jump();});
   for(const ev of ['pointerup','pointercancel','lostpointercapture'])on(jb,ev,e=>{if(e.pointerId===jumpId){jumpId=null;if(ev==='pointercancel'){skate.press=skate.armed=false;skate.load=skate.charge=0;}}});
-  const resetInput=()=>{watchedArt=null;revealPlate(null);jumpId=null;skate.press=skate.armed=skate.queuedSpin=false;skate.queuedMove='';skate.buffer=skate.load=skate.charge=0;relAll();jx=jy=0;for(const k in keys)keys[k]=0;};
+  const resetInput=()=>{resetFrameInput();watchedArt=null;revealPlate(null);jumpId=null;skate.press=skate.armed=skate.queuedSpin=false;skate.queuedMove='';skate.buffer=skate.load=skate.charge=0;relAll();jx=jy=0;for(const k in keys)keys[k]=0;};
   on(window,'blur',resetInput);
   on(window,'pagehide',()=>{resetInput();abortRun();});
   on(document,'visibilitychange',()=>{nickAt=performance.now();resetInput();if(document.hidden){abortRun();leaveStudio();}else{mNext=0;raw({t:'clock',sent:Date.now()});}});
@@ -5624,18 +5702,22 @@ const covered=(g,newer)=>{
     let ix = jx + ((keys.d || keys.arrowright) ? 1 : 0) - ((keys.a || keys.arrowleft) ? 1 : 0), iy = jy + ((keys.s || keys.arrowdown) ? 1 : 0) - ((keys.w || keys.arrowup) ? 1 : 0);
     if(lk?.edge && !locked){yaw-=lk.edge*dt*3.6;lookAt=performance.now();lk.far=10;}
     if(falling&&gear)releaseGear();
-    let mag = Math.min(1, Math.hypot(ix, iy)); if (mag < .12 || falling) mag = 0; if(posing||boothPending)mag=0;if (!jx && !jy && keys.alt) mag = Math.min(mag, .5); if (seat && seat.ph !== 'walk') { if (mag && seat.ph !== 'up') standUp(); mag = 0; }
+    let mag = Math.min(1, Math.hypot(ix, iy)); if (mag < .12 || falling) mag = 0; if(boothPending||posing&&photoOpen)mag=0;if (!jx && !jy && keys.alt) mag = Math.min(mag, .5); if (seat && seat.ph !== 'walk') { if (mag && seat.ph !== 'up') standUp(); mag = 0; }
     if(mag&&pendingSeat)cancelSeat();if (mag && hint.classList.contains('tip') && !hint._t) hint._t = setTimeout(() => { hint.hidden = true; }, 1600);
     const want = !mag ? 0 : ((keys.shift&&!jx&&!jy)||Math.hypot(jx,jy)>=.95) ? SPRINT : mag < .55 ? WALK : WALK + (RUN - WALK) * Math.min(1, (mag - .55) / .35); let dvx = 0, dvz = 0;
     { const sv = seatTick(dt, mag); if (sv) { dvx = sv[0]; dvz = sv[1]; } }
-    if (mag) { 
+    if(posing&&mag){
+      moveInFrame();
+      const speed=(keys.shift?3.8:WALK)*mag/Math.hypot(ix,iy);
+      dvx=ix*speed;dvz=iy*speed;
+    }else if (mag) {
       const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw), mx = (rx * ix - fx * iy), mz = (rz * ix - fz * iy);
       const l = Math.hypot(mx, mz) || 1; dvx = mx / l * want; dvz = mz / l * want; }
     if(gear==='board'){
       boardPhysics.update(dt,ix,iy);
-    }else { const ac = Math.min(1, dt * (air ? 4 : mag ? 11 : 15)); vx += (dvx - vx) * ac; vz += (dvz - vz) * ac; spd = Math.hypot(vx, vz); if (spd > .25) me.rotation.y = lerpA(me.rotation.y, Math.atan2(vx, vz), Math.min(1, dt * 14)); }
+    }else { const ac = Math.min(1, dt * (air ? 4 : mag ? 11 : 15)); vx += (dvx - vx) * ac; vz += (dvz - vz) * ac; spd = Math.hypot(vx, vz); if (spd > .25&&!spinFinger) me.rotation.y = lerpA(me.rotation.y, Math.atan2(vx, vz), Math.min(1, dt * 14)); }
     const onBoard=gear==='board';
-    if (!falling&&!onBoard&&!posing) { const X = me.position.x, Z = me.position.z; let gy = 0;
+    if (!falling&&!onBoard) { const X = me.position.x, Z = me.position.z; let gy = 0;
       gy=bankY(X,Z);
       for (let k = 0; k < COL.length; k++) { const c = COL[k]; if(seat&&c[4]===.433)continue;if (c[4] != null && c[4] > gy && c[4] <= me.position.y + .45 && X > c[0] - .2 && X < c[1] + .2 && Z > c[2] - .2 && Z < c[3] + .2) gy = c[4]; }
       if (air) { jvy -= 19 * dt; me.position.y += jvy * dt; if (jvy <= 0 && me.position.y <= gy) { me.position.y = gy; air = false; } }
@@ -5648,6 +5730,12 @@ const covered=(g,newer)=>{
       if(fork.inside){x=Math.max(fileX-6.05,Math.min(fileX+6.05,x));z=Math.max(-5.04,Math.min(4.95,z));}
       else if(secIn){x=Math.max(HX+.6+R,Math.min(25-R,x));z=Math.max(-5+R,Math.min(5-R,z));}
       else if (inn) { x = Math.max(-HX + R, Math.min(maxX, x)); z = Math.max(-HZ + R, Math.min(HZ - R, z)); } else { x = Math.max(-70, Math.min(70, x)); z = Math.max(-70, Math.min(70, z)); }
+      if(posing){
+        z=Math.max(farMark,Math.min(nearMark,z));
+        const span=frameWidth(z);
+        x=Math.max(markX-span,Math.min(markX+span,x));
+        vx=dt?(x-px)/dt:0;vz=dt?(z-pz)/dt:0;spd=Math.hypot(vx,vz);
+      }
       const st = Math.hypot(x - px, z - pz); me.position.x = x; me.position.z = z;
       /* #1: check if player stepped into unloaded floor hole */
       if (me.position.y < .1 && x > HOLE.x0 + .3 && x < HOLE.x1 - .3 && z > HOLE.z0 + .3 && z < HOLE.z1 - .3) { falling = true; fallVy = -1.5; air = false; }
