@@ -932,7 +932,6 @@ window.JLGame = function (o) {
     // Keep props movable across a route change without rebuilding the room.
     const diskLabel=ctex(64,64,()=>{});diskLabel.magFilter=T.NearestFilter;
     const disk=face(table,0,.421,0,.29,.29,diskLabel,0);disk.rotation.x=-Math.PI/2;
-    const mural=ctex(528,228,()=>{});
     dressLounge=()=>{
       const n=routeId.charCodeAt(0)-65;
       const dc=diskLabel.image.getContext('2d');
@@ -949,42 +948,8 @@ window.JLGame = function (o) {
         strips[i].position.x=sign*.088-disk.position.x*.28;
         strips[i].rotation.y=sign*(.16+.08*(n%4));
       });
-      const c=mural.image.getContext('2d'),accent=['#ccff29','#ffb3df','#95f5ff','#ffb45e','#ffd664','#fb98be','#92ffe0','#ebe8bc','#acbdff','#c8ff16'][n];
-
-      const r=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
-      r(0,0,528,228,'#10110e');r(2,2,524,224,'#eeeeE4');r(4,4,520,220,'#aaaaa2');
-      r(6,6,516,216,'#141280');
-      const text=(s,x,y,f,color)=>{c.font=f;c.fillStyle=color;c.fillText(s,x,y);};
-      text('▣ LOUNGE.SCR   /   '+courseName().toUpperCase(),12,21,'bold 14px monospace','#eeeEe4');
-      for(let k=0;k<3;k++){const x=464+19*k;r(x,9,16,15,'#eeeeE4');r(x+1,10,14,13,'#bdbfb4');
-        text(['_','□','×'][k],x+4,20,'bold 12px monospace','#10110e');}
-      r(6,27,516,195,'#2e32ee');
-      for(let i=0;i<34;i++){const x=11+((i*151+78+n*31)%499),y=32+((i*i*3+39+n*19)%84);
-        r(x,y,2,2,'#eeeEE4');if(!(i%6)){r(x-3,y,8,1,'#eeeEE4');r(x,y-3,1,8,'#eeeEE4');}}
-      for(let y=-64;y<=44;y+=2){
-        const half=Math.round(Math.sqrt(4096-y*y));
-        if(y<19||y%6)r(128-half,114+y,half*2,2,accent);
-      }
-      const cloud=(x,y)=>{for(const [xx,yy,w,h] of [[0,0,70,4],[7,-5,38,5],[18,-10,17,6],[21,-13,10,4],[39,-3,24,4],[56,6,28,2]])r(x+xx,y+yy,w,h,'#eeeeE4');};
-      cloud(180+n*7,65);cloud(15,90+n*3);cloud(394-n*6,47);
-      stamp(c,n,104,70,6,'#000660');
-      for(let i=0,x=6;x<522;i++){
-        const h=12+((i*61+13*n)%46)+((i%11)===0?25:0),w=Math.min(9+(i*17%24),522-x);
-        r(x,162-h,w,h,'#0a0960');
-        if(!(i%4)){r(x+4,162-h-7,Math.min(w-4,9),8,'#0a0960');r(x+6,162-h-14,2,9,'#0a0960');}
-        for(let k=4;k<w-2;k+=5)for(let j=5;j<h-2;j+=7)
-          if((k*i+j)%6<2)r(x+k,162-h+j,2,3,j%4?'#7776ff':'#ccff29');
-        x+=w;
-      }
-      r(6,162,516,60,'#060854');
-      for(let i=0;i<6;i++)r(6,164+2*i*i,516,1,'#474cf3');
-      for(let i=0;i<16;i++)r(79+i*37%24,164+i*3,94-i*3,1,accent);
-      text('LOUNGE',267,112,'900 51px Arial, sans-serif','#eeeeE4');
-      mural.needsUpdate=true;
     };
     dressLounge();
-    mural.magFilter=T.NearestFilter;
-    face(lounge,12.25,3.93,21.942,5.85,2.53,mural);
     // Instant camera. Move the optics and paper independently of the shell.
     const g=boothMesh,obj=new T.Group(),lensGroup=new T.Group();
     g.position.set(studioX,0,studioZ+.13);g.name='PHOTO.EXE';
@@ -5633,7 +5598,7 @@ const covered=(g,newer)=>{
       COL.splice(COL.indexOf(guard),1);pressRetry.hidden=true;
     }catch{PR=null;fail();}};
     if(window.JLPress)return mk();
-    const script=document.createElement('script');script.src=o.base+'press.js?v=16';script.onload=mk;
+    const script=document.createElement('script');script.src=edition+'press.js?v=17';script.onload=mk;
     script.onerror=()=>{
       const next=alternate(script.src);
       if(!alive||!next)return fail();

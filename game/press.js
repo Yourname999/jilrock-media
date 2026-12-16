@@ -117,115 +117,92 @@ window.JLPress = function (ctx) {
     };
     addNext();
   };
-  // Small physical editions of the projects. The viewing lanes to the five
-  // screens stay open. Build on approach; no second decoder for the model.
+  // Four desktop icons. Their bases stay square to the floor grid.
   let toys;
   function buildEditions(){
-    const ink=bas(0x141622),paper=lam(0xd6d6cb),white=bas(0xeeeeE4),asphalt=lam(0x3a4050),
-      glass=bas(0x1b2c4c),al=lam(0x999fa7),green=lam(0x31d24d),neon=bas(0xc8ff16),
-      red=bas(0xff5047),cream=bas(0xffdc89),blue=bas(0x1433b2);
-    const small=(g,w,h,d,m,x,y,z)=>mesh(new T.BoxGeometry(w,h,d),m,x,y,z,0,g);
-    const flat=(g,w,h,m,x,y,z)=>mesh(new T.PlaneGeometry(w,h),m,x,y,z,0,g);
-    const label=(name,w,h,bg,fg)=>{
-      const mat=new T.MeshBasicMaterial({map:plate(name,w,h,bg,fg)});
-      mats.push(mat);return mat;
-    };
-    const pedestal=(x,z,rot,name,w)=>{
-      const g=add(new T.Group());g.position.set(x,0,z);
-      ebx(w,.82,w,paper,0,.41,0,g);small(g,w+.02,.075,w+.02,ink,0,.046,0);
-      const m=label(name,w*.89,.245,'#EEEEE4','#10110E');
-      for(const side of [0,Math.PI/2,Math.PI,-Math.PI/2])
-        flat(g,w*.89,.245,m,Math.sin(side)*(w*.5+.006),.59,Math.cos(side)*(w*.5+.006)).rotation.y=side;
-      COL.push([x-w/2,x+w/2,z-w/2,z+w/2,.82]);
-      const body=add(new T.Group(),g);
-      body.rotation.y=rot;
-      return body;
-    };
-    const bot=pedestal(29.94,-8.34,-2.04,'PIZZA_DRONE',1.16);
-    const ring=(r,h,m,x,y,z)=>{const a=mesh(new T.CylinderGeometry(r,r,h,24),m,x,y,z,0,bot);a.rotation.x=Math.PI/2;return a;};
-    const casing=mesh(new T.SphereGeometry(.595,28,18),green,0,0,0,0,bot);
-    casing.scale.z=.89;
-    // Flatten the sensor surround against the curved shell. The four
-    // inlaid green ports follow the cross on the actual pizza delivery prop.
-    for(const s of [-1,1]){
-      ring(.562,.042,ink,0,0,s*.178);
-      ring(.55,.013,al,0,0,s*.208);
-      const bezel=ring(.52,.055,green,0,0,s*.264);
-      const face=ring(.492,.014,green,0,0,s*.404);
-      const depth=s*.498;
-      for(const turn of [-1,1])small(bot,.82,.193,.058,ink,0,0,depth).rotation.z=turn*.64;
-      for(const a of [-1,1])for(const b of [-1,1]){
-        const x=a*.335,y=b*.245;
-        ring(.121,.07,ink,x,y,depth);
-        ring(.085,.018,asphalt,x,y,depth+s*.041);
-        ring(.072,.012,green,x,y,depth+s*.055);
-        ring(.014,.014,neon,x-.024,y+.026,depth+s*.068);
-      }
-      ring(.208,.06,ink,0,0,depth+s*.01);
-      ring(.103,.01,glass,0,0,depth+s*.047);
-      ring(.065,.012,ink,0,0,depth+s*.057);
-      ring(.019,.014,white,-.026,.026,depth+s*.067);
-      for(let i=-1;i<2;i++)ring(.012,.02,i===1?red:ink,.437,i*.053,s*.419);
+    toys=[];
+    const ink=bas(0x10111a),white=bas(0xfafaf1),steel=lam(0xa5a8ae),paper=lam(0xd6d6cb),
+      navy=bas(0x000660),blue=bas(0x183bff),lime=bas(0xc8ff16),aqua=bas(0x00caca),red=bas(0xff382f);
+    const part=(g,m,x,y,z,w,h,d)=>mesh(new T.BoxGeometry(w,h,d),m,x,y,z,0,g);
+    function stand(dx,dz,name){
+      const x=RX+dx,z=RZ+dz,base=add(new T.Group());base.position.set(x,0,z);
+      ebx(1.1,.8,1.1,paper,0,.4,0,base);
+      const label=ctex(384,104,c=>{
+        c.fillStyle='#10110e';c.fillRect(0,0,384,104);c.fillStyle='white';c.fillRect(5,5,374,94);
+        c.fillStyle='#10110e';c.font='900 44px Archivo, sans-serif';c.textAlign='center';c.textBaseline='middle';
+        c.fillText(name,192,54,354);
+      });
+      for(const a of [0,Math.PI/2,Math.PI,-Math.PI/2])
+        plane(label,.96,.26,.56*Math.sin(a),.52,.56*Math.cos(a),base).rotation.y=a;
+      COL.push([x-.55,x+.55,z-.55,z+.55,.8]);
+      const g=add(new T.Group(),base);g.name=name;g.position.y=1.96;
+      toys.push(g);return g;
     }
-    const word=label('DELIVERY',.37,.087,'#22ab47','#ffffff');
-    flat(bot,.37,.087,word,0,.354,.423);
-    for(const s of [-1,1]){small(bot,.037,.19,.045,ink,s*.28,-.53,0);small(bot,.085,.105,.084,al,s*.28,-.601,0);}
-    ebx(.788,.115,.73,white,0,-.668,.04,bot);
-    small(bot,.795,.024,.74,red,0,-.654,.04);
-    small(bot,.12,.049,.015,blue,0,-.665,.416);
-    const town=pedestal(18.65,-16.47,.83,'SHIBUYA_2023',1.36);
-    ebx(1.66,.115,1.45,asphalt,0,0,0,town);small(town,1.59,.049,.67,al,0,.073,-.35);
-    for(let j=0;j<8;j++)small(town,.069,.01,.45,white,-.49+.107*j,.062,.418).rotation.y=-.24;
-    for(const s of [-1,1]){
-      small(town,.29,.008,.018,cream,s*.602,.062,.278);
-      small(town,.31,.18,.47,asphalt,s*.61,.214,-.40);
-      const x=.68*s;
-      small(town,.30,s===1?1.105:.883,.49,glass,x,s===1?.649:.536,-.34);
-      for(let j=0;j<(s===1?6:5);j++){
-        small(town,.31,.015,.51,al,x,.21+.146*j,-.34);
-        for(let k=0;k<3;k++)small(town,.059,.069,.012,(k+j)%3===1?cream:blue,x-.093+.093*k,.28+.146*j,-.088);
-      }
-      const car=add(new T.Group(),town);car.position.set(.604*s,.119,s===1?.488:.136);car.rotation.y=s<0?Math.PI:0;
-      for(const x of [-.071,.071])for(const z of [-.067,.067])small(car,.056,.048,.025,ink,x,-.028,z);
-      small(car,.25,.066,.145,s===1?cream:red,0,.003,0);
-      small(car,.148,.049,.122,glass,-.011,.057,0);
-      small(car,.124,.009,.113,white,-.018,.086,0);
+    // Compact camera with stepped lens, flash, viewfinder and shutter.
+    const cam=stand(-4.8,-3.8,'CAMERA.EXE');
+    ebx(1.27,.77,.46,steel,0,0,0,cam);
+    part(cam,ink,0,-.08,0,1.29,.47,.48);
+    ebx(.44,.15,.34,paper,-.06,.46,0,cam);
+    part(cam,navy,-.06,.46,.18,.27,.085,.03);
+    part(cam,red,-.43,.44,0,.19,.1,.22);
+    part(cam,white,.405,.266,.24,.32,.13,.04);
+    part(cam,navy,.02,0,-.25,.82,.53,.05);
+    part(cam,aqua,.02,0,-.28,.71,.42,.02);
+    for(const [r,z,m] of [[.34,.25,ink],[.305,.32,steel],[.265,.39,ink],[.208,.41,navy],[.155,.43,blue]]){
+      mesh(new T.CylinderGeometry(r,r,.08,16),m,.025,-.045,z,0,cam).rotation.x=Math.PI/2;
     }
-    ebx(1.14,1.27,.42,al,0,.734,-.275,town);
-    small(town,1.185,.84,.495,glass,0,.905,-.243);
+    part(cam,white,-.04,.03,.48,.094,.094,.02);
+    // Classic movie clapper with striped hinged top and a play glyph.
+    const film=stand(4.8,-3.8,'MOVIE.AVI');
+    ebx(1.24,.81,.17,ink,0,-.13,0,film);
+    const lid=add(new T.Group(),film);lid.position.set(-.62,.39,0);lid.rotation.z=.27;
+    ebx(1.24,.18,.18,ink,.62,0,0,lid);
     for(let i=0;i<5;i++){
-      small(town,1.195,.026,.508,asphalt,0,.61+.148*i,-.243);
-      for(let j=-1;j<=1;j++)small(town,.016,.076,.092,cream,-.606,.66+.148*i,-.24+j*.15);
+      part(lid,white,.114+i*.25,0,0,.114,.178,.19).rotation.z=-.36;
+      part(film,white,-.51+i*.25,.18,0,.114,.178,.19).rotation.z=.36;
     }
-    small(town,.44,.135,.33,asphalt,.175,1.425,-.27);
-    small(town,.014,.28,.014,ink,.289,1.58,-.221);
-    small(town,.027,.027,.027,red,.289,1.73,-.221);
-    for(let j=0;j<7;j++)small(town,.132,.264,.1,j%2?cream:white,(j-3)*.155,.238,-.052);
-    small(town,1.18,.112,.107,red,0,.414,-.023);
-    flat(town,.52,.10,label('SHIBUYA',.52,.10,'#ff5047','#ffffff'),0,.414,.037);
-    ebx(1.28,.69,.085,ink,0,.869,.059,town);
-    const map=new T.MeshBasicMaterial({color:0x252597});mats.push(map);
-    flat(town,1.22,.627,map,0,.869,.105);
-    texture(resolve('press/video/plate-6658.jpg'),t=>{
-      if(!alive){t.dispose();return;}
-      t.encoding=T.sRGBEncoding;t.repeat.set(.285,.295);t.offset.set(.38,.495);t.anisotropy=ANI;
-      texs.push(t);map.color.set(0xffffff);map.map=t;map.needsUpdate=true;
-    });
-    for(const g of [bot,town])ctx.batchGroup?.(g);
-    toys=[bot,town];
+    for(const sign of [-1,1]){
+      part(film,navy,0,-.22,sign*.09,1.13,.53,.015);
+      const play=new T.Shape();play.moveTo(-.12,-.18);play.lineTo(.19,0);play.lineTo(-.12,.18);play.closePath();
+      mesh(new T.ExtrudeGeometry(play,{depth:.025,bevelEnabled:false}),lime,0,-.22,sign*.1,sign<0?Math.PI:0,film);
+    }
+    // Folded newspaper styled as a Windows document icon.
+    const news=stand(-4.8,3.8,'NEWS.DOC');
+    ebx(.93,1.13,.145,steel,-.067,-.045,0,news);
+    ebx(.96,1.16,.12,white,.03,.03,.068,news);
+    for(const sign of [-1,1]){
+      const sheet=add(new T.Group(),news);sheet.rotation.y=sign<0?Math.PI:0;sheet.position.set(sign>0?.03:-.065,sign>0?.03:-.045,sign>0?.133:-.08);
+      part(sheet,navy,0,.409,0,.86,.195,.013);
+      for(let i=0;i<3;i++)part(sheet,white,.206+i*.087,.41,.012,.06,.065,.014);
+      part(sheet,aqua,-.22,.061,0,.414,.36,.018);
+      part(sheet,navy,-.22,-.073,.013,.414,.092,.014);
+      part(sheet,lime,-.29,.109,.014,.126,.126,.018);
+      for(let i=0;i<5;i++)part(sheet,ink,.235,.22-i*.078,0,.37,.035,.02);
+      for(let i=0;i<4;i++)part(sheet,ink,0,-.199-i*.085,0,i===3?.61:.856,.036,.02);
+    }
+    // Printer with a page in the feed and a colour proof on the tray.
+    const print=stand(4.8,3.8,'PRINT.EXE');
+    ebx(1.25,.46,.8,paper,0,-.147,0,print);
+    ebx(1.07,.135,.55,steel,0,.15,-.08,print);
+    part(print,ink,0,.218,-.19,.92,.02,.095);
+    ebx(.78,.58,.028,white,0,.499,-.19,print);
+    for(let i=0;i<4;i++)part(print,navy,-.052,.674-.093*i,-.17,i===0?.37:.52,i===0?.06:.023,.013);
+    part(print,ink,0,-.19,.41,1.02,.151,.03);
+    part(print,lime,.45,-.008,.41,.108,.059,.03);
+    part(print,steel,0,-.29,.62,.93,.055,.58);
+    part(print,white,0,-.244,.658,.78,.029,.607);
+    for(const [i,m] of [blue,aqua,red,lime].entries())part(print,m,-.24+i*.16,-.222,.697,.128,.013,.28);
+    for(const g of toys)ctx.batchGroup?.(g);
   }
   function editionsTick(pos){
-    if(!toys)return;
     const t=Date.now()*.001;
-    for(let i=0;i<2;i++){
-      const g=toys[i],a=g.parent.position;
-      const d=Math.hypot(pos.x-a.x,pos.z-a.z);
+    for(const [i,g] of toys.entries()){
+      const a=g.parent.position,d=Math.hypot(pos.x-a.x,pos.z-a.z);
       g.parent.visible=d<24;
       if(!g.parent.visible)continue;
-      const up=Math.min(1,Math.max(0,(1.52-d)*1.95))*Math.min(1,Math.max(0,(pos.y-.10)*1.9));
-      g.position.y=(i?1.11:1.96)+Math.sin(t*1.62+i)*.06+up*1.95;
-      g.rotation.y=(i?.57:-2.12)+Math.sin(.48*t)*(i?.39:.53)+up*.86;
-      g.rotation.z=i?0:.064*Math.sin(t*1.35);
+      const up=Math.min(1,Math.max(0,(1.52-d)*1.95))*Math.min(1,Math.max(0,(pos.y-.1)*1.9));
+      g.position.y=1.96+.065*Math.sin(t*1.5+i)+up*1.95;
+      g.rotation.y=Math.atan2(RX-a.x,RZ-a.z)+.33*Math.sin(t*.58+i)+up*.86;
     }
   }
 
