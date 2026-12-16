@@ -1216,7 +1216,7 @@ window.JLGame = function (o) {
   // The left half is the final shot. The right half is the aligned plate.
   // Seconds of matching material in each film. Never cut the original timeline.
   // Warby's clean take starts 18 frames into the final at 30 fps.
-  const comparisons={oppocinema:[0,Infinity],warby:[18/30,Infinity],
+  const comparisons={bmw:[0,445/30],oppocinema:[0,Infinity],warby:[18/30,Infinity],
     pizza:[0,Infinity],lambo:[0,Infinity],unitel:[0,Infinity],
     neckday:[0,394/30],snowdubai:[0,592/30],
     toycar:[0,Infinity],oppo:[0,Infinity],msi:[0,Infinity],treadmill:[0,Infinity],
