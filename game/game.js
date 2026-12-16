@@ -1216,6 +1216,8 @@ window.JLGame = function (o) {
   // The left half is the final shot. The right half is the aligned plate.
   // Seconds of matching material in each film. Never cut the original timeline.
   // Warby's clean take starts 18 frames into the final at 30 fps.
+  // Samsung has stills for three setups. The opening angle returns before the wide shot.
+  const stillRanges={samsung:[[0,157],[403,445],[445,491],[552,666]]};
   const comparisons={bmw:[0,445/30],oppocinema:[0,Infinity],warby:[18/30,Infinity],
     pizza:[0,Infinity],lambo:[0,Infinity],unitel:[0,Infinity],
     neckday:[0,394/30],snowdubai:[0,592/30],
@@ -1223,11 +1225,22 @@ window.JLGame = function (o) {
     antalya:[0,393/25],jelly:[0,Infinity],basket:[0,Infinity]};
   const canCompare=s=>{
     if(!s?.paired||!s.art||!s.mesh.visible)return false;
-    const [from,to]=comparisons[s.art.w.k],t=s.v.currentTime;
+    const key=s.art.w.k,t=s.v.currentTime;
+    if(stillRanges[key])return stillRanges[key].some(([start,end])=>t>=start/30&&t<end/30);
+    const [from,to]=comparisons[key];
     return t>=from&&t<to;
   };
-  let compareInput=null;
+  let compareInput=null,pausedPlate=null;
   const revealPlate=input=>{
+    if(input!=null&&cur?.paired&&stillRanges[cur.art?.w.k]){
+      if(!canCompare(cur)||cur.v.paused)return;
+      pausedPlate=cur.v;
+      pausedPlate.pause();
+    }else if(input==null&&pausedPlate){
+      const video=pausedPlate;
+      pausedPlate=null;
+      if(alive&&cur?.v===video&&!video.error)video.play().catch(()=>{});
+    }
     compareInput=input;
     if(cur?.paired)vcrop(cur);
   };
@@ -1252,7 +1265,7 @@ window.JLGame = function (o) {
   const adist = a => Math.hypot(a.fx - me.position.x, a.fz - me.position.z);
   const slotFor = (a,keep) => { let s = VP.find(q => q.art === a); if (s) return s; let fd = -1; for (const q of VP) { if (q === cur||keep?.includes(q.art)) continue; const d = q.art ? adist(q.art) : 1e9; if (d > fd) { fd = d; s = q; } }
     s.mesh.visible = false; s.art = a; s.tries = 0; const key=a.w.k;
-    s.paired=!!comparisons[key]&&!a.room&&!saveData;
+    s.paired=!!(comparisons[key]||stillRanges[key])&&!a.room&&!saveData;
     // Request metadata only for nearby videos until they become active.
     s.v.preload=keep?'metadata':'auto';
     s.v.src = s.paired?(key==='pizza'?o.base:edition)+key+'-pair.mp4':a.url || CDN + 'm/' + a.w.k + '.mp4'; return s; };
@@ -4777,7 +4790,7 @@ const covered=(g,newer)=>{
   let watchedArt=null,watchSince=0;
   const watchingFilm=(moving)=>{
     if(moving||spd>.12||air||falling||me.position.y>=2||!tools.hidden||
-       !cur?.paired||!cur.mesh.visible||cur.v.paused||!screenOK(cur.art))return false;
+       !cur?.paired||!cur.mesh.visible||(cur.v.paused&&cur.v!==pausedPlate)||!screenOK(cur.art))return false;
     const p=cur.art.m.position,dx=p.x-me.position.x,dz=p.z-me.position.z;
     const range=Math.hypot(dx,dz),held=watchedArt===cur.art;
     if(range>(held?4.65:4.4)||adist(cur.art)>3.4||
@@ -5917,7 +5930,7 @@ const covered=(g,newer)=>{
     /* nearest window / contact / player */
     const inside=!!PR?.inside;
     for(const q of VP)if(q.art&&!!q.art.room!==inside){
-      q.art=null;q.mesh.visible=false;q.mesh.removeFromParent?.();q.v.pause();q.v.removeAttribute('src');q.v.load();q.tex.dispose();if(q===cur){compareInput=null;cur=null;}
+      q.art=null;q.mesh.visible=false;q.mesh.removeFromParent?.();q.v.pause();q.v.removeAttribute('src');q.v.load();q.tex.dispose();if(q===cur){compareInput=null;pausedPlate=null;cur=null;}
     }
     if(now>=nextSight||sightRoom!==inside){
       nextSight=now+65;sightRoom=inside;
