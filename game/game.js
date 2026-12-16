@@ -230,7 +230,7 @@ window.JLGame = function (o) {
   const guitarCenter=[20.8,0];
   galleryPlinth(guitarCenter,'GUITAR.EXE');
   const boardCenter=[-9.5,-14];
-  galleryPlinth(boardCenter,'SKATE.EXE');
+  const boardPlinth=galleryPlinth(boardCenter,'SKATE.EXE');
   // A quarter circle tangent to the floor and the wall. No cap or grind edge.
   const coveRadius=1.65,bankStart=HX-coveRadius,coveHalf=2.08,coveLane=coveHalf-.27;
   const clamp01=x=>Math.max(0,Math.min(1,x));
@@ -1253,7 +1253,7 @@ window.JLGame = function (o) {
   const comparisons={pizza:[0,Infinity],lambo:[0,Infinity],unitel:[0,Infinity],
     neckday:[0,394/30],snowdubai:[0,592/30],
     toycar:[0,Infinity],oppo:[0,Infinity],msi:[0,Infinity],treadmill:[0,Infinity],
-    antalya:[0,393/25]};
+    antalya:[0,393/25],jelly:[0,Infinity],basket:[0,Infinity]};
   const canCompare=s=>{
     if(!s?.paired||!s.art||!s.mesh.visible)return false;
     const [from,to]=comparisons[s.art.w.k],t=s.v.currentTime;
@@ -3698,7 +3698,7 @@ window.JLGame = function (o) {
     const ring=new T.Mesh(new T.RingGeometry(.44,.48,48),new T.MeshBasicMaterial({color:LIME,side:T.DoubleSide,transparent:true,depthWrite:false}));
     ring.rotation.x=-Math.PI/2;ring.position.set(loc[0],.812,loc[1]);sc.add(ring);
     g.position.set(loc[0],0,loc[1]);
-    PUSH.push({g,item,ring,glow,bx:loc[0],by:0,bz:loc[1],ox:0,oy:0,oz:0,vx:0,vy:0,vz:0,sp:0});
+    PUSH.push({g,item,ring,glow,standParts:item==='board'?boardPlinth:null,bx:loc[0],by:0,bz:loc[1],ox:0,oy:0,oz:0,vx:0,vy:0,vz:0,sp:0});
   }
   const rack=()=>{
     stand.add(guitar);guitar.scale.setScalar(1.45);guitar.position.set(-.15,1.62,0);guitar.rotation.set(0,0,1.24);
@@ -4563,18 +4563,23 @@ const covered=(g,newer)=>{
   let hiY = 0;
 
   /* shared chat: log on the left, one button, a slim input bar at the bottom */
-  const clog = document.createElement('div'); Object.assign(clog.style, { position: 'absolute', left: '10px', top: 'calc(52px + env(safe-area-inset-top))', width: '64%', zIndex: 3, pointerEvents: 'none', font: '700 11px/1.25 Archivo,sans-serif', color: '#fff', textShadow: '0 0 3px #10110E,0 1px 0 #10110E,1px 0 0 #10110E' }); if(!DESK)clog.style.marginTop='31px'; box.appendChild(clog); clogTop = () => { const t = fsOn ? 'calc(10px + env(safe-area-inset-top))' : 'calc(52px + env(safe-area-inset-top))'; if (!DESK) clog.style.top = t; hud.style.top = t; hud.style.right = fsOn ? 'calc(52px + env(safe-area-inset-right))' : 'calc(10px + env(safe-area-inset-right))'; };
+  const clog = document.createElement('div'); Object.assign(clog.style, { position: 'absolute', left: '10px', top: 'calc(52px + env(safe-area-inset-top))', width: '64%', zIndex: 3, pointerEvents: 'none', font: '700 11px/1.25 Archivo,sans-serif', color: '#fff', textShadow:'0 1px 2px rgba(0,0,80,.6)' }); if(!DESK)clog.style.marginTop='31px'; box.appendChild(clog); clogTop = () => { const t = fsOn ? 'calc(10px + env(safe-area-inset-top))' : 'calc(52px + env(safe-area-inset-top))'; if (!DESK) clog.style.top = t; hud.style.top = t; hud.style.right = fsOn ? 'calc(52px + env(safe-area-inset-right))' : 'calc(10px + env(safe-area-inset-right))'; };
   let tyEl = null, tyT = 0; const typing = on => { clearInterval(tyT); if (tyEl) { tyEl.remove(); tyEl = null; } if (NPC && NPC.bub._ty) { NPC.bub.visible = false; NPC.bub._ty = false; } if (!on) return;
     tyEl = document.createElement('div'); tyEl.style.cssText = 'margin-top:3px;opacity:.85;font-style:italic'; const b = document.createElement('b'); b.style.color = '#5CFF3B'; b.textContent = 'JILROCK.EXE'; const sp = document.createElement('span'); tyEl.append(b, sp); clog.appendChild(tyEl); let k = 0; const tick = () => { k = (k + 1) % 4; sp.textContent = ' is typing' + '.'.repeat(k); if (NPC) { NPC.bub.say('.'.repeat(k || 1)); NPC.bub._ty = true; NPC.bub.until = performance.now() + 9e9; } }; tick(); tyT = setInterval(tick, 420); setTimeout(() => { if (tyEl && tyEl.isConnected) typing(0); }, 15000); };
   const HIST = [], hrow = h => { const d = document.createElement('div'), b = document.createElement('b'); b.textContent = h[0] + ': '; b.style.color = h[1]; d.appendChild(b); d.appendChild(document.createTextNode(h[2])); d.style.marginTop = '3px'; chist.appendChild(d); chist.scrollTop = 1e6; };
   const line = (nick, col, txt) => { mark('chat message'); HIST.push([nick, col, txt]); if (HIST.length > 60) HIST.shift(); if (chatOn) { hrow(HIST[HIST.length - 1]); chist.style.display = 'block'; cbarPos(); } const d = document.createElement('div'), b = document.createElement('b'); b.textContent = nick + ': '; b.style.color = col; d.appendChild(b); d.appendChild(document.createTextNode(txt)); d.style.cssText = 'margin-top:2px;transition:opacity .6s'; clog.appendChild(d);  while (clog.children.length > 4) clog.firstChild.remove(); setTimeout(() => { d.style.opacity = 0; setTimeout(() => {d.remove();}, 700); }, 10000); };
   const cbtn = document.createElement('button'); cbtn.textContent = 'say something...'; cbtn.hidden = true; Object.assign(cbtn.style, { position: 'absolute', left: 'calc(12px + env(safe-area-inset-left))', bottom: 'calc(20px + env(safe-area-inset-bottom))', width: '46%', maxWidth: '210px', height: '32px', border: '1.5px solid rgba(238,238,228,.55)', background: 'rgba(16,17,14,.28)', color: 'rgba(255,255,255,.8)', font: '700 12px Archivo,sans-serif', textAlign: 'left', padding: '0 14px', zIndex: 4, touchAction: 'manipulation' }); box.appendChild(cbtn);
   let chatOn = false, myNick = '', toNpc = false;
-  const cbar = document.createElement('div'); Object.assign(cbar.style, { position: 'absolute', left: '8px', right: '8px', top: 'calc(52px + env(safe-area-inset-top))', zIndex: 27, display: 'none', alignItems: 'center', height: '40px', boxSizing: 'border-box', padding: '0 4px 0 14px', border: '1.5px solid rgba(238,238,228,.7)', background: 'rgba(16,17,14,.55)' });
-  cbar.innerHTML = '<style>.ci::placeholder{color:rgba(255,255,255,.6)}</style><input class="ci" maxlength="120" placeholder="say something..." autocomplete="off" enterkeyhint="send" style="flex:1;min-width:0;height:36px;padding:0;border:0;outline:0;background:transparent;color:#fff;font:700 16px Archivo,sans-serif;-webkit-user-select:text;user-select:text"><button class="cx" aria-label="Close" style="flex:none;width:44px;height:32px;margin-right:5px;border:1.5px solid rgba(238,238,228,.6);background:transparent;color:#fff;font:900 18px Archivo,sans-serif;padding:0">×</button><button class="cs" aria-label="Send" style="flex:none;width:60px;height:32px;border:0;background:#C8FF16;color:#10110E;font:900 18px Archivo,sans-serif;padding:0">↑</button>'; box.appendChild(cbar);
+  const cbar = document.createElement('div'); Object.assign(cbar.style, { position: 'absolute', left: '8px', right: '8px', top: 'calc(52px + env(safe-area-inset-top))', zIndex: 27, display: 'none', alignItems: 'center', gap:'4px', height: '38px', boxSizing: 'border-box', padding: '0 3px 0 8px', border: '1.5px solid rgba(238,238,228,.7)', background: 'rgba(16,17,14,.55)' });
+  cbar.innerHTML = '<style>.ci::placeholder{color:rgba(255,255,255,.72);font-size:12px}</style><input class="ci" maxlength="120" placeholder="say something..." autocomplete="off" enterkeyhint="send" style="flex:1;min-width:0;height:36px;padding:0;border:0;outline:0;background:transparent;color:#fff;font:700 16px Archivo,sans-serif;-webkit-user-select:text;user-select:text"><button class="cx" aria-label="Close" style="flex:none;border:1.5px solid rgba(238,238,228,.6);background:transparent;color:#fff;font:900 18px Archivo,sans-serif;padding:0">×</button><button class="cs" aria-label="Send" style="flex:none;border:0;background:#C8FF16;color:#10110E;font:900 18px Archivo,sans-serif;padding:0">↑</button>'; box.appendChild(cbar);
   const ci = cbar.querySelector('.ci');
-  const chist = document.createElement('div'); Object.assign(chist.style, { position: 'absolute', left: '8px', right: '8px', zIndex: 27, display: 'none', boxSizing: 'border-box', overflowY: 'auto', WebkitOverflowScrolling: 'touch', touchAction: 'pan-y', overscrollBehavior: 'contain', padding: '8px 14px', border: '1.5px solid rgba(238,238,228,.4)', background: 'rgba(16,17,14,.55)', color: '#fff', font: '700 13px/1.35 Archivo,sans-serif', wordBreak: 'break-word' }); box.appendChild(chist); on(chist, 'mousedown', e => e.preventDefault());
-  if (DESK) { Object.assign(cbar.style, { left: '50%', right: 'auto', transform: 'translateX(-50%)', width: 'min(560px, 70%)' }); Object.assign(chist.style, { left: '12px', right: 'auto', top: 'auto', bottom: '62px', width: 'min(460px, 34%)', maxHeight: '300px', padding: '6px 10px' }); Object.assign(cbtn.style, { left: '50%', transform: 'translateX(-50%)', textAlign: 'center', width: '230px' }); Object.assign(clog.style, { top: 'auto', bottom: '62px', left: '14px', width: 'min(460px, 60%)', font: '700 13px/1.3 Archivo,sans-serif' }); cbtn.textContent = 'press ENTER to chat'; cbtn.style.maxWidth = '230px'; }
+  const chist = document.createElement('div'); Object.assign(chist.style, { position: 'absolute', left: '8px', right: '8px', zIndex: 27, display: 'none', boxSizing: 'border-box', overflowY: 'auto', WebkitOverflowScrolling: 'touch', touchAction: 'pan-y', overscrollBehavior: 'contain', padding:'0 0 3px',color:'#fff',font:clog.style.font,textShadow:clog.style.textShadow,scrollbarWidth:'none', wordBreak: 'break-word' }); box.appendChild(chist); on(chist, 'mousedown', e => e.preventDefault());
+  if (DESK) { Object.assign(cbar.style, { left: '50%', right: 'auto', transform: 'translateX(-50%)', width: 'min(368px, 74%)',height:'32px' }); Object.assign(chist.style, { left: '12px', right: 'auto', top: 'auto', bottom: '62px', width: 'min(316px, 34%)', maxHeight: '106px' }); Object.assign(cbtn.style, { left: '50%', transform: 'translateX(-50%)', textAlign: 'center', width: '230px' }); Object.assign(clog.style, { top: 'auto', bottom: '62px', left: '14px', width: 'min(316px, 46%)' }); cbtn.textContent = 'press ENTER to chat'; cbtn.style.maxWidth = '230px'; }
+  if(DESK)Object.assign(ci.style,{height:'26px',fontSize:'12px'});
+  else{
+    cbar.style.maxWidth=chist.style.maxWidth='340px';
+    ci.style.height='32px'; // Keep the native iOS input size to avoid focus zoom.
+  }
   // Both conversations use the original game feed and bottom input.
   const answerStatus=document.createElement('div');
   answerStatus.setAttribute('role','status');
@@ -4590,7 +4595,16 @@ const covered=(g,newer)=>{
     if(chist.style.display!=='none'){
       const gap=Math.max(6,answerStatus.offsetHeight+3);
       const h=Math.max(0,ct-gap-top-54);
-      chist.style.maxHeight=Math.min(DESK?300:108,h,Math.round((bottom-top)*(DESK?.55:.24)))+'px';
+      // Fit complete messages at the bottom. Older messages remain scrollable.
+      const cap=Math.min(DESK?106:76,h,Math.round((bottom-top)*(DESK?.25:.22)));
+      let fit=0;
+      const end=chist.lastElementChild?.getBoundingClientRect().bottom;
+      for(let row=chist.lastElementChild;row;row=row.previousElementSibling){
+        const next=Math.ceil(end-row.getBoundingClientRect().top)+4;
+        if(next>cap)break;
+        fit=next;
+      }
+      chist.style.maxHeight=(fit||cap)+'px';
       chist.style.bottom=(r.height-ct+gap)+'px';
       chist.scrollTop=chist.scrollHeight;
     }
@@ -4676,7 +4690,12 @@ const covered=(g,newer)=>{
     ci.placeholder=DESK?(chatLang?'JILROCK.EXE · Видно всем':'JILROCK.EXE · Public'):(chatLang?'JILROCK · Всем':'JILROCK · Public');
     cbarPos();
   }
-  rename.style.cssText='background:silver;color:black;border:2px outset white;padding:4px';
+  rename.style.cssText='background:silver;color:black;border:2px outset white;padding:2px;font:700 11px Archivo,sans-serif';
+  for(const b of cbar.querySelectorAll('button')){
+    Object.assign(b.style,{boxSizing:'border-box',flex:'none',display:'grid',placeItems:'center',
+      padding:'0',margin:'0',width:DESK?'40px':'42px',height:DESK?'24px':'30px',
+      lineHeight:'1',fontSize:b===rename?'11px':'15px'});
+  }
   const sendChat=()=>{
     if(questionPending){
       answerStatus.textContent=chatLang?'Дождись ответа и отправь ещё раз':'Wait for the reply, then send again';
@@ -4705,7 +4724,7 @@ const covered=(g,newer)=>{
   const tokOf = () => { let t = ''; try { t = localStorage.getItem('jl-tok') || ''; if (!t) { t = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('jl-tok', t); } } catch (e) { t = tokOf.t || (tokOf.t = 'x' + Math.random().toString(36).slice(2) + Date.now().toString(36)); } return t; };
   const raw = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }, fmt = ms => { const s2 = ms / 1000, m = Math.floor(s2 / 60); return String(m).padStart(2, '0') + ':' + (s2 - m * 60).toFixed(1).padStart(4, '0'); };
   let RN = null, LB = [], GH = [], myBest = 0, FN = 0, fmask = 0; try { myBest = +localStorage.getItem('jl-best:v2:'+routeId) || 0; fmask = +localStorage.getItem('jl-files') || 0; } catch (e) {}
-  const hud = document.createElement('div'); Object.assign(hud.style, { position: 'absolute', right: 'calc(10px + env(safe-area-inset-right))', top: 'calc(52px + env(safe-area-inset-top))', zIndex: 3, pointerEvents: 'none', textAlign: 'right', font: "700 11px/1.4 'JetBrains Mono',monospace", color: '#fff', textShadow: '0 0 3px #10110E,0 1px 0 #10110E,1px 0 0 #10110E' }); hud.innerHTML = '<b style="color:#C8FF16;font-size:14px"></b><div></div><div style="font-size:10px;opacity:.85"></div>'; box.appendChild(hud);
+  const hud = document.createElement('div'); Object.assign(hud.style, { position: 'absolute', right: 'calc(10px + env(safe-area-inset-right))', top: 'calc(52px + env(safe-area-inset-top))', zIndex: 3, pointerEvents: 'none', textAlign: 'right', font: "700 11px/1.4 'JetBrains Mono',monospace", color: '#fff', textShadow:'0 1px 2px rgba(0,0,80,.6)' }); hud.innerHTML = '<b style="color:#C8FF16;font-size:14px"></b><div></div><div style="font-size:10px;opacity:.85"></div>'; box.appendChild(hud);
   // Keep the online counter in its original slot, even off the course.
   const hudT=hud.firstChild,hudS=hud.children[1],hudO=hud.lastChild;
   const hudDraw=()=>{
@@ -5971,6 +5990,7 @@ const covered=(g,newer)=>{
         clear=f<-.04||f>1||Math.hypot(px-dx*f,pz-dz*f)>1.55;
       }
       prop.g.visible=clear;
+      if(prop.item==='board')prop.ring.visible=prop.glow.visible=clear&&gear!=='board';
       for(const m of prop.standParts)m.visible=clear;
     }
     positionPrompt(dt);
