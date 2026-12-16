@@ -1128,7 +1128,7 @@ window.JLGame = function (o) {
     demo.onerror=()=>{const fallback=alternate(o.base+'instant.jpg');demo.onerror=null;if(alive&&fallback)demo.src=fallback;};
     paintPrint();demo.src=o.base+'instant.jpg';
     // Only the client that took the portrait sees that image printed here.
-    feedBoothPhoto=img=>{localPrint=true;paintPrint(img);};
+    feedBoothPhoto=img=>{localPrint=true;paintPrint(img);shutterAt=photoClock();};
     const paperGeo=new T.PlaneGeometry(1.13,1.199,1,16),points=paperGeo.attributes.position;
     const curl=new T.Mesh(paperGeo,new T.MeshBasicMaterial({map:photo,side:T.DoubleSide}));
     curl.rotation.y=Math.PI;curl.position.set(.784,.633,-.842);
@@ -1171,18 +1171,13 @@ window.JLGame = function (o) {
       outline.visible=!!cut;
       obj.visible=lensGroup.visible=!cut;
       curl.visible=!cut&&lastFeed>.005;
-      if(!portraits.at&&!shutterAt)return;
-      const now=photoClock();
-      if(portraits.at)shutterAt=portraits.at;
-      const ms=now-shutterAt,aborted=!portraits.at&&ms<1600;
-      const phase=ms%850,opening=aborted?0:ease((ms+1500)/550)*(1-ease((ms-1790)/430));
-      const pulse=ms>=0&&ms<1820&&!aborted?1-ease(phase/120):0;
-      lensGroup.position.z=-opening*(.13-.04*pulse);
-      flashPane.material.color.setScalar(1+pulse*3);
-      const k=aborted?1:ms<0?1-ease((ms+1950)/560):ease((ms-1730)/965);
-      if(Math.abs(k-lastFeed)>.001||(k!==lastFeed&&(k===0||k===1))){feed(k);lastFeed=k;}
+      if(!shutterAt)return;
+      const ms=photoClock()-shutterAt,k=ease(ms/820);
+      lensGroup.position.z=-.09*(1-k);
+      flashPane.material.color.setScalar(1+3*(1-ease(ms/120)));
+      if(k!==lastFeed){feed(k);lastFeed=k;}
       printStatus(k>=1?0:1+Math.floor(k*9));
-      if(!portraits.at&&(aborted||ms>=2700))shutterAt=0;
+      if(k>=1)shutterAt=0;
     };
     const X=studioX,Z=studioZ;
     COL.push([X-2.04,X+2.04,Z-.724,Z+.91,3.525],
@@ -5015,23 +5010,25 @@ const covered=(g,newer)=>{
   });
   // Three frames from the live WebGL canvas. Nothing is sent to the server.
   let burst=null,photoOpen=false;
-  // The booth is part of the gallery. A separate camera layer excludes
-  // passers-by, chat, helpers and nametags from other people's keepsakes.
-  const portraits={people:[],at:0},portraitCam=new T.PerspectiveCamera(30,1,1.3,70);
+  // One live lens in the booth. The shutter is local to each visitor.
+  const portraits={people:[]},portraitCam=new T.PerspectiveCamera(30,1,.1,70);
   let portraitData=null,portraitLoad=null,posing=false,boothPending=false;
-  let boothWait=0,photoTarget=null;
+  let boothWait=0,photoTarget=null,shootPending=false;
   const portraitAspect=1.18,photoClock=()=>Date.now()+(LV?skew:0);
   boothMesh.userData.noOcl=1;
   const photoStage=document.createElement('div');
   photoStage.style.cssText='display:none;position:absolute;inset:0;z-index:32;overflow:hidden;font:bold 14px Tahoma,Arial;color:#10110e;touch-action:none;user-select:none';
-  photoStage.innerHTML='<div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 2px black,0 0 0 7px #cdcdc4,0 0 0 9px #111,0 0 0 200vw #111130"><div style="position:absolute;bottom:100%;left:-7px;right:-7px;height:32px;margin-bottom:5px;background:navy;border:4px solid #cdcdc4;outline:2px solid #111;color:white;display:flex;align-items:center;box-sizing:border-box;padding-left:5px">▣ PHOTO.EXE<span style="font:bold 12px monospace;color:#c8ff16;margin-left:auto"></span><button type="button" aria-label="Leave booth" style="margin-left:8px;width:34px;height:24px">×</button></div><div style="position:absolute;top:100%;left:-7px;right:-7px;margin-top:4px;background:#cdcdc4;outline:2px solid #111;display:flex;padding:6px;gap:6px"><button type="button" style="flex:1;height:40px"></button><button type="button" style="flex:1;height:40px;background:#c8ff16"></button></div><strong style="position:absolute;top:10px;left:10px;display:none;background:#c8ff16;padding:3px 10px;box-shadow:2px 2px black;font:bold 22px monospace"></strong></div>';
+  photoStage.innerHTML='<div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 2px black,0 0 0 7px #cdcdc4,0 0 0 9px #111,0 0 0 200vw #111130"><div style="position:absolute;bottom:100%;left:-7px;right:-7px;height:32px;margin-bottom:5px;background:navy;border:4px solid #cdcdc4;outline:2px solid #111;color:white;display:flex;align-items:center;box-sizing:border-box;padding-left:5px">▣ PHOTO.EXE<span style="font:bold 12px monospace;color:#c8ff16;margin-left:auto"></span><button type="button" aria-label="Leave booth" style="margin-left:8px;width:34px;height:24px">×</button></div><div style="position:absolute;top:100%;left:-7px;right:-7px;margin-top:4px;background:#cdcdc4;outline:2px solid #111;display:flex;padding:6px;gap:6px"><button type="button" style="flex:1;height:40px"></button><button type="button" style="flex:1;height:40px;background:#c8ff16"></button></div><canvas style="display:block;width:100%;height:100%;pointer-events:none"></canvas></div>';
   photoStage.className='jl-studio';
   const photoStyle=document.createElement('style');
   photoStyle.textContent='.jl-posing > :not(canvas):not(.jl-studio){visibility:hidden!important}.jl-posing>.jl-studio{visibility:visible!important}';
   box.append(photoStage,photoStyle);
-  const aperture=photoStage.firstChild,photoCount=aperture.querySelector('span'),second=aperture.querySelector('strong');
+  const aperture=photoStage.firstChild,photoCount=aperture.querySelector('span'),names=aperture.querySelector('canvas');
   const [photoExit,photoPose,photoTake]=aperture.querySelectorAll('button');
-  for(const b of [photoExit,photoPose,photoTake]){
+  const photoDance=photoPose.cloneNode();
+  photoDance.textContent=DESK?'[F] DANCE':'DANCE';
+  photoPose.after(photoDance);
+  for(const b of [photoExit,photoPose,photoDance,photoTake]){
     b.style.cssText+=';color:#10110e;font:bold 13px Tahoma,Arial;padding:0;cursor:pointer;touch-action:manipulation;border:2px outset white;border-radius:0';
     if(b!==photoTake)b.style.background='#d3d3cb';
   }
@@ -5044,13 +5041,12 @@ const covered=(g,newer)=>{
     return portraitLoad;
   }
   function studioRequest(op){
-    if(LV){raw({t:'booth',op});return;}
+    if(LV){raw({t:'booth',op,live:true});return;}
     const [a]=portraits.people;
     if(op==='leave')return syncPortrait({people:[],at:0});
-    if(op==='enter')return syncPortrait({people:[{id:'solo',pose:0}],at:0});
+    if(op==='enter')return syncPortrait({people:[{id:'solo',pose:0,live:true}],at:0});
     if(!a||burst)return;
-    if(op==='pose')a.pose=(a.pose+1)%6;
-    if(op==='shoot')syncPortrait({people:[{id:a.id,pose:a.pose}],at:photoClock()+3000});
+    if(op==='pose'){a.pose=a.live?0:(a.pose+1)%6;a.live=false;}
   }
   async function enterStudio(){
     if(boothPending||posing||seat||pendingSeat||falling||air||chatOn||RN||gear||photoOpen||burst||!ready)return;
@@ -5066,7 +5062,7 @@ const covered=(g,newer)=>{
   function stopPortrait(){
     clearTimeout(boothWait);boothPending=false;
     if(!posing)return;
-    posing=false;box.classList.remove('jl-posing');photoStage.style.display='none';resetInput();
+    posing=false;shootPending=false;stopDance();box.classList.remove('jl-posing');photoStage.style.display='none';resetInput();
     if(!photoOpen&&burst?.kind==='studio'){burst=null;}
     me.position.set(me.position.x,0,studioZ-2.22);me.rotation.y=0;vx=vz=spd=jvy=0;
     if(LV)sendPose(true);
@@ -5078,11 +5074,7 @@ const covered=(g,newer)=>{
   }
   function syncPortrait(m){
     const self=m.people.some(a=>a.id===photoID());
-    // The other clients leave as soon as their third exposure finishes.
-    // Keep the roster at shutter time if this screen is a frame behind.
-    const shutter=posing&&self&&burst?.kind==='studio'&&portraits.at&&photoClock()>=portraits.at+1640;
-    if(shutter&&!burst.cast)burst.cast=portraits.people.slice();
-    portraits.people=m.people;portraits.at=m.at;
+    portraits.people=m.people;
     if(m.people.length)loadPortraits();
     if(!self){if(posing)stopPortrait();return;}
     if(!posing){
@@ -5091,70 +5083,73 @@ const covered=(g,newer)=>{
       box.classList.add('jl-posing');photoStage.style.display='block';resetInput();vx=vz=spd=0;
       if(locked)document.exitPointerLock();
     }
-    if(m.at&&!burst&&!photoOpen&&photoClock()<m.at+1500){
-      burst={kind:'studio',frames:[],next:m.at,date:new Date(m.at)};
-    }
   }
   photoExit.onclick=leaveStudio;
-  photoPose.onclick=()=>{if(posing&&!burst)studioRequest('pose');};
-  photoTake.onclick=()=>{if(posing&&!burst)studioRequest('shoot');};
-  const boneMap=new WeakMap(),photoRot=new T.Quaternion(),photoShift=new T.Vector3();
-  function portraitTick(frame){
-    if(!portraitData||!portraits.people.length)return;
-    const age=photoClock()-portraits.at;
-    const group=posing&&burst?.cast||portraits.people;
+  photoPose.onclick=()=>{if(posing&&!burst){stopDance();studioRequest('pose');}};
+  photoDance.onclick=()=>{if(posing&&!burst)startDance();};
+  photoTake.onclick=()=>{if(posing&&!burst)shootPending=true;};
+  const boneMap=new WeakMap();
+  const shotW=1062,shotH=900;
+  names.width=shotW;names.height=shotH;
+  const markX=studioX+.09,markZ=studioZ-2.22;
+  function portraitTick(){
+    const group=portraits.people;
     for(let i=0;i<group.length;i++){
       const a=group[i],self=a.id===photoID(),other=self?null:OTH.get(a.id);
       if(self&&!posing||!self&&!other)continue;
-      const actor=self?me:other.grp,root=(self?mixer:other.mx).getRoot();
-      actor.position.set(studioX+.09+(i-(group.length-1)/2)*.785,0,studioZ-2.22);
+      const actor=self?me:other.grp;
+      actor.position.set(markX+(i-(group.length-1)/2)*.86,0,markZ);
       actor.rotation.y=0;actor.visible=true;
+      // Keep the normal mixer running until this visitor explicitly picks a pose.
+      if(a.live||!portraitData||(self?dance:other.dn)>=0)continue;
+      const root=(self?mixer:other.mx).getRoot();
       let bones=boneMap.get(root);
       if(!bones){bones=portraitData.keys.map(n=>root.getObjectByName(n));boneMap.set(root,bones);}
-      const t=frame??(portraits.at?Math.min(2,Math.max(0,(age-165)/850)):0),step=Math.floor(t);
-      const A=portraitData.poses[(a.pose+step)%6],B=portraitData.poses[(a.pose+step+1)%6],w=smooth(Math.min(1,(t-step)*2.1));
-      bones[0].position.fromArray(A).lerp(photoShift.fromArray(B),w);
-      for(let b=1;b<bones.length;b++)bones[b].quaternion.fromArray(A,b*4-1).normalize().slerp(photoRot.fromArray(B,b*4-1).normalize(),w);
+      const pose=portraitData.poses[a.pose];
+      bones[0].position.fromArray(pose);
+      for(let b=1;b<bones.length;b++)bones[b].quaternion.fromArray(pose,b*4-1).normalize();
     }
   }
-  // Three lens positions in the live gallery. Only the booth render uses them.
-  // [group centre x,z, view heading, lens distance, camera y, aim y, height]
-  const shotW=1062,shotH=900;
-  const photoSpots=[
-    [-3.59,14.78,2.705,2.82,0.875,1.15,3.1],
-    [12,14.89,0.2,3.06,1.34,1.17,3.02],
-    [0,12.75,0,2.85,1.89,1.25,3.13]
-  ];
-  function drawPortrait(people,index,scale,aspect){
-    const [x,z,yaw,d,cy,ay,height]=photoSpots[index],sn=Math.sin(yaw),cs=Math.cos(yaw);
+  let lastLabels='';
+  function labelPortrait(people){
+    const list=people.map(({id})=>id===photoID()?me._nick||myNick||'GUEST':OTH.get(id)?.nick||'');
+    const key=JSON.stringify(list);
+    if(key===lastLabels)return;
+    lastLabels=key;
+    const c=names.getContext('2d');
+    c.clearRect(0,0,shotW,shotH);
+    c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';
+    c.fillStyle='#fff';c.strokeStyle='#10110e';c.lineWidth=8;
+    const step=shotH*.86/portraitHeight(list.length);
+    list.forEach((name,i)=>{
+      const x=shotW/2+(i-(list.length-1)/2)*step;
+      const width=list.length===1?shotW-70:step-17;
+      c.font='900 44px Arial,sans-serif';
+      c.strokeText(name,x,65,width);c.fillText(name,x,65,width);
+    });
+  }
+  const portraitHeight=n=>n===3?2.92:2.78;
+  function drawPortrait(people,scale,aspect){
+    const d=studioZ-.45-markZ;
     portraitCam.aspect=aspect;
-    portraitCam.fov=2*Math.atan(height*scale/(2*Math.hypot(d,cy-ay)))*180/Math.PI;
-    portraitCam.position.set(x-sn*d,cy,z-cs*d);
-    portraitCam.lookAt(x,ay,z);portraitCam.updateProjectionMatrix();
-    // Move only the rendered subjects, never their network or physics positions.
-    const hidden=[],cast=[],solid=[];
+    portraitCam.fov=2*Math.atan(portraitHeight(people.length)*scale/(2*d))*180/Math.PI;
+    portraitCam.position.set(markX,1.052,markZ+d);
+    portraitCam.lookAt(markX,1.052,markZ);portraitCam.updateProjectionMatrix();
+    const hidden=[],solid=[];
     const hide=m=>{if(m?.visible){hidden.push(m);m.visible=false;}};
     try{
-      hide(NPC?.grp);hide(snow);GL.m.forEach(hide);
+      hide(boothMesh);hide(NPC?.grp);GL.m.forEach(hide);
       OTH.forEach((p,id)=>{if(!people.some(a=>a.id===id))hide(p.grp);});
-      for(let i=0;i<people.length;i++){
-        const id=people[i].id,actor=id===photoID()?me:OTH.get(id)?.grp;
-        if(!actor)continue;
-        cast.push([actor,actor.position.x,actor.position.y,actor.position.z,actor.rotation.y]);
-        const offset=(i-(people.length-1)/2)*.785;
-        actor.position.set(x+cs*offset,0,z-sn*offset);actor.rotation.y=yaw+Math.PI;
-        actor.traverse(m=>{if(m.isSprite||m.userData.jlJoint)hide(m);});
+      for(const {id} of people){
+        const actor=id===photoID()?me:OTH.get(id)?.grp;
+        actor?.traverse(m=>{if(m.isSprite||m.userData.jlJoint)hide(m);});
       }
-      // The walking camera may have made architecture transparent behind the booth.
       if(!wireOn)WG.forEach(g=>g.m.forEach(m=>{
         const mt=m.material;
         for(const q of Array.isArray(mt)?mt:[mt])if(q?.wireframe){solid.push(q);q.wireframe=false;}
       }));
       rd.render(sc,portraitCam);
     }finally{
-      for(const [actor,ax,ay,az,rot] of cast){
-        actor.position.set(ax,ay,az);actor.rotation.y=rot;actor.updateMatrixWorld(true);
-      }
       for(const m of hidden)m.visible=true;
       for(const q of solid)q.wireframe=true;
     }
@@ -5163,18 +5158,13 @@ const covered=(g,newer)=>{
     const w=cv.clientWidth,h=cv.clientHeight,crop=Math.min((w-38)/portraitAspect,h-144,530);
     const cssW=Math.round(crop*portraitAspect)+'px',cssH=Math.round(crop)+'px';
     if(aperture.style.width!==cssW||aperture.style.height!==cssH){aperture.style.width=cssW;aperture.style.height=cssH;}
-    const people=burst?.cast||portraits.people;
-    drawPortrait(people,Math.min(2,burst?.frames.length||0),h/crop,w/h);
-    const frame=burst?.frames.length||0,sec=burst?Math.max(0,Math.ceil((burst.next-photoClock())/1000)):0;
-    const count=burst?'SHOT '+Math.min(3,frame+1)+'/3':people.length+'/3';
+    const people=portraits.people;
+    labelPortrait(people);
+    drawPortrait(people,h/crop,w/h);
+    const count='● LIVE';
     if(photoCount.textContent!==count)photoCount.textContent=count;
-    const stamp=burst&&frame===0&&sec?String(sec):'';
-    if(second.textContent!==stamp){second.textContent=stamp;second.style.display=stamp?'block':'none';}
-    if(photoTake.disabled!==!!burst){
-      photoPose.disabled=photoTake.disabled=!!burst;
-      photoTake.textContent=burst?'HOLD STILL':takeName();
-    }
-    if(burst&&!photoOpen&&photoClock()>=burst.next){
+    if(shootPending&&!photoOpen){
+      shootPending=false;
       const W=shotW,H=shotH;
       if(!photoTarget){
         const Target=rd.capabilities.isWebGL2&&!WEAK&&T.WebGLMultisampleRenderTarget||T.WebGLRenderTarget;
@@ -5182,28 +5172,28 @@ const covered=(g,newer)=>{
         if(photoTarget.isWebGLMultisampleRenderTarget)photoTarget.samples=Math.min(4,rd.capabilities.maxSamples||4);
         photoTarget.texture.generateMipmaps=false;
       }
-      portraitTick(frame);
+
       const pixels=new Uint8Array(W*H*4),pic=document.createElement('canvas');
       pic.width=W;pic.height=H;
       const c=pic.getContext('2d'),img=c.createImageData(W,H);
       const previous=rd.getRenderTarget();
       try{
-        rd.setRenderTarget(photoTarget);drawPortrait(people,frame,1,portraitAspect);
+        rd.setRenderTarget(photoTarget);drawPortrait(people,1,portraitAspect);
         rd.readRenderTargetPixels(photoTarget,0,0,W,H,pixels);
       }finally{rd.setRenderTarget(previous);}
       for(let i=0;i<H;i++)img.data.set(pixels.subarray(i*W*4,(i+1)*W*4),(H-1-i)*W*4);
       c.putImageData(img,0,0);
-      burst.frames.push(pic);burst.next+=850;
-      if(burst.frames.length===3){
-        feedBoothPhoto(burst.frames[0]);showPrint();leaveStudio();
-      }else aperture.animate?.([{background:'#fffe'},{background:'transparent'}],{duration:150});
+      c.drawImage(names,0,0);
+      burst={kind:'studio',date:new Date(),frames:[pic]};
+      feedBoothPhoto(pic);showPrint();
     }
   }
 
   const photoBox=document.createElement('div');
   photoBox.hidden=true;
   photoBox.style.cssText='position:absolute;inset:0;z-index:35;background:#0008;place-items:center;font:bold 14px Tahoma,Arial;color:#10110e';
-  photoBox.innerHTML='<div role="dialog" aria-label="Photo strip" style="width:min(520px,92%);padding:5px;background:silver;border:2px outset white;box-shadow:4px 4px #10110e"><div style="display:flex;align-items:center;justify-content:space-between;background:#000080;color:white;padding:3px 4px 3px 8px">PHOTO.EXE<button type="button" aria-label="Close photo">×</button></div><div class="jl-print" style="margin:6px auto;display:flex;justify-content:center;background:#333"></div><div style="display:flex;gap:4px"><button type="button">1</button><button type="button">2</button><button type="button">3</button><button type="button">ALL</button><button type="button" style="margin-left:auto">SAVE PNG</button></div></div>';
+  photoBox.innerHTML='<div role="dialog" aria-label="Photo" style="width:min(520px,92%);padding:5px;background:silver;border:2px outset white;box-shadow:4px 4px #10110e"><div style="display:flex;align-items:center;justify-content:space-between;background:#000080;color:white;padding:3px 4px 3px 8px">PHOTO.EXE<button type="button" aria-label="Close photo">×</button></div><div class="jl-print" style="margin:6px auto;display:flex;justify-content:center;background:#333"></div><div style="display:flex;gap:4px"><button type="button">1</button><button type="button">2</button><button type="button">3</button><button type="button">ALL</button><button type="button" style="margin-left:auto">SAVE PNG</button></div></div>';
+  photoBox.className='jl-studio';
   box.append(photoBox);
   const [closePhoto,...photoActions]=photoBox.querySelectorAll('button');
   for(const b of [closePhoto,...photoActions])b.style.cssText='min-width:32px;min-height:32px;padding:4px 7px;border:2px outset white;background:silver;color:black;font:bold 13px Tahoma,Arial;touch-action:manipulation';
@@ -5215,7 +5205,8 @@ const covered=(g,newer)=>{
     if(!ready||photoOpen||burst||chatOn||dcb||posing||boothPending||document.hidden)return;
     burst={frames:[],next:0,date:new Date()};
   }
-  function dismissPhoto(){
+  function dismissPhoto(retake=false){
+    if(posing&&retake!==true)leaveStudio();
     photoBox.hidden=true;photoBox.style.display='none';photoOpen=false;burst=null;
     print.replaceChildren();
   }
@@ -5280,22 +5271,18 @@ const covered=(g,newer)=>{
     burst={kind:'wall',date:stamp,frames:[card]};
     showPrint();
   }
-  function printStudio(n){
-    const all=n===3,frames=all?burst.frames:[burst.frames[n]];
-    const page=document.createElement('canvas'),border=38,gap=22,top=82,footer=143;
-    page.width=shotW+border*2;page.height=top+frames.length*(shotH+gap)-gap+footer;
+  function printStudio(){
+    const page=document.createElement('canvas'),border=38,top=82,footer=143;
+    page.width=shotW+border*2;page.height=top+shotH+footer;
     const c=page.getContext('2d'),ink='#10110e',lime='#c8ff16',end=page.width-border;
     const rect=(color,x,y,w,h)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
     rect('#f6f5ec',0,0,page.width,page.height);
     c.font='bold 33px monospace';c.textBaseline='middle';c.fillStyle=ink;
-    c.fillText('PHOTO.EXE   /   '+(all?'01–03':'0'+(n+1)),border,43);
+    c.fillText('PHOTO.EXE',border,43);
     const date=burst.date.toLocaleDateString('sv-SE');
     c.textAlign='right';c.fillText(date,end,43);
-    frames.forEach((frame,i)=>{
-      const y=top+i*(shotH+gap);
-      rect(ink,border-3,y-3,shotW+6,shotH+6);
-      c.drawImage(frame,border,y);
-    });
+    rect(ink,border-3,top-3,shotW+6,shotH+6);
+    c.drawImage(burst.frames[0],border,top);
     const y=page.height-footer;
     c.textAlign='left';c.font='900 96px Archivo,Arial,sans-serif';c.textBaseline='alphabetic';
     c.save();c.translate(border,y+104);c.scale(503/c.measureText('JILROCK').width,1);c.fillText('JILROCK',0,0);c.restore();
@@ -5306,19 +5293,22 @@ const covered=(g,newer)=>{
     c.font='bold 33px monospace';c.fillText('JILROCKPROD.COM',flag-330,y+83);
     page.style.cssText='display:block;flex:none;width:auto;height:auto;max-width:100%;max-height:calc(100% - 12px);object-fit:contain;box-shadow:2px 2px 0 #10110e66';
     const dlg=photoBox.firstChild;
-    dlg.style.width=all?'clamp(248px, calc((100dvh - 147px)*.383 + 32px), 430px)':'min(660px,94%,calc(100dvh - 108px))';
+    dlg.style.width='min(660px,94%,calc(100dvh - 140px),'+Math.max(140,cv.clientHeight-126)+'px)';
     dlg.style.maxWidth='calc(100% - 24px)';
-    print.style.cssText='margin:6px auto;display:flex;align-items:center;justify-content:center;background:#999990;box-shadow:inset 2px 2px #494941,1px 1px white;height:min(calc(100dvh - 146px),'+(all?'1040px':'680px, 96vw')+');min-height:100px';
-    if(!all){print.style.height='auto';print.style.padding='7px';page.style.width='100%';}
+    print.style.cssText='margin:6px auto;display:flex;justify-content:center;background:#999990;padding:6px;box-shadow:inset 2px 2px #494941,1px 1px white';
+    page.style.width='100%';
     print.replaceChildren(page);
     photoActions.forEach((b,i)=>{
-      b.style.display='';b.style.background=i===4?'#c8ff16':i===n?'#060960':'#d6d6cb';
-      b.style.color=i===n?'white':'#10110e';b.style.borderStyle=i===n?'inset':'outset';
+      b.style.display=i===4||i===0&&posing?'':'none';
+      b.style.background=i===4?'#c8ff16':'#d6d6cb';
+      b.style.color='#10110e';b.style.borderStyle='outset';
     });
+    photoActions[0].textContent='RETAKE';
   }
   const defaultPrintStyle=print.style.cssText;
   function printPhoto(n){
-    if(burst.kind==='studio')return printStudio(n);
+    if(burst.kind==='studio')return printStudio();
+    photoActions[0].textContent='1';
     print.style.cssText=defaultPrintStyle;
     photoBox.firstChild.style.width='min(520px,92%)';
     photoActions.forEach(b=>{b.style.color='black';b.style.borderStyle='outset';});
@@ -5344,6 +5334,7 @@ const covered=(g,newer)=>{
     });
   }
   photoActions.forEach((b,i)=>b.onclick=()=>{
+    if(i===0&&burst.kind==='studio'){dismissPhoto(true);return;}
     if(i<4){printPhoto(i);return}
     const a=document.createElement('a');a.download='JILROCK-'+burst.date.getTime()+'.png';
     a.href=print.firstChild.toDataURL('image/png');a.click();
@@ -5388,6 +5379,7 @@ const covered=(g,newer)=>{
       if(!e.repeat){
         if(e.key==='Escape')leaveStudio();
         else if(e.code==='KeyQ')photoPose.click();
+        else if(e.code==='KeyF')photoDance.click();
         else if(e.code==='KeyE'||e.code==='Space')photoTake.click();
       }
       return;
