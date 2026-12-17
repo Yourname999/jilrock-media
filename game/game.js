@@ -361,10 +361,7 @@ window.JLGame = function (o) {
   const INVIS = [], MOVE = [], WPAD = [6.5, -13]; let ROUTE_N = 0;
   const RS = { x: -10, y: .8, z: -18.3 };
   let skew=0;
-  const calendar=()=>{
-    const day=Math.floor((Date.now()+skew-Date.UTC(2026,11,12,20))/86400000);
-    return day<2?'ABC'[(day%3+3)%3]:'DAEHFBIGCJ'[(day-2)%10];
-  };
+  const calendar=()=>'A';
   let routeId=calendar(),nextRoute=routeId;
   const courseName=()=>routeMaps[routeId]?.name||({A:'Classic',B:'Switchback',C:'Sky Slalom'})[routeId];
   const BASE = [
@@ -376,7 +373,7 @@ window.JLGame = function (o) {
       [-10.8, 5.1, -20.5, 3.0, .55, 'ok'],
       [-8.0, 6.2, -20.2, 1.5, 1.5, 'move', ['y', 1.15, 1.05]],
       /* Act 2a: north wall sprint — beams, slider, blink, boost arch */
-      [-5.2, 7.4, -20.1, 2.8, 1.6, 'ok'],
+      [-5.2, 7.4, -20.1, 2.8, .55, 'ok'],
       [-2.0, 7.7, -20.1, 1.3, 1.3, 'move', ['z', 1.25, 1.0]],
       [1.0, 8.0, -20.1, 1.3, 1.3, 'blink'],
       [3.7, 8.1, -20.1, 1.5, 1.5, 'boost'],
@@ -4732,7 +4729,7 @@ const covered=(g,newer)=>{
   const clockTimer=setInterval(()=>{if(alive&&LV&&!document.hidden)raw({t:'clock',sent:Date.now()});},30000);
   const pendingRuns=new Map(),boards={};let wasStart=false,lastPose='',lastSent=0;
   const switchRoute=id=>{
-    if(id===routeId||!/^[A-J]$/.test(id))return;
+    if(id!=='A'||id===routeId)return;
     clearGh();buildCourse(id);dressLounge();LB=boards[id]||[];myBest=0;
     try{myBest=+localStorage.getItem('jl-best:v2:'+id)||0;}catch{}
     drawLb();hudDraw();
