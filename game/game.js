@@ -577,6 +577,9 @@ window.JLGame = function (o) {
         if (kind === 'inv') INVIS.push({ m, x, y, z });
       }
     });
+    // Only the individual blocker may change. The cached Lambert materials
+    // also belong to the static beams and to other platforms on the route.
+    for(const m of PLM.slice(starts[lists.indexOf(PLM)]))m.material=m.material.clone();
     markPlatforms(id,COURSE,staticP);
     batchGroup(staticP);active={staticP,dynamicP,members:lists.map((a,i)=>a.slice(starts[i]))};cache.set(id,active);
   };
@@ -5907,7 +5910,7 @@ const covered=(g,newer)=>{
     }
     if (!secIn && tgt.x<HX && dir.x>.01 && Math.abs(tgt.z-hallZ)<2) dd=Math.min(dd,(HX-.14-tgt.x)/dir.x);
     if (now - oclT > 90) { oclT = now;
-      { ray.far = dd; const hs = ray.intersectObjects(PLM); v3.set(me.position.x, me.position.y + .4, me.position.z); ray.set(v3, v3b.copy(tgt).addScaledVector(dir, dd).sub(v3).normalize()); const hs2 = ray.intersectObjects(PLM); OCC.forEach(m => { m._o = 0; }); hs.concat(hs2).forEach(h => { h.object._o = 1; OCC.add(h.object); }); OCC.forEach(m => { m.material.colorWrite = m.material.depthWrite = !m._o; if (!m._o) OCC.delete(m); }); }
+      { ray.far = dd; const hs = ray.intersectObjects(PLM); v3.set(me.position.x, me.position.y + .4, me.position.z); ray.set(v3, v3b.copy(tgt).addScaledVector(dir, dd).sub(v3).normalize()); const hs2 = ray.intersectObjects(PLM); OCC.forEach(m => { m._o = 0; }); hs.concat(hs2).forEach(h => { h.object._o = 1; OCC.add(h.object); }); OCC.forEach(m => { m.material.wireframe = wireOn || !!m._o; if (!m._o) OCC.delete(m); }); }
       { ray.set(tgt, dir); ray.far = dd; const h1 = ray.intersectObjects(OCL); ray.set(v3, v3b.copy(tgt).addScaledVector(dir, dd).sub(v3).normalize()); const h2 = ray.intersectObjects(OCL); WG.forEach(g => { g.o = 0; });
         for (const h of h1) { h.object._wg.o = 1; WG.add(h.object._wg); } for (const h of h2) { h.object._wg.o = 1; WG.add(h.object._wg); }
         WG.forEach(g => { if (g.on !== g.o) { g.on = g.o; mark('wall to wireframe'); for (const m of g.m) { const w = m.userData && m.userData.art ? !!g.o : (!!g.o || wireOn), mt = m.material; if (Array.isArray(mt)) mt.forEach(q => { q.wireframe = w; }); else mt.wireframe = w; } } if (!g.o) WG.delete(g); }); } }
