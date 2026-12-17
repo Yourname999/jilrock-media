@@ -198,8 +198,7 @@ window.JLPress = function (ctx) {
     const t=Date.now()*.001;
     for(const [i,g] of toys.entries()){
       const a=g.parent.position,d=Math.hypot(pos.x-a.x,pos.z-a.z);
-      g.parent.visible=d<24;
-      if(!g.parent.visible)continue;
+      if(d>=24)continue;
       const up=Math.min(1,Math.max(0,(1.52-d)*1.95))*Math.min(1,Math.max(0,(pos.y-.1)*1.9));
       g.position.y=1.96+.065*Math.sin(t*1.5+i)+up*1.95;
       g.rotation.y=Math.atan2(RX-a.x,RZ-a.z)+.33*Math.sin(t*.58+i)+up*.86;
@@ -211,14 +210,14 @@ window.JLPress = function (ctx) {
   const holds = (x, z) => x > R.x0 - 1.3 && x < R.x1 + .7 && z > R.z0 - .7 && z < R.z1 + .7;
   const fade = () => { const f = document.createElement('div'); f.style.cssText = 'position:absolute;inset:0;z-index:26;background:#10110E;pointer-events:none;transition:opacity .4s'; box.appendChild(f); requestAnimationFrame(() => requestAnimationFrame(() => { f.style.opacity = 0; })); setTimeout(() => f.remove(), 480); };
   build();
+  // The doorway is visible across the hall. Only video playback needs proximity.
+  buildEditions();
+  load();
   return window._jlPress = {ready:built,
     get inside() { return inside; },
     holds, near: () => null, label: () => '', act: () => null,
-    /* every frame: doors swing, and walking through one returns where the visitor goes ({x, z, r, yaw}) */
-    /* every frame: the room is built when the visitor comes near, and the door swings open by itself */
     tick: p => { const dd = Math.hypot(p.x - GD.x, p.z - GD.z); inside=p.x>R.x0&&holds(p.x,p.z);const near=dd<=6||inside;
-      if(near&&!failed&&!loading&&!man)load();
-      if(near&&!toys)buildEditions();if(toys)editionsTick(p);
+      editionsTick(p);
       const hide=!failed||!near;if(retry.hidden!==hide)retry.hidden=hide; return null; },
     debug: { R, GD, WORKS },
     dispose: () => { alive = false;controller.abort();retry.remove(); own.forEach(o => { if (o.parent) o.parent.remove(o); o.traverse && o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); }); mats.forEach(m => m.dispose()); texs.forEach(t => t.dispose()); }

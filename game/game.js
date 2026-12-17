@@ -4408,7 +4408,7 @@ window.JLGame = function (o) {
       if (m.t === 'you') { clearTimeout(hello);qFail=0;qLimit=6;skew=m.serverNow-Date.now();nextRoute=m.routeId;
         if(!RN&&me.position.y<.1)switchRoute(nextRoute);
         if(seat||pendingSeat)cancelSeat();seats=m.seats;if(m.booth)syncPortrait(m.booth);syncMusic(m.music);raw({t:'clock',sent:Date.now()});
-        if(/^GUEST_/.test(m.nick)){if(myNick)showNick();saveNick('');}else if(!m.admin)saveNick(m.nick);
+        if(/^GUEST_/.test(m.nick)){if(myNick&&!npill)showNick();saveNick('');}else if(!m.admin)saveNick(m.nick);else hideNick();
  if (m.npc) npcT = m.npc; if(m.tally)paintLog(m.tally);if (m.tags){WF.total=m.marks??m.tags.length;drawTags(m.tags);paintLog({marks:WF.total});} if (body) body.color.copy(tint(m)); if (m.lb&&m.routeId===routeId) { LB = m.lb; drawLb(); } if (me._tag) disposeLabel(me._tag); me._q = { nick: m.nick, cc: m.cc, st: m.st }; me._tag = label(nk(m), ncol(m)); me._admin = m.admin; me.add(me._tag); me._nick = m.nick; me._id = m.id; me._hue = m.hue; if (!me._bub) { me._bub = bubble(); me.add(me._bub); } m.all.forEach(addOther); qShow(''); setLive(true); syncGuitar(m.guitarOwner,resumeGuitar);resumeGuitar=false;onl();sendPose(true); }
       else if (m.t === 'n') { npcT=m; if(Math.hypot(me.position.x-m.x,me.position.z-m.z)>=9){replyUntil=0;if(chatOn&&toNpc)closeChat();} } else if (m.t === 'c') { if (m.npc) { if(m.replyTo===me._id){finishQuestion(m);replyUntil=performance.now()+60000;} typing(0); line('JILROCK.EXE', '#5CFF3B', m.m);
         if(m.stop&&!beforeTip&&cur?.paired&&cur.art?.w.k===m.work&&cur.mesh.visible&&Math.random()<.32){
@@ -4651,8 +4651,13 @@ const covered=(g,newer)=>{
     hideNick();nickRemaining=20000;nickAt=performance.now();
     npill=document.createElement('div');
     npill.style.cssText='position:absolute;left:50%;transform:translateX(-50%);z-index:26;background:silver;color:black;border:2px outset white;display:flex;align-items:center;gap:5px;padding:4px;font:13px Tahoma,Arial;max-width:94%';
-    npill.innerHTML='<span>Guest</span><input class="ni" placeholder="Enter name" maxlength="14" autocomplete="off" style="font:16px Arial;width:112px;height:28px;background:white;color:black;border:2px inset white;user-select:text;-webkit-user-select:text"><button>OK</button><button aria-label="Dismiss">×</button>';
-    box.appendChild(npill);const ni=npill.querySelector('input'),go=()=>{if(ni.value.trim())send({t:'rename',nick:ni.value.trim()});};
+    npill.innerHTML='<span>Name</span><input class="ni" placeholder="Enter name" maxlength="14" autocomplete="off" style="font:16px Arial;width:112px;height:28px;background:white;color:black;border:2px inset white;user-select:text;-webkit-user-select:text"><button>OK</button><button aria-label="Dismiss">×</button>';
+    box.appendChild(npill);const ni=npill.querySelector('input'),go=()=>{
+      const nick=ni.value.trim();
+      if(nick&&nick===myNick)return hideNick();
+      if(nick)send({t:'rename',nick});
+    };
+    ni.value=myNick;
     npill.querySelectorAll('button').forEach((b,i)=>{b.style.cssText='font:bold 14px Tahoma;color:black;background:silver;border:2px outset white;height:30px;min-width:30px';b.onclick=i?hideNick:go;});
     ni.onkeydown=e=>{if(e.key==='Enter')go();if(e.key==='Escape')hideNick();};
     ni.onfocus=()=>resetInput();
@@ -4666,7 +4671,7 @@ const covered=(g,newer)=>{
     if(!typing&&!hidden)nickRemaining-=Math.max(0,now-nickAt);
     nickAt=now;if(nickRemaining<=0)hideNick();
   };
-  const beginGuest=()=>{try{myNick=localStorage.getItem('jl-nick')||'';}catch{}if(o.net){if(!myNick)showNick();connect();}};
+  const beginGuest=()=>{try{myNick=localStorage.getItem('jl-nick')||'';}catch{}if(o.net){showNick();connect();}};
   const rename=document.createElement('button');rename.textContent='Name';rename.onclick=()=>{closeChat();showNick();};cbar.appendChild(rename);
   let chatLang=+(/^ru/i.test(o.lang||document.documentElement.lang||navigator.language));
   function refreshPrompt(){
@@ -5629,7 +5634,7 @@ const covered=(g,newer)=>{
   /* camera only collides with the outer walls; inner walls and props that hide the player turn to wireframe */
   const outside = m => { const b = new T.Box3().setFromObject(m), c = b.getCenter(new T.Vector3()); return Math.abs(c.x) >= HX || Math.abs(c.z) >= HZ; };
   sc.updateMatrixWorld(true); const CAMSOLID = SOLID.filter(m => m.parent === staticW || outside(m)), OCL = [], WG = new Set(), IW = [{ m: [], o: 0, on: 0, cm: new Map() }, { m: [], o: 0, on: 0, cm: new Map() }];
-  /* PRESS.EXE room (game/press.js): door on the north wall, room built on first entry */
+  /* PRESS.EXE room (game/press.js): door on the north wall, exhibits visible through the doorway */
   let PR=null,pressBusy=false;
   const guard=[HX,HX+.65,PZ-PG.hw,PZ+PG.hw,WH];COL.push(guard);
   const loadPress=()=>{
@@ -5642,7 +5647,7 @@ const covered=(g,newer)=>{
       COL.splice(COL.indexOf(guard),1);pressRetry.hidden=true;
     }catch{PR=null;fail();}};
     if(window.JLPress)return mk();
-    const script=document.createElement('script');script.src=edition+'press.js?v=17';script.onload=mk;
+    const script=document.createElement('script');script.src=edition+'press.js?v=18';script.onload=mk;
     script.onerror=()=>{
       const next=alternate(script.src);
       if(!alive||!next)return fail();
