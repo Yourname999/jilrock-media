@@ -233,19 +233,21 @@ window.JLGame = function (o) {
   const boardPlinth=galleryPlinth(boardCenter,'SKATE.EXE');
   // A quarter circle tangent to the floor and the wall. No cap or grind edge.
   const coveRadius=1.65,bankStart=HX-coveRadius,coveHalf=2.08,coveLane=coveHalf-.27;
-  // [side, centre z, half width]. The third one covers the drone wall between PRESS and the jelly painting.
-  const COVES=[[1,10.5,coveHalf],[-1,-10.5,coveHalf],[1,-.4,5.8]];
-  const coveOf=(x,z)=>{const s=Math.sign(x)||1;let best=COVES[0],bd=1e9;for(const c of COVES){if(c[0]!==s)continue;const d=Math.max(0,Math.abs(z-c[1])-c[2]);if(d<bd){bd=d;best=c;}}return best;};
+  // [side, centre z, half width, wall shift]. The third one runs along the whole PRESS end wall (TV news). PRESS sits 16 m east of
+  // the hall's east wall, so ramp code works in a folded x (FX) where every ramp wall is at +-HX.
+  const PRZ=[-19.8,-6.2],OX=(x,z)=>x>HX&&z>PRZ[0]&&z<PRZ[1]?16:0,FX=(x,z)=>x-OX(x,z);
+  const COVES=[[1,10.5,coveHalf,0],[-1,-10.5,coveHalf,0],[1,(PRZ[0]+PRZ[1])/2,(PRZ[1]-PRZ[0])/2-.02,16]];
+  const coveOf=(x,z)=>{const o=OX(x,z),s=Math.sign(x-o)||1;let best=COVES[0],bd=1e9;for(const c of COVES){if(c[0]!==s||c[3]!==o)continue;const d=Math.max(0,Math.abs(z-c[1])-c[2]);if(d<bd){bd=d;best=c;}}return best;};
   const CC=(x,z)=>coveOf(x,z)[1],CH=(x,z)=>coveOf(x,z)[2];
   const clamp01=x=>Math.max(0,Math.min(1,x));
   const smooth=x=>{x=clamp01(x);return x*x*(3-2*x)};
   function bankY(x,z){
-    const d=Math.abs(x);
+    const d=Math.abs(FX(x,z));
     if(d<=bankStart||d>HX||Math.abs(z-CC(x,z))>CH(x,z))return 0;
     const u=d-bankStart;
     return coveRadius-Math.sqrt(Math.max(0,coveRadius*coveRadius-u*u));
   }
-  for(const [side,cz,ch] of COVES){
+  for(const [side,cz,ch,ox] of COVES){
     // Extrude a single floor-to-wall section. Both ends are flat vertical cuts.
     const section=new T.Shape();
     section.moveTo(bankStart,0);
@@ -264,6 +266,7 @@ window.JLGame = function (o) {
     const base=new T.Mesh(geo,lam(0xD6D6CB));
     base.position.z=side>0?cz-ch:cz+ch;
     if(side<0)base.rotation.y=Math.PI;
+    base.position.x+=ox;
     sc.add(base);
   }
   const ledgeZ=HZ-.44; // existing START taskbar edge
@@ -1202,7 +1205,7 @@ window.JLGame = function (o) {
       if(alive)paint(img);
     }; img.src = CDN + w.k + '.jpg';
     const s = SL[k], nx = Math.sin(s[2]), nz = Math.cos(s[2]), m = new T.Mesh(new T.PlaneGeometry(PW, PH), new T.MeshBasicMaterial({ map: tex }));
-    m.userData.art = true; const onRamp = s[0] > 0 && Math.abs(s[1]) < .1; m.position.set(s[0] + nx * .03, onRamp ? 3.75 : PY, s[1] + nz * .03); if (onRamp) m.scale.setScalar(.85); m.rotation.y = s[2]; sc.add(m);
+    m.userData.art = true; m.position.set(s[0] + nx * .03, PY, s[1] + nz * .03); m.rotation.y = s[2]; sc.add(m);
     return { w, m, paint, img, fx: s[0] + nx * 2.4, fz: s[1] + nz * 2.4 }; });
   {
     const panel = (a,b,y,h,color) => {
@@ -1614,10 +1617,10 @@ window.JLGame = function (o) {
         const x=k.x+t*dx,z=k.z+t*dz;
         // A tumbling board may be broadside. Test its whole span at a
         // ramp end, even when the centre has not entered the curve.
-        const ax=Math.abs(x),lane=Math.abs(z-CC(x,z)),laneH=CH(x,z);
+        const ax=Math.abs(x),fx=Math.abs(FX(x,z)),lane=Math.abs(z-CC(x,z)),laneH=CH(x,z);
         if(Math.abs(z)>HZ-.54||!secIn&&ax>HX-.54||
-           ax>bankStart-.49&&lane<laneH+.55&&
-           (ax>Math.abs(k.x)||lane<Math.abs(k.z-CC(k.x,k.z))))return t-.18;
+           fx>bankStart-.49&&lane<laneH+.55&&
+           (fx>Math.abs(FX(k.x,k.z))||lane<Math.abs(k.z-CC(k.x,k.z))))return t-.18;
         if(COL.some(a=>{
           if(a[5]>1.8||a[4]!=null&&a[4]<=.08)return false;
           // Starting above a lip is legal. Moving away from its face must
@@ -1890,7 +1893,7 @@ window.JLGame = function (o) {
     function startBank(k,side){
       const normal=side*k.dx;
       const sign=Math.abs(k.dz)>.5?Math.sign(-side*k.dz):k.steer>.1?-1:1;
-      const distance=Math.abs(k.x)-bankStart;
+      const distance=Math.abs(FX(k.x,k.z))-bankStart;
       const arc=distance<0?distance:rollingR*Math.asin(Math.min(Math.sin(lip),distance/rollingR));
 
       k.trucks=k.trucksV=0;
@@ -1981,7 +1984,7 @@ window.JLGame = function (o) {
         b.tap=Math.max(0,b.tap-dt);
         b.s=Math.min(b.s,rim);
         point=sample(b.s);
-        const edge=Math.abs(k.z+dt*b.lateral-CC(s,k.z))>=CH(s,k.z);
+        const edge=Math.abs(k.z+dt*b.lateral-CC(k.x,k.z))>=CH(k.x,k.z);
         const kick=b.mode==='up'&&b.tap&&Math.abs(x)>.29&&point.a>.483;
         if(b.mode==='up'&&b.s>=rim&&b.speed<3.25&&!kick&&!edge){
           b.mode='rollback';b.speed=-.25;b.rotation=0;
@@ -2007,13 +2010,13 @@ window.JLGame = function (o) {
           const out=Math.max(0,-normal)+.51+.68*Math.sin(point.a);
           const up=b.speed*Math.sin(point.a);
           if(point.y<.016&&up<.85){
-            k.z+=dt*sideways;k.x=s*(bankStart+point.d);
+            k.z+=dt*sideways;k.x=OX(k.x,k.z)+s*(bankStart+point.d);
             k.dx=-s*out;k.dz=sideways;wheelExit(k,b,false);return;
           }
           freeBank(k,b,point,up,out,sideways);b.edgeDrop=true;b.cut=1;b.hangV=0;
         }
         point=sample(b.s);
-        k.x=s*(bankStart+point.d);k.y=point.y;k.slope=point.a;
+        k.x=OX(k.x,k.z)+s*(bankStart+point.d);k.y=point.y;k.slope=point.a;
         const blend=smooth(point.a/lip),exit=b.mode==='down';
         const retreat=b.mode==='rollback';
         if(retreat)b.rotation=Math.min(1,b.rotation+dt*(1.72+Math.abs(b.speed)*.135));
@@ -2034,7 +2037,7 @@ window.JLGame = function (o) {
           k.yaw=b.entry+b.angle;k.dx=-s*b.out;
         }
         if(b.s<=-track&&b.mode!=='up'&&b.mode!=='flight'){
-          k.x=s*(bankStart-track);k.dx=s*b.speed;k.dz=b.lateral;
+          k.x=OX(k.x,k.z)+s*(bankStart-track);k.dx=s*b.speed;k.dz=b.lateral;
           wheelExit(k,b,false);
           if(!k.bail&&(k.retreat||Math.abs(x)>.51))hit(k,'scrub',k.speed/11);
           return;
@@ -2051,7 +2054,7 @@ window.JLGame = function (o) {
         const press=Math.abs(b.turnLoad);
         b.out+=dt*press*press*Math.max(0,3.79-b.out)*1.63;
         b.d-=dt*b.out;
-        const cvH=CH(s,k.z),dz=k.z+dt*b.lateral-CC(s,k.z);
+        const cvH=CH(k.x,k.z),dz=k.z+dt*b.lateral-CC(k.x,k.z);
         // Predict surface contact for the shoulders only. Actual contact is
         // tested against the footprint every tick, including a counter-steer.
         const baseD=b.d-.91*Math.sin(b.startPitch);
@@ -2112,13 +2115,13 @@ window.JLGame = function (o) {
         // The mass travels ballistically. Only the lever from hips to axles
         // changes as the rider tucks and levels the board for the floor.
         const offset=.91*(1-Math.sin(k.slope))+.097*open-b.wallInset;
-        k.x=s*(bankStart+b.d-offset);
+        k.x=OX(k.x,k.z)+s*(bankStart+b.d-offset);
         k.y=Math.max(0,b.h-.537*(Math.cos(k.slope)-b.cos0));
         k.dx=-s*b.out;
         // Test the actual wheel chord after the rider orients the deck.
         // A partial carve can catch the last centimetres of the radius.
         // Never pull the axles back to a previously predicted contact.
-        const axle=Math.abs(k.x)-bankStart;
+        const axle=Math.abs(FX(k.x,k.z))-bankStart;
         const arcS=axle<=0?axle:rollingR*Math.asin(cap(axle/rollingR,0,Math.sin(lip)));
         const touch=sample(arcS);
         if(k.vy<0&&k.y<=(outside?0:touch.y)){
@@ -2129,7 +2132,7 @@ window.JLGame = function (o) {
           b.s=arcS;b.mode='down';
           b.speed=-Math.max(.66,Math.min(b.launch*(b.pump?1.07:1.005),Math.hypot(b.out,k.vy)*.82));
           b.outYaw=wrap(Math.atan2(-s*b.launch,b.lateral)-(b.entry+b.turn*PI-b.offset));
-          k.x=s*(bankStart+touch.d);k.y=touch.y;k.slope=touch.a;
+          k.x=OX(k.x,k.z)+s*(bankStart+touch.d);k.y=touch.y;k.slope=touch.a;
           const to=b.entry+b.turn*PI+(b.outYaw-b.offset)*(1-smooth(touch.a/lip));
           k.yawSlip=wrap(k.yaw+k.yawSlip-to);
           k.yaw=k.travel=to;k.vert=null;k.phase=0;
@@ -2145,7 +2148,7 @@ window.JLGame = function (o) {
       // A jump started before the cove can still meet its sloping face.
       // Project the incoming velocity onto the local tangent instead of
       // colliding with the vertical wall behind it.
-      const wall=Math.sign(k.x),along=wall*k.dx,d=Math.abs(k.x)-bankStart;
+      const fxw=FX(k.x,k.z),wall=Math.sign(fxw),along=wall*k.dx,d=Math.abs(fxw)-bankStart;
       if(k.pop&&!k.curve&&inLane(k.x,k.z)&&along>.38&&d>-track&&along>k.speed*.48){
         const a=Math.asin(cap(d/rollingR,0,Math.sin(lip)));
         const mark=d<0?d:rollingR*a,point=sample(mark);
@@ -2162,7 +2165,7 @@ window.JLGame = function (o) {
           const touch=sample(contact);
           const tangent=along*Math.cos(touch.a)+k.vy*Math.sin(touch.a);
           startBank(k,wall);k.curve.s=contact;
-          k.x=wall*(bankStart+touch.d);k.y=touch.y;k.slope=touch.a;
+          k.x=OX(k.x,k.z)+wall*(bankStart+touch.d);k.y=touch.y;k.slope=touch.a;
           k.curve.speed=tangent;
           if(tangent<.12){k.curve.mode='rollback';k.curve.speed=Math.min(-.42,tangent);k.curve.rotation=0;}
           catchBoard(k);return;
@@ -2302,8 +2305,8 @@ window.JLGame = function (o) {
         k.off=true;k.speed=k.dx=k.dz=0;return;
       }
       const ox=k.x,oz=k.z,oy=k.y;
-      const side=Math.sign(k.x),dist=bankStart-Math.abs(k.x),toward=side*k.dx;
-      const lane=toward>.65&&dist>=0&&dist<7&&(zz=>Math.abs(zz-CC(side,zz))<CH(side,zz))(k.z+dist*k.dz/toward);
+      const fx0=FX(k.x,k.z),side=Math.sign(fx0),dist=bankStart-Math.abs(fx0),toward=side*k.dx;
+      const lane=toward>.65&&dist>=0&&dist<7&&(zz=>Math.abs(zz-CC(k.x,zz))<CH(k.x,zz))(k.z+dist*k.dz/toward);
       k.approach=!k.pop&&lane?smooth(1-dist/(.55*toward+.55)):0;
       if(k.press){
         k.load=Math.max(0,k.load-dt);
@@ -2388,7 +2391,7 @@ window.JLGame = function (o) {
       }
       if(k.curve){
         bankStep(k,dt,x,z);
-        if(k.vert&&!inLane(k.x,k.z)&&Math.abs(k.x)<HX-.65){
+        if(k.vert&&!inLane(k.x,k.z)&&Math.abs(FX(k.x,k.z))<HX-.65){
           surfaces(k,dt,ox,oz,oy,true);
         }
       }
@@ -2412,22 +2415,22 @@ window.JLGame = function (o) {
         }else wheels(k,dt,x,z,fast);
         if(k.bail)return;
         k.x+=k.dx*dt;k.z+=k.dz*dt;
-        const bank=!k.pop&&inLane(k.x,k.z)&&Math.abs(k.x)>=bankStart-track&&k.y<.15;
+        const bank=!k.pop&&inLane(k.x,k.z)&&Math.abs(FX(k.x,k.z))>=bankStart-track&&k.y<.15;
         const normal=side*k.dx;
         if(bank&&normal>.12&&normal>k.speed*.54){
           startBank(k,side);
         }else{
-          if(bank&&normal>0&&Math.abs(k.x)>bankStart-track){
+          if(bank&&normal>0&&Math.abs(FX(k.x,k.z))>bankStart-track){
             // Shallow glancing lines run along the foot of the wall. A
             // steeper angle rolls up from the first axle, even at low speed.
-            k.x=side*Math.max(bankStart-track,Math.abs(ox));
+            k.x=OX(ox,oz)+side*Math.max(bankStart-track,Math.abs(FX(ox,oz)));
             if(Math.abs(k.dz)>.25){
               const dest=k.dz>0?0:PI;
               k.yawSlip=wrap(k.yawSlip+k.yaw-dest);
               k.yaw=k.travel=dest;k.speed=Math.abs(k.dz);k.dx=0;
             }else if(!k.push)k.speed=k.dx=k.dz=0;
           }
-          if(!k.pop&&Math.abs(k.x)>bankStart&&bankY(k.x,k.z)>oy+.08&&Math.abs(oz-CC(side,k.z))>CH(side,k.z)){
+          if(!k.pop&&Math.abs(FX(k.x,k.z))>bankStart&&bankY(k.x,k.z)>oy+.08&&Math.abs(oz-CC(k.x,k.z))>CH(k.x,k.z)){
             k.z=oz;k.dz=0;
           }
           surfaces(k,dt,ox,oz,oy);
@@ -2659,9 +2662,9 @@ window.JLGame = function (o) {
       outward.set(side*Math.cos(rider.rotation.y),0,side*Math.sin(rider.rotation.y));
       for(const [vertex,pad] of contactPoints){
         probe.copy(vertex).applyQuaternion(board.quaternion).add(board.position).add(support);
-        const u=Math.max(0,Math.abs(pos.x)-bankStart+probe.dot(outward));
+        const u=Math.max(0,Math.abs(FX(pos.x,pos.z))-bankStart+probe.dot(outward));
         const z=pos.z+probe.z*Math.cos(rider.rotation.y)-probe.x*Math.sin(rider.rotation.y);
-        const onRadius=Math.abs(z-CC(side,pos.z))<=CH(side,pos.z);
+        const onRadius=Math.abs(z-CC(pos.x,pos.z))<=CH(pos.x,pos.z);
         if(!onRadius){
           // The end is open. Outside its true width only the wall and the
           // flat floor can touch a wheel, even when a nose is still over it.
@@ -3100,7 +3103,7 @@ window.JLGame = function (o) {
       const braking=k.dragFoot||0;
       const start=1-smooth(m/.46),palm=1-smooth((m-.04)/.27);
       const ridingPitch=k.contactPitch??k.slope;
-      const path=k.onPath||ridingPitch>.001,fly=k.pop,wall=path?Math.sign(rider.position.x):0;
+      const path=k.onPath||ridingPitch>.001,fly=k.pop,wall=path?Math.sign(FX(rider.position.x,rider.position.z)):0;
       const floating=fly?smooth(t/.295)*(1-smooth((t-.63)/.335)):0;
       // A toss into the air leads with the shoulders. On descent the pelvis
       // catches up and the free arm opens to spot the landing.
@@ -5747,7 +5750,7 @@ const covered=(g,newer)=>{
       /* #1: check if player stepped into unloaded floor hole */
       if (me.position.y < .1 && x > HOLE.x0 + .3 && x < HOLE.x1 - .3 && z > HOLE.z0 + .3 && z < HOLE.z1 - .3) { falling = true; fallVy = -1.5; air = false; }
       // A flat end is a solid side, not a second ramp.
-      if(!air&&Math.abs(x)>bankStart&&Math.abs(x)<=HX){
+      if(!air&&Math.abs(FX(x,z))>bankStart&&Math.abs(FX(x,z))<=HX){
         const centre=CC(x,z),cH=CH(x,z);
         if(Math.abs(pz-centre)>cH&&Math.abs(z-centre)<=cH&&bankY(x,z)>me.position.y+.07){
           z=me.position.z=centre+Math.sign(pz-centre)*(cH+.001);
@@ -5924,8 +5927,8 @@ const covered=(g,newer)=>{
     if(gear==='board'&&!falling){
       // The curved ramp is outside CAMSOLID. Reserve space for the near plane.
       const p=cam.position;
-      if(Math.abs(p.x)>bankStart-.22&&Math.abs(p.z-CC(p.x,p.z))<CH(p.x,p.z)+.22){
-        p.x=Math.sign(p.x)*Math.min(HX-.22,Math.abs(p.x));
+      if(Math.abs(FX(p.x,p.z))>bankStart-.22&&Math.abs(p.z-CC(p.x,p.z))<CH(p.x,p.z)+.22){
+        const po=OX(p.x,p.z),pf=p.x-po;p.x=po+Math.sign(pf)*Math.min(HX-.22,Math.abs(pf));
         p.y=Math.max(p.y,.28+bankY(p.x,CC(p.x,p.z)));
       }
     }
