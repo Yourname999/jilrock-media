@@ -135,6 +135,7 @@ window.JLPress = function (ctx) {
       for(const a of [0,Math.PI/2,Math.PI,-Math.PI/2])
         plane(label,.96,.26,.56*Math.sin(a),.52,.56*Math.cos(a),base).rotation.y=a;
       COL.push([x-.55,x+.55,z-.55,z+.55,.8]);
+      ctx.registerPlinth?.(COL.at(-1));
       const g=add(new T.Group(),base);g.name=name;g.position.y=1.96;
       toys.push(g);return g;
     }

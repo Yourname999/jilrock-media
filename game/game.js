@@ -214,8 +214,17 @@ window.JLGame = function (o) {
     /* #6: missing-texture pink/black checkerboard CRT monitor */
     g => { part(g, new T.BoxGeometry(1.35, 1.05, .95), 'miss'); part(g, new T.BoxGeometry(.72, .16, .62), 'miss', 0, -.62); }
   ];
+  // Edges use the same bounds and height as the solid the wheels land on.
+  const skateEdges=[];
+  function registerPlinth(box){
+    const [x0,x1,z0,z1,height]=box;
+    for(const side of [-1,1]){
+      skateEdges.push({axis:'x',lo:x0,hi:x1,line:side<0?z0:z1,height,side,box},
+                      {axis:'z',lo:z0,hi:z1,line:side<0?x0:x1,height,side,box});
+    }
+  }
   const galleryPlinth = (p,nm) => {
-    const base=block(p[0], p[1], 1.1, 1.1, .8, 0xD6D6CB, 1, 0); { const sg2 = p[0] > 0 ? -1 : 1, pl = new T.Mesh(new T.PlaneGeometry(.96, .26), new T.MeshBasicMaterial({ map: ctex(384, 104, c => { c.fillStyle = '#10110E'; c.fillRect(0, 0, 384, 104); c.fillStyle = '#fff'; c.fillRect(5, 5, 374, 94); c.fillStyle = '#10110E'; c.font = '900 44px Archivo, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(nm, 192, 54, 356); }) })); pl.position.set(p[0] + sg2 * .56, .52, p[1]); pl.rotation.y = sg2 * Math.PI / 2; sc.add(pl);return [base,pl]; }
+    const base=block(p[0], p[1], 1.1, 1.1, .8, 0xD6D6CB, 1, 0); registerPlinth(COL.at(-1)); { const sg2 = p[0] > 0 ? -1 : 1, pl = new T.Mesh(new T.PlaneGeometry(.96, .26), new T.MeshBasicMaterial({ map: ctex(384, 104, c => { c.fillStyle = '#10110E'; c.fillRect(0, 0, 384, 104); c.fillStyle = '#fff'; c.fillRect(5, 5, 374, 94); c.fillStyle = '#10110E'; c.font = '900 44px Archivo, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(nm, 192, 54, 356); }) })); pl.position.set(p[0] + sg2 * .56, .52, p[1]); pl.rotation.y = sg2 * Math.PI / 2; sc.add(pl);return [base,pl]; }
   };
   [[9.5, -14, 1], [-9.5, 0, 2], [9.5, 0, 3], [-9.5, 14, 6], [9.5, 14, 5]].forEach(p => {
     const standParts=galleryPlinth(p, ['MY_FILES', 'RECYCLE_BIN', 'FLOPPY_A', 'MY_COMPUTER', 'CURSOR.CUR', 'WAIT.ANI', 'MISSING.TEX'][p[2]]);
@@ -223,7 +232,7 @@ window.JLGame = function (o) {
     SPIN.push(g); PUSH.push({ g,standParts, bx: p[0], by: 2.1, bz: p[1], ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, sp: 0 });
   });
   /* plinth with the GALLERY.exe cube (also pushable!) */
-  block(0, 0, 1.3, 1.3, 1, 0xD6D6CB, 1, 0); { const b = new T.Mesh(new T.BoxGeometry(1.34, .12, 1.34), lam(INK)); b.position.set(0, .06, 0); sc.add(b); }
+  block(0, 0, 1.3, 1.3, 1, 0xD6D6CB, 1, 0); registerPlinth(COL.at(-1)); { const b = new T.Mesh(new T.BoxGeometry(1.34, .12, 1.34), lam(INK)); b.position.set(0, .06, 0); sc.add(b); }
   const cube = new T.Mesh(new T.BoxGeometry(.8, .8, .8), bas(LIME)); cube.position.set(0, 1.85, 0); cube.add(new T.LineSegments(new T.EdgesGeometry(cube.geometry), new T.LineBasicMaterial({ color: 0xFF8A00 }))); sc.add(cube);
   PUSH.push({ g: cube, bx: 0, by: 1.85, bz: 0, ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, sp: 0, isCube: true });
 
@@ -1563,7 +1572,7 @@ window.JLGame = function (o) {
         pop:false,phase:0,airAge:0,charge:0,load:0,press:false,armed:false,buffer:0,
         impulse:0,h0:0,lockEdge:false,queuedMove:'',queuedSpin:false,
         flip:false,shove:false,spin:0,spinPhase:0,move:0,turns:1,trickW:0,spinW:0,catch:0,
-        grind:false,slide:0,truckLoad:0,truckLoadV:0,manual:false,balance:0,torque:0,tail:0,tailV:0,balanceAge:0,neutral:false,
+        grind:false,rail:null,slide:0,truckLoad:0,truckLoadV:0,manual:false,balance:0,torque:0,tail:0,tailV:0,balanceAge:0,neutral:false,
         curve:null,vert:null,slope:0,contactPitch:0,sideExit:false,onPath:false,wall:0,landing:0,impact:0,approach:0,
         bail:0,bailType:"",fall:0,fallV:0,recovery:0,crashSpeed:0,crashSide:1,lastForward:-1000,
         camera:null,loose:null,glance:null,missed:false,retreat:false,flatHeight:p.y,manualQueued:false,exit:0,blocked:0,show:''
@@ -1707,9 +1716,9 @@ window.JLGame = function (o) {
       k.queuedMove='';k.queuedSpin=false;
     }
     function jumpOff(k,full){
-      const sign=k.dx>=0?1:-1;
+      const sign=Math.sign(k.slide);
       const out=full?.47:.52;
-      k.travel=k.yaw=sign*(PI/2+out);
+      k.travel=k.yaw=wrap(k.travel+sign*out);
       k.slide-=sign*out;
       k.dx=k.speed*Math.sin(k.travel);k.dz=k.speed*Math.cos(k.travel);
       k.grind=false;k.lockEdge=false;if(!full)hit(k,'scrub',.61);
@@ -2142,6 +2151,45 @@ window.JLGame = function (o) {
       if(k.curve)k.speed=Math.hypot(b.mode==='flight'?Math.max(b.out,.82*b.launch):b.speed,b.lateral);
       k.dz=b.lateral;k.z+=dt*b.lateral;
     }
+    const startRail={axis:'x',lo:-13.36,hi:13.36,line:railLine,height:ledgeHeight,side:-1};
+    function landingEdge(k,oy){
+      // Pick the nearest parallel edge at touchdown, not at takeoff.
+      const alongX=Math.abs(k.dx)>=Math.abs(k.dz);
+      const speed=alongX?k.dx:k.dz;
+      if(Math.abs(speed)<=1.55)return null;
+      let best=null,dist=.56;
+      for(const edge of skateEdges){
+        if((edge.axis==='x')!==alongX)continue;
+        const reach=k.vy*k.vy+2*gravity*(k.y-edge.height);
+        if(reach<0||k.vy<0&&oy<edge.height-.02)continue;
+        const eta=Math.max(0,(k.vy+Math.sqrt(reach))/gravity);
+        if(eta>.25)continue;
+        const along=(alongX?k.x:k.z)+speed*eta;
+        if(along<edge.lo-.09||along>edge.hi+.09)continue;
+        const offset=(alongX?k.z:k.x)-edge.line;
+        const miss=Math.abs(offset+(alongX?k.dz:k.dx)*eta);
+        if(miss<dist&&Math.abs(offset)<.75){dist=miss;best=edge;}
+      }
+      return best;
+    }
+    function rideEdge(k,rail,dt,oy){
+      const reach=k.vy*k.vy+2*gravity*(k.y-rail.height);
+      if(reach<0||k.vy<0&&oy<rail.height-.02)return false;
+      const eta=Math.max(0,(k.vy+Math.sqrt(reach))/gravity);
+      const magnet=smooth(1-eta/.305),alongX=rail.axis==='x';
+      const cross=alongX?'z':'x',vCross=alongX?'dz':'dx';
+      const speed=alongX?k.dx:k.dz;
+      const slide=Math.sign(speed)*rail.side*(alongX?-1:1)*PI/2;
+      k[cross]=damp(k[cross],rail.line,magnet*32,dt);
+      k[vCross]*=Math.exp(-magnet*dt*32);
+      k.slide=damp(k.slide,slide,magnet*21,dt);
+      if(k.vy>=0||k.y>rail.height)return false;
+      k.y=rail.height;k[cross]=rail.line;k[vCross]=0;k.speed=Math.abs(speed);
+      const before=k.yaw+k.slide;
+      k.travel=k.yaw=Math.atan2(k.dx,k.dz);k.slide=slide;k.rail=rail;
+      k.yawSlip=wrap(before-k.yaw-k.slide);
+      catchBoard(k,true);return true;
+    }
     function surfaces(k,dt,ox,oz,oy,clearOfBank=false){
       const startX=k.x;
       const r=.40,nose=.63;
@@ -2175,23 +2223,8 @@ window.JLGame = function (o) {
       if(k.pop&&!k.curve){k.onPath=false;k.slope=0;}
       let floor=bankY(k.x,k.z),nx=0,nz=0,impact=0;
       const line=k.lockEdge&&k.pop&&Math.abs(k.dx)>1.55&&Math.abs(k.x)<13.3&&Math.abs(k.z-ledgeZ)<.80;
-      const reach=k.vy*k.vy+2*gravity*(k.y-ledgeHeight);
-      if(line&&reach>=0&&(k.vy>=0||oy>=ledgeHeight-.02)){
-        // Aim for the descending intersection. A short hop only clears the
-        // cabinet by a few centimetres so waiting until the apex is too late.
-        const eta=Math.max(0,(k.vy+Math.sqrt(reach))/gravity);
-        const magnet=smooth(1-eta/.305);
-        k.z=damp(k.z,railLine,magnet*32,dt);
-        k.dz*=Math.exp(-magnet*dt*32);
-        k.slide=damp(k.slide,Math.sign(k.dx)*PI/2,magnet*21,dt);
-        if(k.vy<0&&k.y<=ledgeHeight){
-          k.y=ledgeHeight;k.z=railLine;k.dz=0;k.speed=Math.abs(k.dx);
-          const before=k.yaw+k.slide;
-          k.travel=k.yaw=Math.sign(k.dx)*PI/2;k.slide=Math.sign(k.dx)*PI/2;
-          k.yawSlip=wrap(before-k.yaw-k.slide);
-          catchBoard(k,true);return;
-        }
-      }
+      const rail=line?startRail:k.lockEdge&&k.pop?landingEdge(k,oy):null;
+      if(rail&&rideEdge(k,rail,dt,oy))return;
       for(const box of COL){
         if(k.x<box[0]-nose||k.x>box[1]+nose||k.z<box[2]-nose||k.z>box[3]+nose)continue;
         if(box[5]!=null&&k.y+1.58<=box[5])continue;
@@ -2219,7 +2252,7 @@ window.JLGame = function (o) {
         // When the wheels just skim past a platform, the deck clears its
         // top before the rider's shins meet the edge. Widen the contact
         // continuously instead of ejecting the whole body in a single tick.
-        const padding=clearOfBank&&box[4]!=null
+        const padding=(clearOfBank||rail?.box===box)&&box[4]!=null
           ?.1+(reachAtYaw-.1)*smooth((box[4]-k.y-.075)/.49):reachAtYaw;
         if(d>=padding)continue;
         k.x=cx+ax*padding/d;k.z=cz+az*padding/d;
@@ -2398,9 +2431,10 @@ window.JLGame = function (o) {
       else if(k.grind){
         balanceStep(k,dt,x);
         if(!k.bail){
-          k.speed=Math.max(0,k.speed-1.04*dt);k.dx=Math.sign(k.dx)*k.speed;
-          k.x+=dt*k.dx;
-          if(Math.abs(k.x)>13.36||k.speed<1.3)jumpOff(k,false);
+          const {axis,lo,hi}=k.rail,v=axis==='x'?'dx':'dz';
+          k.speed=Math.max(0,k.speed-1.04*dt);k[v]=Math.sign(k[v])*k.speed;
+          k[axis]+=dt*k[v];
+          if((k[v]>0?k[axis]>hi:k[axis]<lo)||k.speed<1.3)jumpOff(k,false);
         }
       }else{
         if(k.pop){
@@ -5477,7 +5511,7 @@ const covered=(g,newer)=>{
   }
   const balanceButton=document.createElement('button');
   balanceButton.textContent=DESK?'G · BAL':'BAL';
-  balanceButton.title='Manual · W/S balance · A/D turn · Link on landing · Grind the START ledge';
+  balanceButton.title='Manual · W/S balance · A/D turn · Link on landing · Grind START or a pedestal';
   on(balanceButton,'pointerdown',e=>{e.preventDefault();e.stopPropagation();balanceMode()});
   skateTools.row.insertBefore(balanceButton,skateTools.row.lastChild);
   const meter=document.createElement('div'),needle=document.createElement('div');
@@ -5649,12 +5683,12 @@ const covered=(g,newer)=>{
     pressBusy=true;
     const fail=()=>{pressBusy=false;if(alive)pressRetry.hidden=false;};
     const mk=()=>{if(!alive)return;try{
-      PR=window.JLPress({sc,COL,CAMSOLID,batchGroup,prepareTexture:t=>rd.initTexture(t),base:o.base,fileData,alternate,CDN,box,ANI,P,PV,PG,NAVY});
+      PR=window.JLPress({sc,COL,registerPlinth,CAMSOLID,batchGroup,prepareTexture:t=>rd.initTexture(t),base:o.base,fileData,alternate,CDN,box,ANI,P,PV,PG,NAVY});
       if(!PR.ready)throw Error('PRESS');
       COL.splice(COL.indexOf(guard),1);pressRetry.hidden=true;
     }catch{PR=null;fail();}};
     if(window.JLPress)return mk();
-    const script=document.createElement('script');script.src=edition+'press.js?v=18';script.onload=mk;
+    const script=document.createElement('script');script.src=edition+'press.js?v=19';script.onload=mk;
     script.onerror=()=>{
       const next=alternate(script.src);
       if(!alive||!next)return fail();
