@@ -4660,6 +4660,7 @@ const covered=(g,newer)=>{
   };
   const openChat=to=>{
     if(chatOn)return;
+    if(compareInput!=null)revealPlate(null);
     chatOn=true;toNpc=to===1;
     if(!DESK)db.style.visibility=jb.style.visibility='hidden';
     if(toNpc)refreshPrompt();
@@ -4745,7 +4746,7 @@ const covered=(g,newer)=>{
     closeChat(true);
   };
   const continueChat=()=>performance.now()<replyUntil&&NPC&&me.position.y<3&&Math.hypot(me.position.x-NPC.grp.position.x,me.position.z-NPC.grp.position.z)<8.5;
-  const talkNow=()=>{if(LV&&!chatOn){send({t:'talk'});openChat(1)}};
+  const talkNow=()=>{if(LV&&!chatOn&&!talkBtn.hidden){send({t:'talk'});openChat(1)}};
   cbtn.onclick = () => openChat(); cbar.querySelector('.cs').onclick = sendChat; cbar.querySelector('.cx').onclick = () => closeChat(); on(cv, 'pointerdown', () => { if (chatOn) closeChat(); });
   // Cancelling a touch pointerdown suppresses the send click on WebKit.
   on(cbar.querySelector('.cs'), 'mousedown', e => e.preventDefault());
@@ -4867,7 +4868,7 @@ const covered=(g,newer)=>{
     };
     if(LV&&NPC&&me.position.y<2){
       const {x,z}=NPC.grp.position,d=Math.hypot(x-me.position.x,z-me.position.z);
-      if(d<=(near==='npc'||!talkExtra.hidden?4.9:4.5)&&clearRay(x,1.3,z))eligible.set('npc',d<3?.88:.38);
+      if((d<=(!talkBtn.hidden?4.9:4.5)||continueChat())&&clearRay(x,1.3,z))eligible.set('npc',0);
     }
     if(watchingFilm(moving))return 'compare';
     if(me.position.y>14.7&&me.position.z< -29.8&&LV)add('tag',exitX(routeId),15.65,-32.49,5.5);
@@ -4876,7 +4877,7 @@ const covered=(g,newer)=>{
       if(me.position.y<.1){add('sofa',11.6,.8,18.82,2.1);add('wing',sideSeat.x,.8,sideSeat.z,2.1);add('booth',studioX+.32,1.25,studioZ-.86,2.40);}
       add('player',PLX,1.4,PLZ,5.5);add('contact',0,3.2,-HZ+.03,5.5);
     }
-    const best=[...eligible].sort((a,b)=>b[1]-a[1])[0];
+    const best=[...eligible].filter(([key])=>key!=='npc').sort((a,b)=>b[1]-a[1])[0];
     return best?(eligible.has(near)&&best[1]-eligible.get(near)<=.08?near:best[0]):null;
   };
   const tap = e => { const r = cv.getBoundingClientRect(); v2.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(v2, cam); ray.far = 30;
@@ -4886,6 +4887,7 @@ const covered=(g,newer)=>{
     if(saveData&&artNear&&belongs(artNear.m)){cur=slotFor(artNear);gv=cur.v;gv.play().catch(()=>{});return;}
     if(RN)return;
     const key=belongs(contact)?'contact':belongs(mpGroup)?'player':belongs(sofaMesh)?'sofa':belongs(wing)?'wing':belongs(boothMesh)?'booth':belongs(wallTerminal)?'tag':NPC&&belongs(NPC.grp)?'npc':null;
+    if(key==='npc')return talkNow();
     if(key&&eligible.has(key)){const old=near;near=key;btn.click();near=old;}
   };
   const endLook = () => {
@@ -4970,7 +4972,7 @@ const covered=(g,newer)=>{
   const controls=tool('Controls',()=>setControls(bindings.hidden),'M3 2H5V1H11V2H13V7H11V8H9V11H6V8H8V6H10V4H6V6H3ZM6 13H9V16H6Z');
   const bindings=document.createElement('div');bindings.className='jl-bindings';bindings.id='jl-bindings';
   controls.setAttribute('aria-controls',bindings.id);
-  const tips=DESK?[['Move','WASD'],['Look','Drag'],['Jump','Space'],['Interact','E'],['Dance','F'],['Chat','Enter']]:
+  const tips=DESK?[['Move','WASD'],['Look','Drag'],['Jump','Space'],['Interact','E'],['Before','Hold E'],['Talk','T'],['Dance','F'],['Chat','Enter']]:
     [['Move','Left stick'],['Look','Swipe right side'],['Jump','Tap Jump'],['Interact','Tap prompt'],['Dance','Tap Dance']];
   for(const [name,key] of tips){
     const row=document.createElement('div'),value=document.createElement('b');
@@ -5475,8 +5477,8 @@ const covered=(g,newer)=>{
       e.preventDefault();if(!e.repeat)jump(e.code==='KeyC'?'shove':e.code==='KeyZ'?'flip':'spin');return;
     }
     if (errShown && (k === 'enter' || k === ' ' || k === 'e')) { e.preventDefault(); respawn(); return; }
-    if ((k === 't' || k === 'enter') && LV) { e.preventDefault(); if(!e.repeat){if(k==='enter'&&(!talkExtra.hidden||continueChat()))talkNow();else openChat();} return; } if(k==='?'&&!e.repeat){setOptions(true,true);setControls(true);return;} if(k===' '){e.preventDefault();if(!e.repeat&&!keys[k])jump();}keys[k]=1; if (k === 'f' && !e.repeat) startDance();
-    if ((!RN||fork.inside)&&k === 'e' && near) { e.preventDefault(); if(!e.repeat){
+    if ((k === 't' || k === 'enter') && LV) { e.preventDefault(); if(!e.repeat){if(k==='t')talkNow();else openChat();} return; } if(k==='?'&&!e.repeat){setOptions(true,true);setControls(true);return;} if(k===' '){e.preventDefault();if(!e.repeat&&!keys[k])jump();}keys[k]=1; if (k === 'f' && !e.repeat) startDance();
+    if ((!RN||fork.inside)&&k === 'e' && near&&!btn.hidden) { e.preventDefault(); if(!e.repeat){
       if(near==='compare')revealPlate('key');else btn.click();
     } } if (!RN&&k === 'q' && !btn2.hidden) btn2.click(); });
   on(window, 'keyup', e => { if(kk(e)==='e'&&compareInput==='key')revealPlate(null);keys[kk(e)] = 0; if (e.key === 'Shift') keys.shift = 0; if (e.key === 'Alt') { keys.alt = 0; e.preventDefault(); /* Alt walks slowly; keep Windows from jumping to the browser menu */ } });
@@ -5541,29 +5543,17 @@ const covered=(g,newer)=>{
       else if(near==='backFile')crossFolder(false);
       return;
     }
-    if(RN||!near)return;if(near==='booth'){enterStudio();return;}if(gear||near==='guitar'||near==='board'){takeGear(near);return;} if ((near === 'npc' || near === 'tag') && !LV) return; if (near === 'sofa'||near==='wing') { if (seat) standUp(); else sitDown(near==='wing'); } else if (near === 'npc') { send({ t: 'talk' }); openChat(1); } else if (near === 'tag') openPad(); else if (near === 'contact') o.onContact(); else if ((near === 'press' || near === 'pressout') && PR) { const t = PR.act(near); me.position.set(t.x, 0, t.z); me.rotation.y = t.r; yaw = t.yaw; pitch = .2; vx = vz = 0; air = false; jvy = 0; dist = 1; } else if (near === 'player') { if(!musicOn)armSound(true);changeMusic(transport.playing?(trk+1)%TRK.length:trk,true); } };
-  const talkExtra=btn.cloneNode(false);
-  talkExtra.hidden=true;talkExtra.textContent=DESK?'[ENTER] TALK':'TALK';
-  Object.assign(talkExtra.style,{top:'0',left:'0',bottom:'auto',minWidth:'64px'});
-  if(!DESK)talkExtra.style.height='42px';
-  btn.parentNode.appendChild(talkExtra);talkExtra.onclick=talkNow;
-  function positionTalk(){
-    talkExtra.hidden=!!(near==='npc'||!eligible.has('npc')||!LV||!NPC||RN||chatOn||dcb||photoOpen||gear||posing||seat||compareInput!=null);
-    if(talkExtra.hidden)return;
-    const point=promptPoint.copy(NPC.grp.position);point.y+=2.05;
-    point.project(cam);
-    const w=cv.clientWidth,h=cv.clientHeight,bw=talkExtra.offsetWidth,bh=talkExtra.offsetHeight;
-    const x=Math.max(8,Math.min(w-bw-8,(1+point.x)*w/2-bw-24));
-    let y=Math.max(50,Math.min(h-bh-100,(1-point.y)*h/2-bh/2));
-    if(!btn.hidden&&promptPos&&x+bw+6>promptPos.x&&x<promptPos.x+btn.offsetWidth+6&&Math.abs(y-promptPos.y)<bh+8)
-      y=promptPos.y>bh+60?promptPos.y-bh-8:promptPos.y+btn.offsetHeight+8;
-    talkExtra.style.transform='translate('+Math.round(x)+'px,'+Math.round(y+cv.offsetTop)+'px)';
-  }
+    if(RN||!near)return;if(near==='booth'){enterStudio();return;}if(gear||near==='guitar'||near==='board'){takeGear(near);return;} if (near === 'tag' && !LV) return; if (near === 'sofa'||near==='wing') { if (seat) standUp(); else sitDown(near==='wing'); } else if (near === 'tag') openPad(); else if (near === 'contact') o.onContact(); else if ((near === 'press' || near === 'pressout') && PR) { const t = PR.act(near); me.position.set(t.x, 0, t.z); me.rotation.y = t.r; yaw = t.yaw; pitch = .2; vx = vz = 0; air = false; jvy = 0; dist = 1; } else if (near === 'player') { if(!musicOn)armSound(true);changeMusic(transport.playing?(trk+1)%TRK.length:trk,true); } };
+  // TALK has its own input and hit target, even when a film starts or ends.
+  const talkBtn=btn.cloneNode(false);
+  talkBtn.hidden=true;talkBtn.textContent=DESK?'[T] TALK':'TALK';
+  btn.parentNode.appendChild(talkBtn);talkBtn.onclick=talkNow;
   const btn2 = btn.cloneNode(false); btn2.textContent = (DESK ? '[Q] ' : '') + '■ STOP'; btn2.hidden = true; btn.parentNode.appendChild(btn2); btn2.onclick=()=>changeMusic(trk,false);
   // Use the same projection and avoidance rules for touch and keyboard.
   const promptPoint=new T.Vector3(),promptView=new T.Vector3();
-  let promptSide=0,promptPos=null,pressedPrompt=null;
-  for(const el of [btn,btn2]){
+  let pressedPrompt=null;
+  const actionLayout={},talkLayout={};
+  for(const el of [btn,btn2,talkBtn]){
     el.style.bottom='auto';el.style.top=el.style.left='0';
     if(!DESK){el.style.minWidth='64px';el.style.height='42px';el.style.padding='0 10px';el.style.maxWidth='calc(100% - 16px)';}
     on(el,'pointerdown',e=>{
@@ -5571,14 +5561,16 @@ const covered=(g,newer)=>{
         if(e.button!==0||compareInput!=null)return;
         e.preventDefault();el.setPointerCapture(e.pointerId);revealPlate(e.pointerId);
       }
-      pressedPrompt={id:e.pointerId,key:near};
+      pressedPrompt={id:e.pointerId,key:el===talkBtn?'npc':near};
     });
   }
   const releasePrompt=e=>{if(compareInput===e.pointerId)revealPlate(null);if(pressedPrompt?.id===e.pointerId)pressedPrompt=null;};
   on(btn,'lostpointercapture',releasePrompt);on(window,'pointerup',releasePrompt,true);on(window,'pointercancel',releasePrompt,true);
-  on(window,'blur',()=>{pressedPrompt=null;});
-  function positionPrompt(dt){
-    if(btn.hidden){promptPos=null;pressedPrompt=null;return;}
+  on(window,'blur',()=>{pressedPrompt=null;if(compareInput!=null)revealPlate(null);});
+  function positionPrompt(dt,button,key,layout,second){
+    const btn=button,near=key,btn2=second;
+    if(btn.hidden){layout.pos=null;return;}
+    const promptPos=layout.pos,promptSide=promptPos?.key===near?layout.side:0;
     const cw=cv.clientWidth,ch=cv.clientHeight;
     if(pressedPrompt?.key===near&&promptPos?.cw===cw&&promptPos.ch===ch)return;
     const npc=near==='npc'&&NPC,actor=npc?npc.grp:me;
@@ -5593,8 +5585,8 @@ const covered=(g,newer)=>{
     const visible=depth>.12&&Math.abs(promptPoint.x)<1.12&&Math.abs(promptPoint.y)<1.12;
     const sx=visible?(1+promptPoint.x)*cw/2:cw/2;
     const sy=visible?(1-promptPoint.y)*ch/2:.58*ch;
-    const bw=Math.max(btn.offsetWidth,btn2.hidden?0:btn2.offsetWidth);
-    const bh=btn.offsetHeight,secondY=bh+8,height=bh+(btn2.hidden?0:secondY+btn2.offsetHeight);
+    const bw=Math.max(btn.offsetWidth,!btn2||btn2.hidden?0:btn2.offsetWidth);
+    const bh=btn.offsetHeight,secondY=bh+8,height=bh+(!btn2||btn2.hidden?0:secondY+btn2.offsetHeight);
     const right=cw-bw-9, bottom=Math.max(9,ch-height-(npill?105:DESK?62:72));
     const scale=ch*cam.projectionMatrix.elements[5]/(2*Math.max(depth,.5));
     const off=npc?Math.max(20,Math.min(cw*.20,.21*scale+9)):Math.max(34,ch*.055*5.8/Math.max(2,cam.position.distanceTo(actor.position)));
@@ -5641,7 +5633,9 @@ const covered=(g,newer)=>{
     }
     const y0=sy-bh/2;
     let best=Infinity,X=0,Y=0,side=0;
-    if(promptPos?.key!==near)promptSide=0;
+    // Keep the curator anchored. Route the film or object prompt around it.
+    const talk=key!=='npc'&&talkLayout.pos;
+    if(talk)obstacles.push([talk.x-8,talk.y-8,talk.x+talkBtn.offsetWidth+8,talk.y+talkBtn.offsetHeight+8]);
     for(const dir of [1,-1])for(const extra of (near==='compare'?[0,14,26,38,50,68,86]:npc?[0,12,24,40]:[0])){
       const x0=dir===1?sx+off+extra:sx-off-bw-extra;
       const x=Math.max(8,Math.min(right,x0));
@@ -5656,14 +5650,14 @@ const covered=(g,newer)=>{
       }
     }
     const p=promptPos;
-    if(p&&p.key===near&&promptSide===side&&cw===p.cw&&ch===p.ch&&Math.hypot(X-p.x,Y-p.y)<90){
+    if(!talk&&p&&p.key===near&&promptSide===side&&cw===p.cw&&ch===p.ch&&Math.hypot(X-p.x,Y-p.y)<90){
       const k=1-Math.exp(-dt*24);X=p.x+(X-p.x)*k;Y=p.y+(Y-p.y)*k;
     }
-    promptSide=side;
-    promptPos={key:near,x:X,y:Y,cw,ch};
+    layout.side=side;
+    layout.pos={key:near,x:X,y:Y,cw,ch};
     const x=Math.round(X),y=Math.round(Y+cv.offsetTop);
     btn.style.transform='translate('+x+'px,'+y+'px)';
-    if(!btn2.hidden)btn2.style.transform='translate('+x+'px,'+(y+secondY)+'px)';
+    if(btn2&&!btn2.hidden)btn2.style.transform='translate('+x+'px,'+(y+secondY)+'px)';
   }
   /* mouse wheel moves the camera closer or further */
   let camZ = 1, camZt = 1; on(cv, 'wheel', e => { e.preventDefault(); camZt = Math.max(.3, Math.min(1.5, camZt * Math.exp(Math.max(-120, Math.min(120, e.deltaY)) * .0016))); }, { passive: false });
@@ -6027,7 +6021,7 @@ const covered=(g,newer)=>{
       else if (near === 'contact') { btn.hidden = false; btn.textContent = KE + 'OPEN CONTACT ↗'; }
       else if (near === 'press' || near === 'pressout') { btn.hidden = false; btn.textContent = KE + PR.label(near); }
       else if(near==='player'){btn.hidden=false;btn.textContent=KE+(transport.playing?'⏭ NEXT TRACK':'♪ PLAY MUSIC');}else if(near==='sofa'||near==='wing'){btn.hidden=false;btn.textContent=KE+(seat?'STAND UP':(near==='wing'?seats.slice(2):seats.slice(0,2)).every(Boolean)?'OCCUPIED':'SIT DOWN');}
-      else if (near === 'npc') { btn.hidden = false; btn.textContent = KE+'TALK'; } else if (near === 'tag') { btn.hidden = false; btn.textContent = KE + '✎ DRAW ON THE WALL'; }
+      else if (near === 'tag') { btn.hidden = false; btn.textContent = KE + '✎ DRAW ON THE WALL'; }
       else btn.hidden = true; }
     // Decorative pop-ups may drift across the balcony exactly as the
     // glove reaches the drone. Don't cover the comparison for this viewer.
@@ -6048,7 +6042,9 @@ const covered=(g,newer)=>{
       if(prop.item==='board')prop.ring.visible=prop.glow.visible=clear&&gear!=='board';
       for(const m of prop.standParts)m.visible=clear;
     }
-    positionPrompt(dt);positionTalk();
+    talkBtn.hidden=!eligible.has('npc')||!LV||!NPC||RN||chatOn||dcb||photoOpen||gear||posing||seat;
+    positionPrompt(dt,talkBtn,'npc',talkLayout,null);
+    positionPrompt(dt,btn,near,actionLayout,btn2);
     updateBooth();
     if(portraits.people.length)portraitTick();
     if(posing){renderPortrait();return;}
@@ -6063,7 +6059,7 @@ const covered=(g,newer)=>{
   };
   requestAnimationFrame(loop);
   if (o.debug) o.debug({ DG,course,route:()=>routeId,exitX, dgToggle, gpu: GPUN, weak: WEAK, me, cam, P, rd, gv, vidMesh, VP, sit: () => btn.onclick(), state: () => ({ archive:fork.inside,studio:posing,people:portraits.people,counts,photoOpen,gear,guitarOwner:guitarOwner?.nick||'',guitarOnStand:stand.visible&&guitar.parent===stand,gearReady,activeChord,roll,skating:gear==='board'?{...skate}:null,running:!!RN,secIn,seat: seat ? seat.ph : '', route: ROUTE_N, chat: [...clog.children].map(d => d.textContent), oair: [...OTH.values()].map(p => p.air), motion:npcT.motion, npc: NPC && [+NPC.grp.position.x.toFixed(1), +NPC.grp.position.z.toFixed(1), npcT.a], tags: WF.tags.map(g => g.s), nick: me._nick, others: [...OTH.values()].map(p => [+p.grp.position.x.toFixed(1), +p.grp.position.z.toFixed(1)]), air, x: me.position.x, y: me.position.y, z: me.position.z, spd, yaw, ready, wireOn, musicOn, falling, near: near && (near.w ? near.w.t : near), dance, dW, odance: [...OTH.values()].map(p => [p.dn, +(p.dw || 0).toFixed(2)]), art: artNear && artNear.w.k, vidOn: !!(cur && cur.mesh.visible), pool: VP.map(q => [q.art && q.art.w.k, q.v.readyState]), w }), set: (a, b) => { jx = a; jy = b; }, plats: () => COL.filter(c => c[5] != null).map(c => c.slice()), tp: (x, y, z) => { me.position.set(x, y, z); vx = vz = 0; air = false; jvy = 0; falling = false; }, dance: startDance, npcAct: (a2, sp, x, z, r) => { npcT = { x: x == null ? npcT.x : x, z: z == null ? npcT.z : z, r: r == null ? npcT.r : r, s: sp || 0, a: a2 }; }, look: (a, b) => { yaw = a; if (b != null) pitch = b; }, setWire, setMusic, respawn, npcSay: t => { if (NPC) NPC.bub.say(t); }, kick: () => { PUSH.forEach(p => { p.vx = 4; p.vz = -3; p.vy = 2; p.sp = 8; }); } });
-  return () => { alive=false;talkExtra.remove();clearTimeout(guitarWait);[...OTH.keys()].forEach(dropOther);clearTimeout(boothWait);photoStage.remove();photoStyle.remove();box.classList.remove('jl-posing');photoTarget?.dispose();photoBox.remove();burst=null;dampStrings(true);pads.remove();meter.remove();trickBar.remove();qGen++;clearTimeout(qT);clearInterval(tyT);clearInterval(clockTimer);clearTimeout(draftTimer);tools.remove();menuButton.remove();if(gt&&originalTitle)gt.prepend(originalTitle);if (PR) PR.dispose(); db.remove(); fsb.remove(); fsx.remove(); hud.remove(); if (gt) gt.style.display = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} pad.remove(); dlg.remove(); clog.remove(); cbtn.remove(); clearTimeout(questionPendingTimer);answerStatus.remove();cbar.remove(); chist.remove(); if (npill) npill.remove();  clearTimeout(noteT); if (ws) try { ws.close(); } catch (e) {} clearTimeout(respT); setMusic(false); if (actx) try { actx.close(); } catch (e) {} wbtn.remove(); btn2.remove(); errBox.remove(); offs.forEach(f => f()); if (gv) { VP.forEach(q => { q.v.pause(); q.v.removeAttribute('src'); q.v.load(); }); } VP.forEach(q => q.tex.dispose()); cache.forEach(c=>sc.add(c.staticP,c.dynamicP));sc.traverse(m => { try { if (m.geometry) m.geometry.dispose(); (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach(q => { if (q.map && q.map.dispose) q.map.dispose(); q.dispose(); }); } catch (e) {} }); rd.dispose(); try { rd.forceContextLoss(); } catch (e) {} };
+  return () => { alive=false;talkBtn.remove();clearTimeout(guitarWait);[...OTH.keys()].forEach(dropOther);clearTimeout(boothWait);photoStage.remove();photoStyle.remove();box.classList.remove('jl-posing');photoTarget?.dispose();photoBox.remove();burst=null;dampStrings(true);pads.remove();meter.remove();trickBar.remove();qGen++;clearTimeout(qT);clearInterval(tyT);clearInterval(clockTimer);clearTimeout(draftTimer);tools.remove();menuButton.remove();if(gt&&originalTitle)gt.prepend(originalTitle);if (PR) PR.dispose(); db.remove(); fsb.remove(); fsx.remove(); hud.remove(); if (gt) gt.style.display = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} pad.remove(); dlg.remove(); clog.remove(); cbtn.remove(); clearTimeout(questionPendingTimer);answerStatus.remove();cbar.remove(); chist.remove(); if (npill) npill.remove();  clearTimeout(noteT); if (ws) try { ws.close(); } catch (e) {} clearTimeout(respT); setMusic(false); if (actx) try { actx.close(); } catch (e) {} wbtn.remove(); btn2.remove(); errBox.remove(); offs.forEach(f => f()); if (gv) { VP.forEach(q => { q.v.pause(); q.v.removeAttribute('src'); q.v.load(); }); } VP.forEach(q => q.tex.dispose()); cache.forEach(c=>sc.add(c.staticP,c.dynamicP));sc.traverse(m => { try { if (m.geometry) m.geometry.dispose(); (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach(q => { if (q.map && q.map.dispose) q.map.dispose(); q.dispose(); }); } catch (e) {} }); rd.dispose(); try { rd.forceContextLoss(); } catch (e) {} };
 };
 
 // Keep new media with this entry script while older assets keep their independent pin.
