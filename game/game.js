@@ -233,15 +233,19 @@ window.JLGame = function (o) {
   const boardPlinth=galleryPlinth(boardCenter,'SKATE.EXE');
   // A quarter circle tangent to the floor and the wall. No cap or grind edge.
   const coveRadius=1.65,bankStart=HX-coveRadius,coveHalf=2.08,coveLane=coveHalf-.27;
+  // [side, centre z, half width]. The third one covers the drone wall between PRESS and the jelly painting.
+  const COVES=[[1,10.5,coveHalf],[-1,-10.5,coveHalf],[1,-.4,5.8]];
+  const coveOf=(x,z)=>{const s=Math.sign(x)||1;let best=COVES[0],bd=1e9;for(const c of COVES){if(c[0]!==s)continue;const d=Math.max(0,Math.abs(z-c[1])-c[2]);if(d<bd){bd=d;best=c;}}return best;};
+  const CC=(x,z)=>coveOf(x,z)[1],CH=(x,z)=>coveOf(x,z)[2];
   const clamp01=x=>Math.max(0,Math.min(1,x));
   const smooth=x=>{x=clamp01(x);return x*x*(3-2*x)};
   function bankY(x,z){
     const d=Math.abs(x);
-    if(d<=bankStart||d>HX||Math.abs(z-Math.sign(x)*10.5)>coveHalf)return 0;
+    if(d<=bankStart||d>HX||Math.abs(z-CC(x,z))>CH(x,z))return 0;
     const u=d-bankStart;
     return coveRadius-Math.sqrt(Math.max(0,coveRadius*coveRadius-u*u));
   }
-  for(const side of [-1,1]){
+  for(const [side,cz,ch] of COVES){
     // Extrude a single floor-to-wall section. Both ends are flat vertical cuts.
     const section=new T.Shape();
     section.moveTo(bankStart,0);
@@ -250,7 +254,7 @@ window.JLGame = function (o) {
       section.lineTo(bankStart+coveRadius*Math.sin(a),coveRadius*(1-Math.cos(a)));
     }
     section.lineTo(HX,0);section.closePath();
-    const geo=new T.ExtrudeGeometry(section,{depth:2*coveHalf,bevelEnabled:false});
+    const geo=new T.ExtrudeGeometry(section,{depth:2*ch,bevelEnabled:false});
     const n=geo.attributes.normal,pos=geo.attributes.position;
     for(let j=0;j<n.count;j++){
       if(Math.abs(n.getZ(j))>.5||n.getY(j)<-.1)continue;
@@ -258,7 +262,7 @@ window.JLGame = function (o) {
       n.setXYZ(j,-1/Math.hypot(1,y),y/Math.hypot(1,y),0);
     }
     const base=new T.Mesh(geo,lam(0xD6D6CB));
-    base.position.z=side*(10.5-coveHalf);
+    base.position.z=side>0?cz-ch:cz+ch;
     if(side<0)base.rotation.y=Math.PI;
     sc.add(base);
   }
@@ -1198,7 +1202,7 @@ window.JLGame = function (o) {
       if(alive)paint(img);
     }; img.src = CDN + w.k + '.jpg';
     const s = SL[k], nx = Math.sin(s[2]), nz = Math.cos(s[2]), m = new T.Mesh(new T.PlaneGeometry(PW, PH), new T.MeshBasicMaterial({ map: tex }));
-    m.userData.art = true; m.position.set(s[0] + nx * .03, PY, s[1] + nz * .03); m.rotation.y = s[2]; sc.add(m);
+    m.userData.art = true; const onRamp = s[0] > 0 && Math.abs(s[1]) < .1; m.position.set(s[0] + nx * .03, onRamp ? 3.75 : PY, s[1] + nz * .03); if (onRamp) m.scale.setScalar(.85); m.rotation.y = s[2]; sc.add(m);
     return { w, m, paint, img, fx: s[0] + nx * 2.4, fz: s[1] + nz * 2.4 }; });
   {
     const panel = (a,b,y,h,color) => {
@@ -1610,10 +1614,10 @@ window.JLGame = function (o) {
         const x=k.x+t*dx,z=k.z+t*dz;
         // A tumbling board may be broadside. Test its whole span at a
         // ramp end, even when the centre has not entered the curve.
-        const ax=Math.abs(x),lane=Math.abs(z-Math.sign(x)*10.5);
+        const ax=Math.abs(x),lane=Math.abs(z-CC(x,z)),laneH=CH(x,z);
         if(Math.abs(z)>HZ-.54||!secIn&&ax>HX-.54||
-           ax>bankStart-.49&&lane<coveHalf+.55&&
-           (ax>Math.abs(k.x)||lane<Math.abs(k.z-Math.sign(k.x)*10.5)))return t-.18;
+           ax>bankStart-.49&&lane<laneH+.55&&
+           (ax>Math.abs(k.x)||lane<Math.abs(k.z-CC(k.x,k.z))))return t-.18;
         if(COL.some(a=>{
           if(a[5]>1.8||a[4]!=null&&a[4]<=.08)return false;
           // Starting above a lip is legal. Moving away from its face must
@@ -1882,7 +1886,7 @@ window.JLGame = function (o) {
         k.catch=damp(k.catch,ready?1:0,20,dt);
       }
     }
-    function inLane(x,z){return Math.abs(z-Math.sign(x)*10.5)<coveHalf;}
+    function inLane(x,z){return Math.abs(z-CC(x,z))<CH(x,z);}
     function startBank(k,side){
       const normal=side*k.dx;
       const sign=Math.abs(k.dz)>.5?Math.sign(-side*k.dz):k.steer>.1?-1:1;
@@ -1977,7 +1981,7 @@ window.JLGame = function (o) {
         b.tap=Math.max(0,b.tap-dt);
         b.s=Math.min(b.s,rim);
         point=sample(b.s);
-        const edge=Math.abs(k.z+dt*b.lateral-s*10.5)>=coveHalf;
+        const edge=Math.abs(k.z+dt*b.lateral-CC(s,k.z))>=CH(s,k.z);
         const kick=b.mode==='up'&&b.tap&&Math.abs(x)>.29&&point.a>.483;
         if(b.mode==='up'&&b.s>=rim&&b.speed<3.25&&!kick&&!edge){
           b.mode='rollback';b.speed=-.25;b.rotation=0;
@@ -2047,7 +2051,7 @@ window.JLGame = function (o) {
         const press=Math.abs(b.turnLoad);
         b.out+=dt*press*press*Math.max(0,3.79-b.out)*1.63;
         b.d-=dt*b.out;
-        const dz=k.z+dt*b.lateral-s*10.5;
+        const cvH=CH(s,k.z),dz=k.z+dt*b.lateral-CC(s,k.z);
         // Predict surface contact for the shoulders only. Actual contact is
         // tested against the footprint every tick, including a counter-steer.
         const baseD=b.d-.91*Math.sin(b.startPitch);
@@ -2056,11 +2060,11 @@ window.JLGame = function (o) {
         const ahead=Math.max(0,floorTime);
         const dAim=baseD-ahead*b.out;
         const zAim=dz+ahead*b.lateral;
-        const airSide=smooth((Math.abs(zAim)-coveHalf+.21)/.57);
+        const airSide=smooth((Math.abs(zAim)-cvH+.21)/.57);
         const offFace=smooth((.11-dAim)/.51);
         const cross=Math.max(airSide,offFace);
         b.cut=damp(b.cut,b.edgeDrop?1:cross,16,dt);
-        const outside=Math.abs(dz)>coveHalf;
+        const outside=Math.abs(dz)>cvH;
         // Locate the intersection of the body trajectory and the axle arc.
         // The support point is offset along the board normal, so the inside
         // radius is shorter than the one traced by the wheels.
@@ -2070,12 +2074,12 @@ window.JLGame = function (o) {
         const height=(free?0:contact.y)+.537*((free?1:Math.cos(contact.a))-b.cos0);
         const remaining=Math.sqrt(Math.max(0,k.vy*k.vy+2*gravity*(b.h-height)));
         const left=Math.max(0,(k.vy+remaining)/gravity);
-        const merge=b.edgeDrop?1:smooth((Math.abs(zAim)-coveHalf+.18)/.32);
+        const merge=b.edgeDrop?1:smooth((Math.abs(zAim)-cvH+.18)/.32);
         const eta=free?ahead:left+(ahead-left)*Math.max(b.cut,merge);
         b.untilFloor=eta;
         const span=clamp01(k.airAge/Math.max(.01,k.airAge+eta));
         k.phase=span;
-        const pitchAtCatch=contact.a*(1-Math.max(b.cut,merge))*smooth((coveHalf+.008-Math.abs(dz))/.182);
+        const pitchAtCatch=contact.a*(1-Math.max(b.cut,merge))*smooth((cvH+.008-Math.abs(dz))/.182);
         const contactAngle=b.startPitch+(pitchAtCatch-b.startPitch)*smooth(span);
         // Aim the nose down the real run-out. Leaning across the wall
         // requires a quarter turn, a straight return needs a half turn.
@@ -2299,7 +2303,7 @@ window.JLGame = function (o) {
       }
       const ox=k.x,oz=k.z,oy=k.y;
       const side=Math.sign(k.x),dist=bankStart-Math.abs(k.x),toward=side*k.dx;
-      const lane=toward>.65&&dist>=0&&dist<7&&Math.abs(k.z+dist*k.dz/toward-side*10.5)<coveHalf;
+      const lane=toward>.65&&dist>=0&&dist<7&&(zz=>Math.abs(zz-CC(side,zz))<CH(side,zz))(k.z+dist*k.dz/toward);
       k.approach=!k.pop&&lane?smooth(1-dist/(.55*toward+.55)):0;
       if(k.press){
         k.load=Math.max(0,k.load-dt);
@@ -2423,7 +2427,7 @@ window.JLGame = function (o) {
               k.yaw=k.travel=dest;k.speed=Math.abs(k.dz);k.dx=0;
             }else if(!k.push)k.speed=k.dx=k.dz=0;
           }
-          if(!k.pop&&Math.abs(k.x)>bankStart&&bankY(k.x,k.z)>oy+.08&&Math.abs(oz-side*10.5)>coveHalf){
+          if(!k.pop&&Math.abs(k.x)>bankStart&&bankY(k.x,k.z)>oy+.08&&Math.abs(oz-CC(side,k.z))>CH(side,k.z)){
             k.z=oz;k.dz=0;
           }
           surfaces(k,dt,ox,oz,oy);
@@ -2657,7 +2661,7 @@ window.JLGame = function (o) {
         probe.copy(vertex).applyQuaternion(board.quaternion).add(board.position).add(support);
         const u=Math.max(0,Math.abs(pos.x)-bankStart+probe.dot(outward));
         const z=pos.z+probe.z*Math.cos(rider.rotation.y)-probe.x*Math.sin(rider.rotation.y);
-        const onRadius=Math.abs(z-side*10.5)<=coveHalf;
+        const onRadius=Math.abs(z-CC(side,pos.z))<=CH(side,pos.z);
         if(!onRadius){
           // The end is open. Outside its true width only the wall and the
           // flat floor can touch a wheel, even when a nose is still over it.
@@ -5744,9 +5748,9 @@ const covered=(g,newer)=>{
       if (me.position.y < .1 && x > HOLE.x0 + .3 && x < HOLE.x1 - .3 && z > HOLE.z0 + .3 && z < HOLE.z1 - .3) { falling = true; fallVy = -1.5; air = false; }
       // A flat end is a solid side, not a second ramp.
       if(!air&&Math.abs(x)>bankStart&&Math.abs(x)<=HX){
-        const centre=Math.sign(x)*10.5;
-        if(Math.abs(pz-centre)>coveHalf&&Math.abs(z-centre)<=coveHalf&&bankY(x,z)>me.position.y+.07){
-          z=me.position.z=centre+Math.sign(pz-centre)*(coveHalf+.001);
+        const centre=CC(x,z),cH=CH(x,z);
+        if(Math.abs(pz-centre)>cH&&Math.abs(z-centre)<=cH&&bankY(x,z)>me.position.y+.07){
+          z=me.position.z=centre+Math.sign(pz-centre)*(cH+.001);
         }
       }
       const before=bankY(px,pz),after=bankY(x,z);
@@ -5920,9 +5924,9 @@ const covered=(g,newer)=>{
     if(gear==='board'&&!falling){
       // The curved ramp is outside CAMSOLID. Reserve space for the near plane.
       const p=cam.position;
-      if(Math.abs(p.x)>bankStart-.22&&Math.abs(p.z-Math.sign(p.x)*10.5)<coveHalf+.22){
+      if(Math.abs(p.x)>bankStart-.22&&Math.abs(p.z-CC(p.x,p.z))<CH(p.x,p.z)+.22){
         p.x=Math.sign(p.x)*Math.min(HX-.22,Math.abs(p.x));
-        p.y=Math.max(p.y,.28+bankY(p.x,Math.sign(p.x)*10.5));
+        p.y=Math.max(p.y,.28+bankY(p.x,CC(p.x,p.z)));
       }
     }
     { const ly = tgt.y + (gear==='board'?.01+.19*skate.camera.walk:.2) - cam.position.y, lh = Math.max(.01, Math.hypot(tgt.x - cam.position.x, tgt.z - cam.position.z)), la = Math.min(1.45, Math.atan2(ly, lh) + up); cam.lookAt(cam.position.x + (tgt.x - cam.position.x) / lh, cam.position.y + Math.tan(la), cam.position.z + (tgt.z - cam.position.z) / lh); }

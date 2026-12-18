@@ -138,36 +138,9 @@ window.JLPress = function (ctx) {
       const g=add(new T.Group(),base);g.name=name;g.position.y=1.96;
       toys.push(g);return g;
     }
-    // Compact camera with stepped lens, flash, viewfinder and shutter.
-    const cam=stand(-4.8,-3.8,'CAMERA.EXE');
-    ebx(1.27,.77,.46,steel,0,0,0,cam);
-    part(cam,ink,0,-.08,0,1.29,.47,.48);
-    ebx(.44,.15,.34,paper,-.06,.46,0,cam);
-    part(cam,navy,-.06,.46,.18,.27,.085,.03);
-    part(cam,red,-.43,.44,0,.19,.1,.22);
-    part(cam,white,.405,.266,.24,.32,.13,.04);
-    part(cam,navy,.02,0,-.25,.82,.53,.05);
-    part(cam,aqua,.02,0,-.28,.71,.42,.02);
-    for(const [r,z,m] of [[.34,.25,ink],[.305,.32,steel],[.265,.39,ink],[.208,.41,navy],[.155,.43,blue]]){
-      mesh(new T.CylinderGeometry(r,r,.08,16),m,.025,-.045,z,0,cam).rotation.x=Math.PI/2;
-    }
-    part(cam,white,-.04,.03,.48,.094,.094,.02);
-    // Classic movie clapper with striped hinged top and a play glyph.
-    const film=stand(4.8,-3.8,'MOVIE.AVI');
-    ebx(1.24,.81,.17,ink,0,-.13,0,film);
-    const lid=add(new T.Group(),film);lid.position.set(-.62,.39,0);lid.rotation.z=.27;
-    ebx(1.24,.18,.18,ink,.62,0,0,lid);
-    for(let i=0;i<5;i++){
-      part(lid,white,.114+i*.25,0,0,.114,.178,.19).rotation.z=-.36;
-      part(film,white,-.51+i*.25,.18,0,.114,.178,.19).rotation.z=.36;
-    }
-    for(const sign of [-1,1]){
-      part(film,navy,0,-.22,sign*.09,1.13,.53,.015);
-      const play=new T.Shape();play.moveTo(-.12,-.18);play.lineTo(.19,0);play.lineTo(-.12,.18);play.closePath();
-      mesh(new T.ExtrudeGeometry(play,{depth:.025,bevelEnabled:false}),lime,0,-.22,sign*.1,sign<0?Math.PI:0,film);
-    }
-    // Folded newspaper styled as a Windows document icon.
-    const news=stand(-4.8,3.8,'NEWS.DOC');
+    // Single clean centered exhibit in the middle of PRESS.
+    const news=stand(0,0,'NEWS.DOC');
+    news.scale.setScalar(.88);
     ebx(.93,1.13,.145,steel,-.067,-.045,0,news);
     ebx(.96,1.16,.12,white,.03,.03,.068,news);
     for(const sign of [-1,1]){
@@ -180,18 +153,6 @@ window.JLPress = function (ctx) {
       for(let i=0;i<5;i++)part(sheet,ink,.235,.22-i*.078,0,.37,.035,.02);
       for(let i=0;i<4;i++)part(sheet,ink,0,-.199-i*.085,0,i===3?.61:.856,.036,.02);
     }
-    // Printer with a page in the feed and a colour proof on the tray.
-    const print=stand(4.8,3.8,'PRINT.EXE');
-    ebx(1.25,.46,.8,paper,0,-.147,0,print);
-    ebx(1.07,.135,.55,steel,0,.15,-.08,print);
-    part(print,ink,0,.218,-.19,.92,.02,.095);
-    ebx(.78,.58,.028,white,0,.499,-.19,print);
-    for(let i=0;i<4;i++)part(print,navy,-.052,.674-.093*i,-.17,i===0?.37:.52,i===0?.06:.023,.013);
-    part(print,ink,0,-.19,.41,1.02,.151,.03);
-    part(print,lime,.45,-.008,.41,.108,.059,.03);
-    part(print,steel,0,-.29,.62,.93,.055,.58);
-    part(print,white,0,-.244,.658,.78,.029,.607);
-    for(const [i,m] of [blue,aqua,red,lime].entries())part(print,m,-.24+i*.16,-.222,.697,.128,.013,.28);
     for(const g of toys)ctx.batchGroup?.(g);
   }
   function editionsTick(pos){
@@ -200,8 +161,8 @@ window.JLPress = function (ctx) {
       const a=g.parent.position,d=Math.hypot(pos.x-a.x,pos.z-a.z);
       if(d>=24)continue;
       const up=Math.min(1,Math.max(0,(1.52-d)*1.95))*Math.min(1,Math.max(0,(pos.y-.1)*1.9));
-      g.position.y=1.96+.065*Math.sin(t*1.5+i)+up*1.95;
-      g.rotation.y=Math.atan2(RX-a.x,RZ-a.z)+.33*Math.sin(t*.58+i)+up*.86;
+      g.position.y=1.9+.06*Math.sin(t*1.5+i)+up*1.95;
+      g.rotation.y=t*.4+up*.86;
     }
   }
 
