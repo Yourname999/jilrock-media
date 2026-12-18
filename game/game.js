@@ -2197,20 +2197,22 @@ window.JLGame = function (o) {
     // A glancing ollie transfers normal momentum into a brief upward run.
     // The tangential component carries the wheels along the actual wall face.
     function catchWall(k,box){
-      if(!k.pop||k.wallUsed||k.curve||k.vert||k.flip||k.shove||k.spin||k.lockEdge||
-         k.grab>.1||k.stopping||k.y<.52||k.y>2.25||k.vy< -2.6||k.speed<4.8||
+      if(!k.pop||k.wallUsed||k.curve||k.vert||k.flip||k.shove||k.spin||
+         k.grab>.1||k.stopping||k.y<.12||k.y>2.25||k.vy< -4.5||k.speed<3.2||
          box[4]!==WH||box[5]!=null)return false;
       const alongX=box[1]-box[0]>box[3]-box[2];
       const a=alongX?'x':'z',c=alongX?'z':'x',i=alongX?0:2,j=2-i;
       const lo=box[i],hi=box[i+1],side=k[c]<box[j]?-1:1;
       const line=box[side<0?j:j+1],gap=(k[c]-line)*side;
       const normal=-side*k['d'+c],v=k['d'+a],dir=Math.sign(v);
-      if(gap<0||gap>.49||normal<.75||normal>k.speed*.72||Math.abs(v)<4||
+      // A glancing ground collision may already have cancelled the inward velocity.
+      // Accept parallel ollies across the board's full collision radius.
+      if(gap<0||gap>.63+cap(normal*.31,0,.33)||normal<-.25||normal>k.speed*.88||Math.abs(v)<2.5||
          k[a]<lo||k[a]>hi||(dir>0?hi-k[a]:k[a]-lo)<1.25||
          (!alongX&&Math.abs(k.z-CC(k.x,k.z))<CH(k.x,k.z)+.55))return false;
       const sign=side*dir*(alongX?1:-1);
       k.ride={a,c,lo,hi,line,side,dir,sign,box,gap,age:0};
-      k.wallUsed=true;k.speed=Math.abs(v);k['d'+c]=0;
+      k.wallUsed=true;k.lockEdge=false;k.speed=Math.abs(v);k['d'+c]=0;
       k.vy=cap(k.vy*.64+normal*.58,1.15,5.1);
       const heading=Math.atan2(k.dx,k.dz);
       k.yawSlip=wrap(k.yaw+k.yawSlip-heading);k.travel=k.yaw=heading;
@@ -2235,7 +2237,7 @@ window.JLGame = function (o) {
     function wallStep(k,dt,steer,brake){
       const w=k.ride;
       w.age+=dt;
-      const contact=smooth(w.age/.115);
+      const contact=smooth(w.age/(.115+.12*Math.max(0,w.gap-.63)));
       k.speed=Math.max(0,k.speed-(1.25+.11*k.speed)*dt);
       k['d'+w.a]=w.dir*k.speed;
       const next=k[w.a]+w.dir*k.speed*dt;
@@ -2245,7 +2247,7 @@ window.JLGame = function (o) {
       const blocked=COL.some(b=>b!==w.box&&x>b[0]-.52&&x<b[1]+.52&&z>b[2]-.52&&z<b[3]+.52&&
         (b[4]==null||b[4]>k.y-.1)&&(b[5]==null||b[5]<k.y+1.8));
       if(blocked||next<w.lo+.26||next>w.hi-.26||bankY(x,z)>.02||k.stopping||
-         brake>.5||k.speed<3.15||k.y<.53||k.vy< -3.6||w.age>.68||
+         brake>.5||k.speed<2||(k.y<.32&&k.vy<=0)||k.vy< -3.6||w.age>.68||
          (w.age>.12&&steer*w.sign>.68))return leaveWall(k,false);
       k.x=x;k.z=z;
       k.vy-=gravity*.65*dt;k.y+=k.vy*dt;
@@ -2288,13 +2290,15 @@ window.JLGame = function (o) {
       const rail=line?startRail:k.lockEdge&&k.pop?landingEdge(k,oy):null;
       if(rail&&rideEdge(k,rail,dt,oy))return;
       for(const box of COL){
-        if(k.x<box[0]-nose||k.x>box[1]+nose||k.z<box[2]-nose||k.z>box[3]+nose)continue;
+        // Allow a short reach toward a wall on approach, without widening solid collisions.
+        const reach=k.pop && box[4]===WH ? .96 : nose;
+        if(k.x<box[0]-reach||k.x>box[1]+reach||k.z<box[2]-reach||k.z>box[3]+reach)continue;
         if(box[5]!=null&&k.y+1.58<=box[5])continue;
         if(box[4]!=null&&Math.max(k.y,oy)>=box[4]-.065){
           if(k.x>box[0]-.1&&k.x<box[1]+.1&&k.z>box[2]-.1&&k.z<box[3]+.1)floor=Math.max(floor,box[4]);
           continue;
         }
-        if(catchWall(k,box))return;
+        if(!line&&!rail&&catchWall(k,box))return;
         // While peeling away the wheels can be closer than the standing radius.
         if(box===k.wallExit&&k.pop&&Math.abs(k.wallRoll)>.18)continue;
         // Contact at the cabinet is handled by the truck catch above.
@@ -5553,6 +5557,8 @@ const covered=(g,newer)=>{
         skate.lastForward=-1000;balanceMode();
       }
     }
+    // Equipment has its own toolbar even when the proximity prompt is hidden.
+    if(k==='e'&&gear&&!RN){e.preventDefault();if(!e.repeat)takeGear(gear);return;}
     if(gear==='board'&&e.code==='KeyG'&&!e.altKey){e.preventDefault();if(!e.repeat)balanceMode();return}
     if(gear==='board'&&!e.altKey&&['KeyZ','KeyX','KeyC'].includes(e.code)){
       e.preventDefault();if(!e.repeat)jump(e.code==='KeyC'?'shove':e.code==='KeyZ'?'flip':'spin');return;
