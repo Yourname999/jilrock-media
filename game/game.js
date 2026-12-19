@@ -2126,14 +2126,10 @@ window.JLGame = function (o) {
         if(!b.edgeDrop&&span<.19&&Math.abs(x)>.24&&Math.abs(b.lateral)<.94)b.turn=-Math.sign(x);
         else if(span<.21&&Math.abs(b.lateral)>1.04)b.turn=-s*Math.sign(b.lateral);
         const square=b.turn*PI;
-        // Past the end of the transition nothing squares the deck for the
-        // rider. Only a direction held along the drift turns the nose to the
-        // run-out. Otherwise the take-off rotation and pitch carry to impact.
-        // A buffered wallride is a deliberate correction even before
-        // the trucks clear the lip and the wall itself is reachable.
-        const drifting=b.edgeDrop||b.wallTap>=k.airAge?0:Math.max(b.cut,merge);
-        b.recover=clamp01((b.recover||0)+dt*clamp01(b.turnLoad*Math.sign(b.lateral))*drifting/.27);
-        const adrift=drifting*(1-smooth(b.recover));
+        // Steering changes the trajectory. Holding the launch direction
+        // cannot square the deck for flat ground. Only a requested wall
+        // catch, a low roll-off or a return to the transition may assist.
+        const adrift=b.edgeDrop||b.wallTap>=k.airAge?0:Math.max(b.cut,merge);
         const aim=reach?-s*Math.sign(b.lateral)*PI/2:square+wrap(desired-square)*b.cut;
         const error=span<.33?aim-b.angle:wrap(aim-b.angle);
         const wanted=(Math.abs(error)>2.93?b.turn*Math.abs(error):error)*(1.09+.42*k.stance);
