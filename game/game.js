@@ -1930,8 +1930,9 @@ window.JLGame = function (o) {
     function freeBank(k,b,p,up,out,sideSpeed){
       b.mode='flight';b.launch=Math.abs(b.speed);
       b.up=up;b.untilFloor=Math.max(0,2*up/gravity);b.h=p.y;b.d=p.d;b.out=out;b.lateral=sideSpeed;
-      b.startPitch=p.a;b.bank=p.a;b.hang=b.liftVel=0;
-      b.hangV=up>0?Math.min(4.05,b.launch/rollingR*.72):0;
+      b.startPitch=p.a;
+      // The ramp gives the rider angular velocity as well as lift.
+      b.pitchRate=up>0?cap(b.launch/rollingR,0,4.2):0;
       b.turnLoad=0;b.turnLoadV=0;
       b.angle=wrap(k.yaw-b.entry);
       if(Math.abs(sideSpeed)>.53)b.turn=-b.side*Math.sign(sideSpeed);
@@ -2044,7 +2045,7 @@ window.JLGame = function (o) {
             k.z+=dt*sideways;k.x=OX(k.x,k.z)+s*(bankStart+point.d);
             k.dx=-s*out;k.dz=sideways;wheelExit(k,b,false);return;
           }
-          freeBank(k,b,point,up,out,sideways);b.edgeDrop=true;b.cut=1;b.hangV=0;
+          freeBank(k,b,point,up,out,sideways);b.edgeDrop=true;b.cut=1;b.pitchRate=0;
         }
         point=sample(b.s);
         k.x=OX(k.x,k.z)+s*(bankStart+point.d);k.y=point.y;k.slope=point.a;
@@ -2116,7 +2117,7 @@ window.JLGame = function (o) {
         const span=clamp01(k.airAge/Math.max(.01,k.airAge+eta));
         k.phase=span;
         const pitchAtCatch=contact.a*(1-Math.max(b.cut,merge))*smooth((cvH+.008-Math.abs(dz))/.182);
-        const contactAngle=b.startPitch+(pitchAtCatch-b.startPitch)*smooth(span);
+
         // Aim the nose down the real run-out. Leaning across the wall
         // requires a quarter turn, a straight return needs a half turn.
         const runOut=Math.atan2(-s*Math.max(.74,b.out),b.lateral);
@@ -2133,22 +2134,16 @@ window.JLGame = function (o) {
         k.yaw=b.entry+b.angle;
         const extension=Math.sin(PI*span);
         const open=b.edgeDrop?0:extension*extension*(1.36-.36*extension);
-        const bankAim=.365+.124*b.turn*x-.123*k.grab+.076*k.lean;
-        const angle=contactAngle+(bankAim*(1-.79*b.cut)-contactAngle)*open;
-        const step=dt/Math.max(.1,k.airAge+eta);
-        b.liftVel=damp(b.liftVel,cap((angle-b.bank)/(step+1e-5),-4.9,4.9),22,dt);
-        b.bank=angle;
-        const energy=smooth((b.up-4.3)/6.2);
-        const top=clamp01(k.vy/Math.max(.1,b.up));
-        const lift=energy*(.78+1.02*(1-top))*(1-.26*k.grab-.32*Math.abs(k.spin));
-        const sidePressure=Math.max(b.cut,press*.91,smooth(Math.abs(b.lateral)/4.15));
-        const moment=lift*smooth(k.airAge/.149)*smooth((top+.078)/.627)*(1-.92*sidePressure);
-        spring(b,'hang',moment,20+9*energy,.83,dt);
-        const pitch=b.edgeDrop?b.startPitch*(1-span):Math.max(0,angle+.022*b.liftVel*open+b.hang*smooth(eta/.20));
-        // Extend the feet back towards the wall as the nose turns along it.
-        // The axle offset changes continuously, without moving the hips.
-        const tilt=reach?Math.max(pitch,.74):pitch;
-        k.slope+=cap(tilt-k.slope,-dt*(b.edgeDrop?6.9:9.5),7.7*dt);
+        // Carry rotation through the apex. A tucked rider rotates faster.
+        // On descent open the legs toward the predicted landing surface.
+        const tuck=1+.12*k.grab+.08*Math.abs(k.spin);
+        const momentum=b.pitchRate*tuck*k.airAge*Math.exp(-2.25*k.airAge);
+        const airborne=b.startPitch+momentum;
+        const release=b.edgeDrop?.12:.33;
+        const unwind=smooth((span-release)/(1-release));
+        const target=reach?Math.max(.96,pitchAtCatch):pitchAtCatch;
+        const pitch=airborne+(target-airborne)*unwind;
+        k.slope+=cap(pitch-k.slope,-6.9*dt,7.7*dt);
         // The mass travels ballistically. Only the lever from hips to axles
         // changes as the rider tucks and levels the board for the floor.
         const offset=.91*(1-Math.sin(k.slope))+.097*open-b.wallInset;
@@ -2259,7 +2254,7 @@ window.JLGame = function (o) {
     function leaveWall(k,kick){
       const w=k.ride;
       const previous=k.yaw;
-      k.ride=null;k.wallExit=w;
+      k.ride=null;k.wallExit=w;w.releaseRoll=k.wallRoll;
       const overRamp=w.fromRamp&&inLane(k.x,k.z);
       let out=kick?3.95:overRamp?3.65:2.18;
       if(!kick&&overRamp){
@@ -2594,7 +2589,16 @@ window.JLGame = function (o) {
       }
       // Suspension settles across the last few degrees when one truck
       // crosses an end before the other. Never alter the trajectory for it.
-      if(!k.ride)k.wallRoll-=cap(k.wallRoll*18,-10,10)*dt;
+      if(!k.ride){
+        const exit=k.wallExit;
+        if(exit?.fromRamp&&k.pop){
+          // Keep the wall lean until the board has actually peeled away.
+          exit.elapsed=(exit.elapsed||0)+dt;
+          const left=(k.vy+Math.sqrt(k.vy*k.vy+2*gravity*Math.max(0,k.y-k.flatHeight)))/gravity;
+          const phase=exit.elapsed/Math.max(.01,exit.elapsed+left);
+          k.wallRoll=exit.releaseRoll*(1-smooth(phase));
+        }else k.wallRoll-=cap(k.wallRoll*18,-10,10)*dt;
+      }
       k.contactPitch+=cap(k.slope-k.contactPitch,-10.1*dt,9.7*dt);
       if(k.pop){
         spinStep(k,dt);
