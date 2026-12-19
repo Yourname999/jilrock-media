@@ -1608,8 +1608,11 @@ window.JLGame = function (o) {
           if(what==='spin')k.queuedSpin=true;else k.queuedMove=what;
         }else note(DESK?'SPACE TO JUMP · THEN Z / X / C':'JUMP FIRST · THEN TRICK');
       }else if(k.pop){
-        if(k.vy<0&&k.phase>.79)k.buffer=.14;else k.airHold=true;
-      }else if(k.curve){if(k.curve.mode==='up'){k.curve.pump=true;k.curve.power=.42;k.curve.tap=.227;}}
+        if(k.vy<0&&k.phase>.79)k.buffer=.14;
+        else if(k.vert&&!k.lockEdge&&!k.spin&&!k.flip&&!k.shove&&k.vy>=-4.5&&Math.abs(FX(k.x,k.z))>HX-1.8&&
+                (Math.abs(k.dz)>1.2||Math.abs(k.steer)>.16))k.vert.wallTap=k.airAge+.38;
+        else k.airHold=true;
+      }else if(k.curve){if(k.curve.mode==='up'){k.curve.pump=true;k.curve.power=.42;}}
       else {k.press=true;k.load=k.push&&k.push.stage!==2?.124:.088;k.charge=0;}
     }
     function balance(){
@@ -1727,8 +1730,14 @@ window.JLGame = function (o) {
       k.grind=false;k.lockEdge=false;if(!full)hit(k,'scrub',.61);
       launch(k,full?6.8:2.7);
     }
-    function catchBoard(k,grind=false){
-      const missed=(k.flip||k.shove)&&k.move<k.turns-.085||k.spin&&k.spinPhase<.90;
+    function catchBoard(k,grind=false,bankDrop=false){
+      // Check the actual deck before the tyres straighten it. Switch is fine,
+      // but a broadside catch, tilted wheels or a steep missed air will slip.
+      const transfer=bankDrop||(!grind&&!k.curve&&k.wallExit?.fromRamp);
+      const crossed=transfer&&Math.abs(Math.sin(k.yawSlip+k.spin*TAU*k.spinPhase))>.59;
+      const tilted=transfer&&(k.contactPitch>.49||Math.abs(k.wallRoll)>.49);
+      const steep=bankDrop&&-k.vy>6.5&&k.speed<-.47*k.vy;
+      const missed=crossed||tilted||steep||(k.flip||k.shove)&&k.move<k.turns-.085||k.spin&&k.spinPhase<.90;
       // Absorb only velocity normal to the bed. A fast tangent re-entry
       // loads the trucks along the curve instead of hitting two flat floors.
       const normal=k.curve?-k.vy*Math.cos(k.slope)+(k.curve.out||0)*Math.sin(k.slope):-k.vy;
@@ -1910,7 +1919,7 @@ window.JLGame = function (o) {
       const arc=distance<0?distance:rollingR*Math.asin(Math.min(Math.sin(lip),distance/rollingR));
 
       k.trucks=k.trucksV=0;
-      k.curve={side,mode:'up',s:arc,speed:normal,lateral:k.dz,cut:0,carveYaw:0,edgeLoad:0,tap:k.armed||k.press?.306:0,
+      k.curve={side,mode:'up',s:arc,speed:normal,lateral:k.dz,cut:0,carveYaw:0,edgeLoad:0,wallTap:-1,
         turn:sign,pump:k.press||k.armed,release:0,saved:k.speed,power:k.armed?Math.max(.45,k.charge):k.charge,entry:side*PI/2,offset:wrap(k.travel-side*PI/2)};
       k.wall=side;k.onPath=true;k.armed=k.press=k.manual=false;
       k.kick=1;k.push=null;k.load=k.charge=0;k.yawRate=0;k.exit=0;k.heelTurn=0;
@@ -1940,7 +1949,7 @@ window.JLGame = function (o) {
       const dest=k.speed>.03?Math.atan2(k.dx,k.dz):k.yaw;
       k.yawSlip=wrap(k.yaw+k.yawSlip-dest);k.travel=k.yaw=dest;
       k.trucks=k.trucksV=0;k.flatHeight=floor;
-      if(onFloor)catchBoard(k);
+      if(onFloor)catchBoard(k,false,true);
       else{
         k.manual=k.manualQueued;k.manualQueued=false;
         k.balance=k.torque=k.balanceAge=0;
@@ -1948,6 +1957,13 @@ window.JLGame = function (o) {
         k.queuedMove='';k.queuedSpin=false;
         if(k.missed){k.missed=false;fail(k);}
       }
+    }
+    // Only PRESS has solid walls across the ends of its transition. Resolve
+    // the side contact before changing rooms, including during a rollback.
+    function bankLateral(k,v,dt){
+      if(!OX(k.x,k.z))return v;
+      const next=k.z+v*dt;
+      return (v<0?next<PRZ[0]+.56:next>PRZ[1]-.56)?0:v;
     }
     function bankStep(k,dt,x,z){
       const b=k.curve,s=b.side;
@@ -1991,27 +2007,29 @@ window.JLGame = function (o) {
         const steer=pressure*(climb?1.36+.34*rise:1.45*(1-rise))*dt;
         const fwd=Math.abs(b.speed),cs=Math.cos(steer),sn=Math.sin(steer);
         const projected=fwd*cs-b.lateral*sn;
-        b.lateral=(fwd*sn+b.lateral*cs)*Math.exp(-dt*(climb?.22:.91));
+        b.lateral=bankLateral(k,(fwd*sn+b.lateral*cs)*Math.exp(-dt*(climb?.22:.91)),dt);
         b.speed=(climb?1:-1)*Math.max(0,projected);
         if(climb&&b.speed<.03){b.mode='rollback';b.speed=-.25;b.rotation=0;}
-        b.tap=Math.max(0,b.tap-dt);
         b.s=Math.min(b.s,rim);
         point=sample(b.s);
         const edge=Math.abs(k.z+dt*b.lateral-CC(k.x,k.z))>=CH(k.x,k.z);
-        const kick=b.mode==='up'&&b.tap&&Math.abs(x)>.29&&point.a>.483;
-        if(b.mode==='up'&&b.s>=rim&&b.speed<3.25&&!kick&&!edge){
+        const kick=b.mode==='up'&&b.pump&&Math.abs(x)>.29&&point.a>.72+.36*smooth((b.speed-3)/2);
+        const carve=Math.abs(b.lateral)>2.5&&Math.abs(b.edgeLoad)>.42;
+        if(b.mode==='up'&&b.s>=rim&&b.speed<3.25&&!kick&&!edge&&!carve){
           b.mode='rollback';b.speed=-.25;b.rotation=0;
         }else if(b.mode==='up'&&(b.s>=rim||kick)){
           const timing=b.release?.76+.24*smooth(b.release/.58):.94;
           const pop=b.pump?1.75*b.power*timing:0;
           const load=Math.min(13.95,1.19*b.speed+1.01+pop);
-          const weight=kick?pressure:b.edgeLoad*Math.abs(b.edgeLoad);
-          const aim=weight*(kick?4.32:1.61+.77*b.power);
-          const limit=Math.max(4.47,Math.abs(b.lateral));
+          // Redirect the push along the coping. Keep the incoming diagonal
+          // and leave room for a second Space to reach the wall.
+          const weight=kick?pressure:b.edgeLoad;
+          const aim=weight*(kick?4.32:2.32+.77*b.power);
+          const limit=Math.max(Math.min(8,3+.43*b.saved),Math.abs(b.lateral));
           const tangent=cap(b.lateral+aim,-limit,limit);
-          const peel=Math.abs(weight)*(kick?3.21+Math.max(0,b.speed-6)*.44:1.74+.27*Math.max(0,b.speed-5.1))+.039+.035*Math.abs(b.lateral);
+          const peel=.039+.035*Math.abs(b.lateral)+.32*Math.abs(weight);
           const rise=kick?Math.max(5.9,load*(.56+.44*Math.sin(point.a))):load;
-          const up=Math.sqrt(Math.max(kick?34:12,rise*rise-.73*Math.max(0,tangent*tangent-b.lateral*b.lateral)-.7*peel*peel));
+          const up=Math.sqrt(Math.max(kick||carve?34:12,rise*rise-.73*Math.max(0,tangent*tangent-b.lateral*b.lateral)-.7*peel*peel));
           if(b.pump)hit(k,'pop',.64+.29*b.power);
           freeBank(k,b,point,up,peel,tangent);
         }else if(edge){
@@ -2047,7 +2065,7 @@ window.JLGame = function (o) {
         }else if(exit){
           b.outYaw=wrap(Math.atan2(-s,b.lateral/Math.max(.8,-b.speed))-(b.entry+b.turn*PI-b.offset));
         }else if(b.mode==='flight'){
-          k.yaw=b.entry+b.angle;k.dx=-s*b.out;
+          k.yaw=b.entry+b.angle;k.dx=-s*b.out;k.travel=Math.atan2(k.dx,b.lateral);
         }
         if(b.s<=-track&&b.mode!=='up'&&b.mode!=='flight'){
           k.x=OX(k.x,k.z)+s*(bankStart-track);k.dx=s*b.speed;k.dz=b.lateral;
@@ -2061,11 +2079,13 @@ window.JLGame = function (o) {
         k.airAge+=dt;
         b.h+=dt*(k.vy-gravity*dt*.5);k.vy-=gravity*dt;
         spring(b,'turnLoad',s*x,22,.93,dt);
-        const room=smooth((Math.abs(b.lateral)-4.035)/1.011);
-        const accel=b.turnLoad*(Math.sign(b.lateral)===Math.sign(b.turnLoad)?10.6*(1-room):13.1);
-        b.lateral+=dt*accel;
+        const room=smooth((Math.abs(b.lateral)-Math.min(6,2+.35*b.saved))/1.5);
+        const accel=b.turnLoad*(Math.sign(b.lateral)===Math.sign(b.turnLoad)?14*(1-room):19);
+        b.lateral=bankLateral(k,b.lateral+dt*accel,dt);
         const press=Math.abs(b.turnLoad);
-        b.out+=dt*press*press*Math.max(0,3.79-b.out)*1.63;
+        const reach=b.wallTap>=k.airAge&&Math.abs(b.lateral)>2.5&&
+          (Math.abs(k.z+.32*b.lateral-CC(k.x,k.z))>CH(k.x,k.z)||b.h>coveRadius);
+        if(!reach)b.out+=dt*press*press*Math.max(0,3.79-b.out)*1.63;
         b.d-=dt*b.out;
         const cvH=CH(k.x,k.z),dz=k.z+dt*b.lateral-CC(k.x,k.z);
         // Predict surface contact for the shoulders only. Actual contact is
@@ -2077,7 +2097,7 @@ window.JLGame = function (o) {
         const dAim=baseD-ahead*b.out;
         const zAim=dz+ahead*b.lateral;
         const airSide=smooth((Math.abs(zAim)-cvH+.21)/.57);
-        const offFace=smooth((.11-dAim)/.51);
+        const offFace=smooth((.34-dAim)/.36);
         const cross=Math.max(airSide,offFace);
         b.cut=damp(b.cut,b.edgeDrop?1:cross,16,dt);
         const outside=Math.abs(dz)>cvH;
@@ -2100,14 +2120,15 @@ window.JLGame = function (o) {
         // Aim the nose down the real run-out. Leaning across the wall
         // requires a quarter turn, a straight return needs a half turn.
         const runOut=Math.atan2(-s*Math.max(.74,b.out),b.lateral);
+        k.travel=Math.atan2(-s*b.out,b.lateral);
         const desired=wrap(runOut-b.entry);
         if(!b.edgeDrop&&span<.19&&Math.abs(x)>.24&&Math.abs(b.lateral)<.94)b.turn=-Math.sign(x);
         else if(span<.21&&Math.abs(b.lateral)>1.04)b.turn=-s*Math.sign(b.lateral);
         const square=b.turn*PI;
-        const aim=square+wrap(desired-square)*b.cut;
+        const aim=reach?-s*Math.sign(b.lateral)*PI/2:square+wrap(desired-square)*b.cut;
         const error=span<.33?aim-b.angle:wrap(aim-b.angle);
         const wanted=(Math.abs(error)>2.93?b.turn*Math.abs(error):error)*(1.09+.42*k.stance);
-        b.omega=damp(b.omega,cap(wanted/Math.max(.071,eta),-8.7,8.7),17,dt);
+        b.omega=damp(b.omega,cap(wanted/(reach?.13:Math.max(.071,eta)),-8.7,8.7),17,dt);
         b.angle+=dt*b.omega;
         k.yaw=b.entry+b.angle;
         const extension=Math.sin(PI*span);
@@ -2124,7 +2145,10 @@ window.JLGame = function (o) {
         const moment=lift*smooth(k.airAge/.149)*smooth((top+.078)/.627)*(1-.92*sidePressure);
         spring(b,'hang',moment,20+9*energy,.83,dt);
         const pitch=b.edgeDrop?b.startPitch*(1-span):Math.max(0,angle+.022*b.liftVel*open+b.hang*smooth(eta/.20));
-        k.slope+=cap(pitch-k.slope,-dt*(b.edgeDrop?6.9:9.5),7.7*dt);
+        // Extend the feet back towards the wall as the nose turns along it.
+        // The axle offset changes continuously, without moving the hips.
+        const tilt=reach?Math.max(pitch,.74):pitch;
+        k.slope+=cap(tilt-k.slope,-dt*(b.edgeDrop?6.9:9.5),7.7*dt);
         // The mass travels ballistically. Only the lever from hips to axles
         // changes as the rider tucks and levels the board for the floor.
         const offset=.91*(1-Math.sin(k.slope))+.097*open-b.wallInset;
@@ -2154,6 +2178,13 @@ window.JLGame = function (o) {
       }
       if(k.curve)k.speed=Math.hypot(b.mode==='flight'?Math.max(b.out,.82*b.launch):b.speed,b.lateral);
       k.dz=b.lateral;k.z+=dt*b.lateral;
+      if(k.vert&&b.wallTap>=k.airAge&&Math.abs(k.dz)>2.5&&
+         (Math.abs(k.z-CC(k.x,k.z))>CH(k.x,k.z)+.08||k.y>coveRadius+.23)){
+        // Only the real wall backing this transition can take the wheels.
+        const face=OX(k.x,k.z)+s*HX;
+        const box=COL.find(w=>w[4]===WH&&Math.abs(w[s>0?0:1]-face)<.01&&k.z>w[2]&&k.z<w[3]);
+        if(box)catchWall(k,box,true);
+      }
     }
     const startRail={axis:'x',lo:-13.36,hi:13.36,line:railLine,height:ledgeHeight,side:-1};
     function landingEdge(k,oy){
@@ -2196,9 +2227,9 @@ window.JLGame = function (o) {
     }
     // A glancing ollie transfers normal momentum into a brief upward run.
     // The tangential component carries the wheels along the actual wall face.
-    function catchWall(k,box){
-      if(!k.pop||k.wallUsed||k.curve||k.vert||k.flip||k.shove||k.spin||
-         k.grab>.1||k.stopping||k.y<.12||k.y>2.25||k.vy< -4.5||k.speed<3.2||
+    function catchWall(k,box,fromRamp=false){
+      if(!k.pop||k.wallUsed||(!fromRamp&&k.curve)||k.flip||k.shove||k.spin||
+         k.grab>.1||k.stopping||k.y<(fromRamp?.5:.12)||k.y>(fromRamp?WH-1.8:2.25)||k.vy< -4.5||k.speed<3.2||
          box[4]!==WH||box[5]!=null)return false;
       const alongX=box[1]-box[0]>box[3]-box[2];
       const a=alongX?'x':'z',c=alongX?'z':'x',i=alongX?0:2,j=2-i;
@@ -2207,13 +2238,18 @@ window.JLGame = function (o) {
       const normal=-side*k['d'+c],v=k['d'+a],dir=Math.sign(v);
       // A glancing ground collision may already have cancelled the inward velocity.
       // Accept parallel ollies across the board's full collision radius.
-      if(gap<0||gap>.63+cap(normal*.31,0,.33)||normal<-.25||normal>k.speed*.88||Math.abs(v)<2.5||
+      if(gap<0||gap>(fromRamp?1.12:.63+cap(normal*.31,0,.33))||normal<(fromRamp?-2.15:-.25)||normal>k.speed*.88||Math.abs(v)<2.5||
          k[a]<lo||k[a]>hi||(dir>0?hi-k[a]:k[a]-lo)<1.25||
-         (!alongX&&Math.abs(k.z-CC(k.x,k.z))<CH(k.x,k.z)+.55))return false;
+         (!fromRamp&&!alongX&&Math.abs(k.z-CC(k.x,k.z))<CH(k.x,k.z)+.55))return false;
       const sign=side*dir*(alongX?1:-1);
-      k.ride={a,c,lo,hi,line,side,dir,sign,box,gap,age:0};
+      if(fromRamp){
+        if(Math.abs(wrap(k.yaw+k.yawSlip-Math.atan2(0,v)))>.4)return false;
+        k.curve=k.vert=null;
+        k.wallRoll=sign*k.contactPitch;k.contactPitch=0;
+      }
+      k.ride={a,c,lo,hi,line,side,dir,sign,box,gap,age:0,fromRamp,roll:k.wallRoll,phase:k.phase};
       k.wallUsed=true;k.lockEdge=false;k.speed=Math.abs(v);k['d'+c]=0;
-      k.vy=cap(k.vy*.64+normal*.58,1.15,5.1);
+      k.vy=fromRamp?cap(k.vy*.56,1.85,3.15):cap(k.vy*.64+normal*.58,1.15,5.1);
       const heading=Math.atan2(k.dx,k.dz);
       k.yawSlip=wrap(k.yaw+k.yawSlip-heading);k.travel=k.yaw=heading;
       k.airHold=false;k.grip=k.grab=0;k.slope=0;k.onPath=false;
@@ -2223,8 +2259,20 @@ window.JLGame = function (o) {
     function leaveWall(k,kick){
       const w=k.ride;
       const previous=k.yaw;
-      k.ride=null;k.wallExit=w.box;
-      k['d'+w.c]=w.side*(kick?3.95:2.18);
+      k.ride=null;k.wallExit=w;
+      const overRamp=w.fromRamp&&inLane(k.x,k.z);
+      let out=kick?3.95:overRamp?3.65:2.18;
+      if(!kick&&overRamp){
+        // In a closed corner, turn the remaining run into the room instead
+        // of hitting the perpendicular wall just as the wheels touch down.
+        const vy=Math.max(-2.8,k.vy*.55);
+        const eta=(vy+Math.sqrt(vy*vy+2*gravity*k.y))/gravity;
+        const room=(w.dir>0?w.hi-k[w.a]:k[w.a]-w.lo)-.69;
+        const along=cap(room/Math.max(.1,eta),0,k.speed);
+        out=Math.sqrt(out*out+k.speed*k.speed-along*along);
+        k['d'+w.a]=w.dir*along;
+      }
+      k['d'+w.c]=w.side*out;
       k.speed=Math.hypot(k.dx,k.dz);
       k.travel=k.yaw=Math.atan2(k.dx,k.dz);
       k.yawSlip=wrap(k.yawSlip+previous-k.yaw);
@@ -2246,13 +2294,14 @@ window.JLGame = function (o) {
       // Release before an end, a ramp, a crossing wall or a solid exhibit.
       const blocked=COL.some(b=>b!==w.box&&x>b[0]-.52&&x<b[1]+.52&&z>b[2]-.52&&z<b[3]+.52&&
         (b[4]==null||b[4]>k.y-.1)&&(b[5]==null||b[5]<k.y+1.8));
-      if(blocked||next<w.lo+.26||next>w.hi-.26||bankY(x,z)>.02||k.stopping||
-         brake>.5||k.speed<2||(k.y<.32&&k.vy<=0)||k.vy< -3.6||w.age>.68||
-         (w.age>.12&&steer*w.sign>.68))return leaveWall(k,false);
+      if(blocked||next<w.lo+.26||next>w.hi-.26||bankY(x,z)>.02&&(!w.fromRamp||k.y<coveRadius+.1)||k.stopping||
+         brake>.5||k.speed<2||(k.y<.32&&k.vy<=0)||k.vy< -3.6||w.age>(w.fromRamp?.36:.68)||
+         (w.age>.12&&(w.fromRamp?-steer:steer)*w.sign>.68))return leaveWall(k,false);
       k.x=x;k.z=z;
       k.vy-=gravity*.65*dt;k.y+=k.vy*dt;
-      k.wallRoll=w.sign*contact*1.51;
-      k.phase=.37+.22*smooth(w.age/.52);k.airAge+=dt;
+      k.wallRoll=w.roll+(w.sign*1.51-w.roll)*contact;
+      const phase=.37+.22*smooth(w.age/.52);
+      k.phase=w.fromRamp?w.phase+(phase-w.phase)*contact:phase;k.airAge+=dt;
     }
     function surfaces(k,dt,ox,oz,oy,clearOfBank=false){
       const startX=k.x;
@@ -2300,7 +2349,7 @@ window.JLGame = function (o) {
         }
         if(!line&&!rail&&catchWall(k,box))return;
         // While peeling away the wheels can be closer than the standing radius.
-        if(box===k.wallExit&&k.pop&&Math.abs(k.wallRoll)>.18)continue;
+        if(box===k.wallExit?.box&&k.pop&&Math.abs(k.wallRoll)>.18)continue;
         // Contact at the cabinet is handled by the truck catch above.
         if(line&&box[4]===ledgeHeight&&box[2]>21)continue;
         const cx=cap(k.x,box[0],box[1]),cz=cap(k.z,box[2],box[3]);
@@ -2316,12 +2365,15 @@ window.JLGame = function (o) {
           else k.z=box[3]+nose;
           k.speed=k.dx=k.dz=0;k.push=null;k.blocked=.16;continue;
         }
-        const dot=(ax*Math.sin(k.yaw)+az*Math.cos(k.yaw))/d;
+        // At a platform corner the velocity turns before the deck does.
+        // Keep its collision footprint continuous through that turn.
+        const face=k.wallExit?.fromRamp?k.yaw+k.yawSlip:k.yaw;
+        const dot=(ax*Math.sin(face)+az*Math.cos(face))/d;
         const reachAtYaw=r+(nose-r)*dot*dot;
         // When the wheels just skim past a platform, the deck clears its
         // top before the rider's shins meet the edge. Widen the contact
         // continuously instead of ejecting the whole body in a single tick.
-        const padding=(clearOfBank||rail?.box===box)&&box[4]!=null
+        const padding=(clearOfBank||k.wallExit?.fromRamp||rail?.box===box)&&box[4]!=null
           ?.1+(reachAtYaw-.1)*smooth((box[4]-k.y-.075)/.49):reachAtYaw;
         if(d>=padding)continue;
         k.x=cx+ax*padding/d;k.z=cz+az*padding/d;
