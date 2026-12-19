@@ -2126,10 +2126,20 @@ window.JLGame = function (o) {
         if(!b.edgeDrop&&span<.19&&Math.abs(x)>.24&&Math.abs(b.lateral)<.94)b.turn=-Math.sign(x);
         else if(span<.21&&Math.abs(b.lateral)>1.04)b.turn=-s*Math.sign(b.lateral);
         const square=b.turn*PI;
+        // Past the end of the transition nothing squares the deck for the
+        // rider. Only a direction held along the drift turns the nose to the
+        // run-out. Otherwise the take-off rotation and pitch carry to impact.
+        // A buffered wallride is a deliberate correction even before
+        // the trucks clear the lip and the wall itself is reachable.
+        const drifting=b.edgeDrop||b.wallTap>=k.airAge?0:Math.max(b.cut,merge);
+        b.recover=clamp01((b.recover||0)+dt*clamp01(b.turnLoad*Math.sign(b.lateral))*drifting/.27);
+        const adrift=drifting*(1-smooth(b.recover));
         const aim=reach?-s*Math.sign(b.lateral)*PI/2:square+wrap(desired-square)*b.cut;
         const error=span<.33?aim-b.angle:wrap(aim-b.angle);
         const wanted=(Math.abs(error)>2.93?b.turn*Math.abs(error):error)*(1.09+.42*k.stance);
-        b.omega=damp(b.omega,cap(wanted/(reach?.13:Math.max(.071,eta)),-8.7,8.7),17,dt);
+        // A fast approach leaves less time to turn into an explicit wall catch.
+        const turnLimit=8.7+(reach?2.7*smooth((b.saved-9)/2.6):0);
+        b.omega=damp(b.omega,cap(wanted/(reach?.13:Math.max(.071,eta)),-turnLimit,turnLimit),17*(1-adrift),dt);
         b.angle+=dt*b.omega;
         k.yaw=b.entry+b.angle;
         const extension=Math.sin(PI*span);
@@ -2142,7 +2152,7 @@ window.JLGame = function (o) {
         const release=b.edgeDrop?.12:.33;
         const unwind=smooth((span-release)/(1-release));
         const target=reach?Math.max(.96,pitchAtCatch):pitchAtCatch;
-        const pitch=airborne+(target-airborne)*unwind;
+        const pitch=airborne+(target-airborne)*unwind*(1-adrift);
         k.slope+=cap(pitch-k.slope,-6.9*dt,7.7*dt);
         // The mass travels ballistically. Only the lever from hips to axles
         // changes as the rider tucks and levels the board for the floor.
