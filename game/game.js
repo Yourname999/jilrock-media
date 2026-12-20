@@ -4998,8 +4998,8 @@ window.JLGame = function (o) {
         if(!RN&&me.position.y<.1)switchRoute(nextRoute);
         if(seat||pendingSeat)cancelSeat();seats=m.seats;if(m.booth)syncPortrait(m.booth);syncMusic(m.music);raw({t:'clock',sent:Date.now()});
         if(/^GUEST_/.test(m.nick)){if(myNick&&!npill)showNick();saveNick('');}else if(!m.admin)saveNick(m.nick);else hideNick();
- if (m.npc) npcT = m.npc; if(m.tally)paintLog(m.tally);if (m.tags){WF.total=m.marks??m.tags.length;drawTags(m.tags);paintLog({marks:WF.total});} if (body) body.color.copy(tint(m)); if (m.lb&&m.routeId===routeId) { LB = m.lb; drawLb(); } if (me._tag) disposeLabel(me._tag); me._q = { nick: m.nick, cc: m.cc, st: m.st }; me._tag = label(nk(m), ncol(m)); me._admin = m.admin; me.add(me._tag); me._nick = m.nick; me._id = m.id; me._hue = m.hue; if (!me._bub) { me._bub = bubble(); me.add(me._bub); } m.all.forEach(addOther); qShow(''); setLive(true); syncGuitar(m.guitarOwner,resumeGuitar);resumeGuitar=false;onl();sendPose(true); }
-      else if (m.t === 'n') { npcT=m; if(Math.hypot(me.position.x-m.x,me.position.z-m.z)>=9){replyUntil=0;if(chatOn&&toNpc)closeChat();} } else if (m.t === 'c') { if (m.npc) { if(m.replyTo===me._id){finishQuestion(m);replyUntil=performance.now()+60000;} typing(0); line('JILROCK.EXE', '#5CFF3B', m.m);
+ if (m.npc) npcT = m.npc; setResting(m.npc?.resting); if(m.tally)paintLog(m.tally);if (m.tags){WF.total=m.marks??m.tags.length;drawTags(m.tags);paintLog({marks:WF.total});} if (body) body.color.copy(tint(m)); if (m.lb&&m.routeId===routeId) { LB = m.lb; drawLb(); } if (me._tag) disposeLabel(me._tag); me._q = { nick: m.nick, cc: m.cc, st: m.st }; me._tag = label(nk(m), ncol(m)); me._admin = m.admin; me.add(me._tag); me._nick = m.nick; me._id = m.id; me._hue = m.hue; if (!me._bub) { me._bub = bubble(); me.add(me._bub); } m.all.forEach(addOther); qShow(''); setLive(true); syncGuitar(m.guitarOwner,resumeGuitar);resumeGuitar=false;onl();sendPose(true); }
+      else if (m.t === 'n') { npcT=m; setResting(m.resting); if(Math.hypot(me.position.x-m.x,me.position.z-m.z)>=9){replyUntil=0;if(chatOn&&toNpc)closeChat();} } else if (m.t === 'c') { if (m.npc) { if(m.replyTo===me._id){finishQuestion(m);replyUntil=performance.now()+60000;} typing(0); line('JILROCK.EXE', '#5CFF3B', m.m);
         if(m.stop&&!beforeTip&&cur?.paired&&cur.art?.w.k===m.work&&cur.mesh.visible&&Math.random()<.32){
           beforeTip=true;
           line('JILROCK.EXE','#5CFF3B',/[а-яё]/i.test(m.m)?'Посмотри на ролик секунду и зажми BEFORE. Увидишь, что я снял без эффектов.':'Face the film for a second and hold BEFORE to see my original footage.');
@@ -5184,18 +5184,31 @@ const covered=(g,newer)=>{
   };
   if(vv){on(vv,'resize',cbarPos);on(vv,'scroll',cbarPos);}on(window,'resize',cbarPos);
   let beforeTip=false,replyUntil=0,questionPending=null,retryDraft=null,questionPendingTimer;
+  // The server sends the curator to the sofa when the model budget is out. Room chat stays open.
+  let npcResting=false;
+  const restText=()=>chatLang?'Куратор устал и отдыхает на диване':'Curator is taking a break on the sofa';
+  const closeResting=()=>{
+    if(!chatOn||!toNpc)return;
+    const v=ci.value.trim();if(v)retryDraft={t:'c',m:v,ai:1};
+    closeChat();note(restText());
+  };
+  const setResting=v=>{
+    npcResting=!!v;
+    if(npcResting){replyUntil=0;closeResting();}
+  };
   function finishQuestion(m){
     if(!questionPending)return;
     clearTimeout(questionPendingTimer);
     if(m.reason){
       retryDraft=questionPending;
       if(chatOn&&toNpc&&!ci.value)ci.value=retryDraft.m;
-      answerStatus.textContent=m.reason==='distance'?(chatLang?'Подойди ближе и повтори':'Move closer and retry'):(chatLang?'Попробуй ещё раз через пару секунд':'Try again in a few seconds');
+      answerStatus.textContent=m.reason==='resting'?restText():m.reason==='distance'?(chatLang?'Подойди ближе и повтори':'Move closer and retry'):(chatLang?'Попробуй ещё раз через пару секунд':'Try again in a few seconds');
     }else{
       answerStatus.textContent='';
       retryDraft=null;
     }
     questionPending=null;refreshPrompt();
+    if(m.reason==='resting'){replyUntil=0;if(chatOn&&toNpc)closeResting();else note(restText());}
   }
   const closeChat=(sent=false)=>{
     if(chatOn&&toNpc&&!sent){
@@ -5207,7 +5220,7 @@ const covered=(g,newer)=>{
     clog.style.visibility=cbtn.style.visibility='';ci.blur();
   };
   const openChat=to=>{
-    if(chatOn)return;
+    if(chatOn||to===1&&npcResting)return;
     if(compareInput!=null)revealPlate(null);
     chatOn=true;toNpc=to===1;
     if(!DESK)db.style.visibility=jb.style.visibility='hidden';
@@ -5294,7 +5307,7 @@ const covered=(g,newer)=>{
     closeChat(true);
   };
   const continueChat=()=>performance.now()<replyUntil&&NPC&&me.position.y<3&&Math.hypot(me.position.x-NPC.grp.position.x,me.position.z-NPC.grp.position.z)<8.5;
-  const talkNow=()=>{if(LV&&!chatOn&&!talkBtn.hidden){send({t:'talk'});openChat(1)}};
+  const talkNow=()=>{if(LV&&!chatOn&&!npcResting&&!talkBtn.hidden){send({t:'talk'});openChat(1)}};
   cbtn.onclick = () => openChat(); cbar.querySelector('.cs').onclick = sendChat; cbar.querySelector('.cx').onclick = () => closeChat(); on(cv, 'pointerdown', () => { if (chatOn) closeChat(); });
   // Cancelling a touch pointerdown suppresses the send click on WebKit.
   on(cbar.querySelector('.cs'), 'mousedown', e => e.preventDefault());
@@ -6597,7 +6610,7 @@ const covered=(g,newer)=>{
       if(prop.item==='board')prop.ring.visible=prop.glow.visible=clear&&gear!=='board';
       for(const m of prop.standParts)m.visible=clear;
     }
-    talkBtn.hidden=!eligible.has('npc')||!LV||!NPC||RN||chatOn||dcb||photoOpen||gear||posing||seat;
+    talkBtn.hidden=npcResting||!eligible.has('npc')||!LV||!NPC||RN||chatOn||dcb||photoOpen||gear||posing||seat;
     positionPrompt(dt,talkBtn,'npc',talkLayout,null);
     positionPrompt(dt,btn,near,actionLayout,btn2);
     updateBooth();
