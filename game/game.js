@@ -83,7 +83,7 @@ window.JLGame = function (o) {
   const rbox = (w, h, d, r, c) => { const sh = new T.Shape(), x = w / 2 - r, y = h / 2 - r; sh.moveTo(-x, -y); sh.lineTo(x, -y); sh.lineTo(x, y); sh.lineTo(-x, y); sh.lineTo(-x, -y); const g = new T.ExtrudeGeometry(sh, { depth: d - 2 * r, bevelEnabled: true, bevelSize: r, bevelThickness: r, bevelSegments: 2, curveSegments: 2 }); g.translate(0, 0, -(d - 2 * r) / 2); return new T.Mesh(g, typeof c === 'number' ? lam(c) : c); };
   /* ---------- 01 CRYSTAL PRISM glass (shots/r5/glassShaderLab preset 1) ----------
      One back-buffer grab + one back-face normal pass per frame, shared by every glass mesh.
-     Real meshes keep a plain Lambert stand-in (wire mode, PHOTO.EXE, PRESS, wall cut-aways, no-WebGL fallback);
+     Real meshes keep a plain Lambert stand-in (wire mode, PHOTO.EXE, wall cut-aways, no-WebGL fallback);
      while glass is live the stand-in is hidden and a proxy with the same geometry draws the refraction on top. */
   const GLS = (() => {
     const lite = isMob || WEAK, list = [], seen = new WeakSet(), gsc = new T.Scene(); gsc.autoUpdate = false;
@@ -325,7 +325,7 @@ window.JLGame = function (o) {
   const SPIN = [], PUSH = [], FLOAT = [], edge = new T.LineBasicMaterial({ color: INK });
   const part = (g, geo, c, x, y, z) => { const m = new T.Mesh(geo, c === 'miss' ? missMat : lam(c)); m.position.set(x || 0, y || 0, z || 0); m.add(new T.LineSegments(new T.EdgesGeometry(geo, 30), edge)); g.add(m); return m; };
   const gpart = (g, geo, tint, x, y, z) => { const m = new T.Mesh(geo, GLS.fall(tint)); m.position.set(x || 0, y || 0, z || 0); g.add(m); return m; };
-  /* G: Crystal Prism shell around solid inner details (plinth props). Without it: the plain solid icon (sky exhibits). */
+  /* G: Crystal Prism shell around solid inner details (plinth props and sky exhibits). Without it: the plain solid icon. */
   const ICON = [
     (g, G) => { if (G) { gpart(g, GLS.box(1.3, .9, .3, .07), 0xFFD84A); gpart(g, GLS.box(.5, .16, .3, .05), 0xFFD84A, -.4, .53); part(g, new T.BoxGeometry(1, .6, .06), 0xffffff, 0, .02); return; }
       part(g, new T.BoxGeometry(1.3, .9, .3), 0xFFD84A); part(g, new T.BoxGeometry(.5, .16, .3), 0xFFD84A, -.4, .53); },
@@ -415,7 +415,7 @@ window.JLGame = function (o) {
     [-12, 5.4, -5, 1, 1.4], [12, 9.5, 15, 3, 2.5], [-3, 12.0, 15, 5, 2.2], [5, 5.0, 4, 1, 1.2],
     [-12, 11.4, -15, 6, 2.4], [4, 8.8, -3, 0, 1.9]
   ].forEach((f, idx) => {
-    const g = new T.Group(); ICON[f[3]](g); batchGroup(g); g.scale.setScalar(f[4]); g.position.set(f[0], f[1], f[2]); sc.add(g);
+    const g = new T.Group(); ICON[f[3]](g, 1); batchGroup(g); GLS.scan(g); g.scale.setScalar(f[4]); g.position.set(f[0], f[1], f[2]); sc.add(g);
     FLOAT.push({ g, by: f[1], ph: idx * 1.1, rs: .22 + (idx % 4) * .08 });
   });
 
@@ -6371,12 +6371,12 @@ const covered=(g,newer)=>{
     pressBusy=true;
     const fail=()=>{pressBusy=false;if(alive)pressRetry.hidden=false;};
     const mk=()=>{if(!alive)return;try{
-      PR=window.JLPress({sc,COL,registerPlinth,CAMSOLID,batchGroup,prepareTexture:t=>rd.initTexture(t),base:o.base,fileData,alternate,CDN,box,ANI,P,PV,PG,NAVY});
+      PR=window.JLPress({sc,COL,registerPlinth,CAMSOLID,batchGroup,GLS,prepareTexture:t=>rd.initTexture(t),base:o.base,fileData,alternate,CDN,box,ANI,P,PV,PG,NAVY});
       if(!PR.ready)throw Error('PRESS');
       COL.splice(COL.indexOf(guard),1);pressRetry.hidden=true;
     }catch{PR=null;fail();}};
     if(window.JLPress)return mk();
-    const script=document.createElement('script');script.src=edition+'press.js?v=19';script.onload=mk;
+    const script=document.createElement('script');script.src=edition+'press.js?v=20';script.onload=mk;
     script.onerror=()=>{
       const next=alternate(script.src);
       if(!alive||!next)return fail();
@@ -6620,6 +6620,11 @@ const covered=(g,newer)=>{
     else if(secIn && jumping && (vx<-.4 || (gear==='board' && roll<.1 && Math.sin(heading)<-.45)) && me.position.x<HX+1.55 && Math.abs(me.position.z-roomZ)<PW/2){
       secIn=false; me.position.x=HX-1.5; me.position.z+=hallZ-roomZ;
     }
+    // Position is the truth for the BONUS room. Dropping in over the walls opens it like the window does
+    // (guitar and the way back work at once); being anywhere outside its walls closes it again.
+    { const p=me.position, within=p.x>HX+.6&&p.x<25&&Math.abs(p.z)<5&&p.y>-.5&&p.y<WH-.35;
+      if(!secIn&&within&&!falling&&!fork.inside){secIn=true;mark('secret drop');}
+      else if(secIn&&!within&&!fork.inside)secIn=false; }
     if (secIn && !secDone && me.position.x > HX + 1.6) secFound();
     let dd,up=0;
     camZ+=(camZt-camZ)*Math.min(1,dt*9);
@@ -6752,7 +6757,7 @@ const covered=(g,newer)=>{
     if(inspecting&&!wireOn)for(const wall of WG)if(wall.on)for(const mesh of wall.m){
       if(mesh.visible){mesh.visible=false;obstructing.push(mesh);}
     }
-    { const noGlass = !!PR?.inside; if (DG.on) { const tB = performance.now(); GLS.draw(noGlass); dgFrame(now, tA, tB, performance.now()); } else GLS.draw(noGlass); } if(burst&&!photoOpen)captureFrame(now);
+    { if (DG.on) { const tB = performance.now(); GLS.draw(false); dgFrame(now, tA, tB, performance.now()); } else GLS.draw(false); } if(burst&&!photoOpen)captureFrame(now);
     for(const mesh of obstructing)mesh.visible=true;
     obstructing.length=0;
   };

@@ -142,6 +142,9 @@ window.JLPress = function (ctx) {
     // Single clean centered exhibit in the middle of PRESS.
     const news=stand(0,0,'NEWS.DOC');
     news.scale.setScalar(.88);
+    // Crystal Prism shell around the solid document (the hall's own glass pass, shared through ctx.GLS).
+    const GLS=ctx.GLS;
+    if(GLS)mesh(GLS.box(1.2,1.4,.46,.08),GLS.fall(0xBFE9FF),-.011,0,.03,0,news);
     ebx(.93,1.13,.145,steel,-.067,-.045,0,news);
     ebx(.96,1.16,.12,white,.03,.03,.068,news);
     for(const sign of [-1,1]){
@@ -154,7 +157,7 @@ window.JLPress = function (ctx) {
       for(let i=0;i<5;i++)part(sheet,ink,.235,.22-i*.078,0,.37,.035,.02);
       for(let i=0;i<4;i++)part(sheet,ink,0,-.199-i*.085,0,i===3?.61:.856,.036,.02);
     }
-    for(const g of toys)ctx.batchGroup?.(g);
+    for(const g of toys){ctx.batchGroup?.(g);ctx.GLS?.scan(g);}
   }
   function editionsTick(pos){
     const t=Date.now()*.001;
@@ -182,6 +185,6 @@ window.JLPress = function (ctx) {
       editionsTick(p);
       const hide=!failed||!near;if(retry.hidden!==hide)retry.hidden=hide; return null; },
     debug: { R, GD, WORKS },
-    dispose: () => { alive = false;controller.abort();retry.remove(); own.forEach(o => { if (o.parent) o.parent.remove(o); o.traverse && o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); }); mats.forEach(m => m.dispose()); texs.forEach(t => t.dispose()); }
+    dispose: () => { alive = false;controller.abort();retry.remove(); if(toys)for(const g of toys)ctx.GLS?.drop(g); own.forEach(o => { if (o.parent) o.parent.remove(o); o.traverse && o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); }); mats.forEach(m => m.dispose()); texs.forEach(t => t.dispose()); }
   };
 };
