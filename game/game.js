@@ -4999,11 +4999,11 @@ window.JLGame = function (o) {
         if(seat||pendingSeat)cancelSeat();seats=m.seats;if(m.booth)syncPortrait(m.booth);syncMusic(m.music);raw({t:'clock',sent:Date.now()});
         if(/^GUEST_/.test(m.nick)){if(myNick&&!npill)showNick();saveNick('');}else if(!m.admin)saveNick(m.nick);else hideNick();
  if (m.npc) npcT = m.npc; setResting(m.npc?.resting); if(m.tally)paintLog(m.tally);if (m.tags){WF.total=m.marks??m.tags.length;drawTags(m.tags);paintLog({marks:WF.total});} if (body) body.color.copy(tint(m)); if (m.lb&&m.routeId===routeId) { LB = m.lb; drawLb(); } if (me._tag) disposeLabel(me._tag); me._q = { nick: m.nick, cc: m.cc, st: m.st }; me._tag = label(nk(m), ncol(m)); me._admin = m.admin; me.add(me._tag); me._nick = m.nick; me._id = m.id; me._hue = m.hue; if (!me._bub) { me._bub = bubble(); me.add(me._bub); } m.all.forEach(addOther); qShow(''); setLive(true); syncGuitar(m.guitarOwner,resumeGuitar);resumeGuitar=false;onl();sendPose(true); }
-      else if (m.t === 'n') { npcT=m; setResting(m.resting); if(Math.hypot(me.position.x-m.x,me.position.z-m.z)>=9){replyUntil=0;if(chatOn&&toNpc)closeChat();} } else if (m.t === 'c') { if (m.npc) { if(m.replyTo===me._id){finishQuestion(m);replyUntil=performance.now()+60000;} typing(0); line('JILROCK.EXE', '#5CFF3B', m.m);
+      else if (m.t === 'n') { npcT=m; setResting(m.resting); if(Math.hypot(me.position.x-m.x,me.position.z-m.z)>=9){replyUntil=0;if(chatOn&&toNpc)closeChat();} } else if (m.t === 'c') { if (m.npc) { if(m.replyTo===me._id){finishQuestion(m);replyUntil=performance.now()+60000;} typing(0); npcThinking=false; clearTimeout(npcThinkT); npcLineAt=performance.now(); line('JILROCK.EXE', '#5CFF3B', m.m);
         if(m.stop&&!beforeTip&&cur?.paired&&cur.art?.w.k===m.work&&cur.mesh.visible&&Math.random()<.32){
           beforeTip=true;
           line('JILROCK.EXE','#5CFF3B',/[а-яё]/i.test(m.m)?'Посмотри на ролик секунду и зажми BEFORE. Увидишь, что я снял без эффектов.':'Face the film for a second and hold BEFORE to see my original footage.');
-        } if (NPC) NPC.bub.say(m.m); } else { line(nk(m.id === me._id && me._q ? me._q : (OTH.get(m.id) || {}).q || m), '#fff', m.m); if(m.pose)pose(m.pose);if(m.gesture)gesture(m.id);const sp = m.id === me._id ? me._bub : (OTH.get(m.id) || {}).bub; if (sp) sp.say(m.m); } } else if(m.t==='retry')finishQuestion(m);else if (m.t === 'ty') typing(m.on); else if (m.t === 'gh') onGhosts(m.g || []); else if (m.t === 'lb') { LB = m.lb || []; drawLb(); } else if(m.t==='rr'&&m.rulesVersion===2&&pendingRuns.get(m.id)===m.routeId){
+        } if (NPC) NPC.bub.say(m.m); } else { line(nk(m.id === me._id && me._q ? me._q : (OTH.get(m.id) || {}).q || m), '#fff', m.m); if(m.pose)pose(m.pose);if(m.gesture)gesture(m.id);const sp = m.id === me._id ? me._bub : (OTH.get(m.id) || {}).bub; if (sp) sp.say(m.m); } } else if(m.t==='retry')finishQuestion(m);else if (m.t === 'ty') { typing(m.on); npcThinking = !!m.on; clearTimeout(npcThinkT); if (npcThinking) npcThinkT = setTimeout(() => { npcThinking = false; }, 4000); } else if (m.t === 'gh') onGhosts(m.g || []); else if (m.t === 'lb') { LB = m.lb || []; drawLb(); } else if(m.t==='rr'&&m.rulesVersion===2&&pendingRuns.get(m.id)===m.routeId){
         pendingRuns.delete(m.id);if(m.best){try{localStorage.setItem('jl-best:v2:'+m.routeId,String(m.ms));}catch{}if(routeId===m.routeId){myBest=m.ms;hudDraw();}}
         note(fmt(m.ms)+(m.rank?' · #'+m.rank:''));
       } else if (m.t === 'tags'){WF.total=m.marks??m.tags.length;drawTags(m.tags);paintLog({marks:WF.total});} else if(m.t==='tagr'&&m.rid===draft.rid){if(m.ok){ownTag=m.i;wallPrint().catch(()=>note('ON THE WALL'));clearDraft();closePad();note('ON THE WALL');}else failDraft(m.why);}
@@ -5138,7 +5138,7 @@ const covered=(g,newer)=>{
   /* shared chat: log on the left, one button, a slim input bar at the bottom */
   const clog = document.createElement('div'); Object.assign(clog.style, { position: 'absolute', left: '10px', top: 'calc(52px + env(safe-area-inset-top))', width: '64%', zIndex: 3, pointerEvents: 'none', font: '700 11px/1.25 Archivo,sans-serif', color: '#fff', textShadow:'0 1px 2px rgba(0,0,80,.6)' }); if(!DESK)clog.style.marginTop='31px'; box.appendChild(clog); clogTop = () => { const t = fsOn ? 'calc(10px + env(safe-area-inset-top))' : 'calc(52px + env(safe-area-inset-top))'; if (!DESK) clog.style.top = t; hud.style.top = t; hud.style.right = fsOn ? 'calc(52px + env(safe-area-inset-right))' : 'calc(10px + env(safe-area-inset-right))'; };
   let tyEl = null, tyT = 0; const typing = on => { clearInterval(tyT); if (tyEl) { tyEl.remove(); tyEl = null; } if (NPC && NPC.bub._ty) { NPC.bub.visible = false; NPC.bub._ty = false; } if (!on) return;
-    tyEl = document.createElement('div'); tyEl.style.cssText = 'margin-top:3px;opacity:.85;font-style:italic'; const b = document.createElement('b'); b.style.color = '#5CFF3B'; b.textContent = 'JILROCK.EXE'; const sp = document.createElement('span'); tyEl.append(b, sp); clog.appendChild(tyEl); let k = 0; const tick = () => { k = (k + 1) % 4; sp.textContent = ' is typing' + '.'.repeat(k); if (NPC) { NPC.bub.say('.'.repeat(k || 1)); NPC.bub._ty = true; NPC.bub.until = performance.now() + 9e9; } }; tick(); tyT = setInterval(tick, 420); setTimeout(() => { if (tyEl && tyEl.isConnected) typing(0); }, 15000); };
+    tyEl = document.createElement('div'); tyEl.style.cssText = 'margin-top:3px;opacity:.85;font-style:italic'; const b = document.createElement('b'); b.style.color = '#5CFF3B'; b.textContent = 'JILROCK.EXE'; const sp = document.createElement('span'); tyEl.append(b, sp); clog.appendChild(tyEl); let k = 0; const tick = () => { k = (k + 1) % 4; sp.textContent = ' is thinking' + '.'.repeat(k); if (NPC) { NPC.bub.say('.'.repeat(k || 1)); NPC.bub._ty = true; NPC.bub.until = performance.now() + 9e9; } }; tick(); tyT = setInterval(tick, 420); setTimeout(() => { if (tyEl && tyEl.isConnected) typing(0); }, 15000); };
   const HIST = [], hrow = h => { const d = document.createElement('div'), b = document.createElement('b'); b.textContent = h[0] + ': '; b.style.color = h[1]; d.appendChild(b); d.appendChild(document.createTextNode(h[2])); d.style.marginTop = '3px'; chist.appendChild(d); chist.scrollTop = 1e6; };
   const line = (nick, col, txt) => { mark('chat message'); HIST.push([nick, col, txt]); if (HIST.length > 60) HIST.shift(); if (chatOn) { hrow(HIST[HIST.length - 1]); chist.style.display = 'block'; cbarPos(); } const d = document.createElement('div'), b = document.createElement('b'); b.textContent = nick + ': '; b.style.color = col; d.appendChild(b); d.appendChild(document.createTextNode(txt)); d.style.cssText = 'margin-top:2px;transition:opacity .6s'; if (clogHover) { clogShow(); return; } clog.appendChild(d);  while (clog.children.length > 4) clog.firstChild.remove(); clogFade(d, 25000); clogArea(); };
   // Chat lines stay 25 s. Hovering the log (desktop) brings back the last 8 lines until the pointer leaves.
@@ -5194,6 +5194,8 @@ const covered=(g,newer)=>{
   let beforeTip=false,replyUntil=0,questionPending=null,retryDraft=null,questionPendingTimer;
   // The server sends the curator to the sofa when the model budget is out. Room chat stays open.
   let npcResting=false;
+  // Scripted curator: [T] ASK pokes him, he thinks ("..."), says one line. No text box for him.
+  let npcThinking=false,npcThinkT=0,npcLineAt=0;
   const restText=()=>chatLang?'Куратор устал и отдыхает на диване':'Curator is taking a break on the sofa';
   const closeResting=()=>{
     if(!chatOn||!toNpc)return;
@@ -5315,7 +5317,7 @@ const covered=(g,newer)=>{
     closeChat(true);
   };
   const continueChat=()=>performance.now()<replyUntil&&NPC&&me.position.y<3&&Math.hypot(me.position.x-NPC.grp.position.x,me.position.z-NPC.grp.position.z)<8.5;
-  const talkNow=()=>{if(LV&&!chatOn&&!npcResting&&!talkBtn.hidden){send({t:'talk'});openChat(1)}};
+  const talkNow=()=>{if(LV&&!chatOn&&!npcResting&&!npcThinking&&!talkBtn.hidden&&performance.now()-npcLineAt>600){if(send({t:'poke',look:(artNear&&artNear.w&&artNear.w.k)||null})){npcThinking=true;clearTimeout(npcThinkT);npcThinkT=setTimeout(()=>{npcThinking=false;},4000);}}};
   cbtn.onclick = () => openChat(); cbar.querySelector('.cs').onclick = sendChat; cbar.querySelector('.cx').onclick = () => closeChat(); on(cv, 'pointerdown', () => { if (chatOn) closeChat(); });
   // Cancelling a touch pointerdown suppresses the send click on WebKit.
   on(cbar.querySelector('.cs'), 'mousedown', e => e.preventDefault());
@@ -6117,7 +6119,7 @@ const covered=(g,newer)=>{
     if(RN||!near)return;if(near==='booth'){enterStudio();return;}if(gear||near==='guitar'||near==='board'){takeGear(near);return;} if (near === 'tag' && !LV) return; if (near === 'sofa'||near==='wing') { if (seat) standUp(); else sitDown(near==='wing'); } else if (near === 'tag') openPad(); else if (near === 'contact') o.onContact(); else if ((near === 'press' || near === 'pressout') && PR) { const t = PR.act(near); me.position.set(t.x, 0, t.z); me.rotation.y = t.r; yaw = t.yaw; pitch = .2; vx = vz = 0; air = false; jvy = 0; dist = 1; } else if (near === 'player') { if(!musicOn)armSound(true);changeMusic(transport.playing?(trk+1)%TRK.length:trk,true); } };
   // TALK has its own input and hit target, even when a film starts or ends.
   const talkBtn=btn.cloneNode(false);
-  talkBtn.hidden=true;talkBtn.textContent=DESK?'[T] TALK':'TALK';
+  talkBtn.hidden=true;talkBtn.textContent=DESK?'[T] ASK':'ASK';
   btn.parentNode.appendChild(talkBtn);talkBtn.onclick=talkNow;
   const btn2 = btn.cloneNode(false); btn2.textContent = (DESK ? '[Q] ' : '') + '■ STOP'; btn2.hidden = true; btn.parentNode.appendChild(btn2); btn2.onclick=()=>changeMusic(trk,false);
   // Use the same projection and avoidance rules for touch and keyboard.
@@ -6618,7 +6620,7 @@ const covered=(g,newer)=>{
       if(prop.item==='board')prop.ring.visible=prop.glow.visible=clear&&gear!=='board';
       for(const m of prop.standParts)m.visible=clear;
     }
-    talkBtn.hidden=npcResting||!eligible.has('npc')||!LV||!NPC||RN||chatOn||dcb||photoOpen||gear||posing||seat;
+    talkBtn.hidden=npcResting||npcThinking||!eligible.has('npc')||!LV||!NPC||RN||chatOn||dcb||photoOpen||gear||posing||seat;
     positionPrompt(dt,talkBtn,'npc',talkLayout,null);
     positionPrompt(dt,btn,near,actionLayout,btn2);
     updateBooth();
