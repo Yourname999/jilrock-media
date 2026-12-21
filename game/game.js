@@ -325,6 +325,8 @@ window.JLGame = function (o) {
   const SPIN = [], PUSH = [], FLOAT = [], edge = new T.LineBasicMaterial({ color: INK });
   const part = (g, geo, c, x, y, z) => { const m = new T.Mesh(geo, c === 'miss' ? missMat : lam(c)); m.position.set(x || 0, y || 0, z || 0); m.add(new T.LineSegments(new T.EdgesGeometry(geo, 30), edge)); g.add(m); return m; };
   const gpart = (g, geo, tint, x, y, z) => { const m = new T.Mesh(geo, GLS.fall(tint)); m.position.set(x || 0, y || 0, z || 0); g.add(m); return m; };
+  /* closed lathe solid from a profile [radius, y] that runs bottom pole -> out -> top pole (that direction gives outward faces) */
+  const lathe = (pts, seg) => new T.LatheGeometry(pts.map(q => new T.Vector2(q[0], q[1])), seg);
   /* G: Crystal Prism shell around solid inner details (plinth props and sky exhibits). Without it: the plain solid icon. */
   const ICON = [
     (g, G) => { if (G) { gpart(g, GLS.box(1.3, .9, .3, .07), 0xFFD84A); gpart(g, GLS.box(.5, .16, .3, .05), 0xFFD84A, -.4, .53); part(g, new T.BoxGeometry(1, .6, .06), 0xffffff, 0, .02); return; }
@@ -336,11 +338,22 @@ window.JLGame = function (o) {
       part(g, new T.BoxGeometry(1.05, .75, .04), 0x008080, 0, .02, .46); },
     (g, G) => { const sh = new T.Shape(); [[0, 0], [0, -1.3], [.3, -1.02], [.52, -1.5], [.7, -1.42], [.48, -.95], [.9, -.92]].forEach((p, k) => k ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1]));
       if (G) gpart(g, new T.ExtrudeGeometry(sh, { depth: .1, bevelEnabled: true, bevelSize: .025, bevelThickness: .025, bevelSegments: 2 }), 0xffffff, -.4, .75, -.05); else part(g, new T.ExtrudeGeometry(sh, { depth: .14, bevelEnabled: false }), 0xffffff, -.4, .75, -.07); },
-    (g, G) => { if (G) { gpart(g, new T.ConeGeometry(.42, .6, 4), 0xFFD84A, 0, .3).rotation.z = Math.PI; gpart(g, new T.ConeGeometry(.42, .6, 4), 0xC9CCD2, 0, -.3); part(g, new T.ConeGeometry(.2, .28, 4), 0xFFD84A, 0, .17).rotation.z = Math.PI; part(g, new T.ConeGeometry(.3, .2, 4), 0xFFD84A, 0, -.48); }
-      else { part(g, new T.ConeGeometry(.42, .6, 4), 0xFFD84A, 0, .3).rotation.z = Math.PI; part(g, new T.ConeGeometry(.42, .6, 4), 0xC9CCD2, 0, -.3); }
+    /* #5: blown-glass hourglass. One closed lathe shell: two bulbs flowing into a narrow waist, sand kept well clear of the wall. */
+    (g, G) => { if (G) { const H = .6, R = .36, W = .05, ym = .3, up = [];
+        for (let k = 0; k <= 14; k++) up.push([W + (R - W) * (.5 - .5 * Math.cos(Math.PI * k / 14)), ym * k / 14]);
+        for (let j = 1; j <= 14; j++) { const a = Math.PI / 2 * j / 14; up.push([j === 14 ? 0 : R * Math.pow(Math.cos(a), 2 / 3), ym + (H - ym) * Math.pow(Math.sin(a), 2 / 3)]); }
+        gpart(g, lathe(up.slice(1).reverse().map(q => [q[0], -q[1]]).concat(up), 32), 0xEAF6FF);
+        const sand = 0xFFD84A, dark = 0x2a2c33;
+        part(g, lathe([[0, -.565], [.12, -.565], [.155, -.545], [.165, -.522], [0, -.39]], 28), sand);
+        part(g, new T.ConeGeometry(.1, .14, 28), sand, 0, .13).rotation.z = Math.PI;
+        { const m = new T.Mesh(new T.CylinderGeometry(.006, .006, .45, 6), lam(sand)); m.position.y = -.165; g.add(m); }
+        for (const s of [-1, 1]) part(g, new T.CylinderGeometry(.47, .47, .08, 32), dark, 0, s * .62);
+        for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3 + .5; part(g, new T.CylinderGeometry(.018, .018, 1.16, 16), dark, Math.sin(a) * .425, 0, Math.cos(a) * .425); }
+        return; }
+      part(g, new T.ConeGeometry(.42, .6, 4), 0xFFD84A, 0, .3).rotation.z = Math.PI; part(g, new T.ConeGeometry(.42, .6, 4), 0xC9CCD2, 0, -.3);
       part(g, new T.BoxGeometry(.9, .1, .9), 0x2a2c33, 0, .65); part(g, new T.BoxGeometry(.9, .1, .9), 0x2a2c33, 0, -.65); },
-    /* #6: missing-texture pink/black checkerboard CRT monitor */
-    (g, G) => { if (G) { gpart(g, GLS.box(1.35, 1.05, .95, .09), 0xFF58FF); part(g, new T.BoxGeometry(.85, .62, .5), 'miss'); } else part(g, new T.BoxGeometry(1.35, 1.05, .95), 'miss'); part(g, new T.BoxGeometry(.72, .16, .62), 'miss', 0, -.62); }
+    /* #6: missing-texture pink/black checkerboard. Glass: the core is 60% of the shell on every axis, centred, nothing outside the shell. */
+    (g, G) => { if (G) { gpart(g, GLS.box(1.35, 1.05, .95, .09), 0xFF58FF); part(g, new T.BoxGeometry(.81, .63, .57), 'miss'); return; } part(g, new T.BoxGeometry(1.35, 1.05, .95), 'miss'); part(g, new T.BoxGeometry(.72, .16, .62), 'miss', 0, -.62); }
   ];
   // Edges use the same bounds and height as the solid the wheels land on.
   const skateEdges=[];
@@ -1491,7 +1504,12 @@ window.JLGame = function (o) {
   gpart(guitar,new T.ExtrudeGeometry(outline,{depth:.05,bevelThickness:.012,bevelSize:.012,bevelSegments:3}),red,0,0,-.03);
   slab(guitar,0xc78138,.424,0,0,.7,.083,.05);
   slab(guitar,INK,.423,0,.028,.69,.076,.014);
-  slab(guitar,red,.843,.012,.006,.18,.092,.052).rotation.z=.13;
+  // Headstock: a beveled Crystal Prism shell in a faint rose (same family as the body). Chrome tuners and string posts stay solid.
+  gpart(guitar,GLS.box(.18,.092,.052,.012),0xFF9CAB,.843,.012,.006).rotation.z=.13;
+  for(let i=0;i<6;i++){
+    const x=.79+(i%3)*.052,m=new T.Mesh(new T.CylinderGeometry(.0065,.0065,.016,10),lam(chrome));
+    m.rotation.x=Math.PI/2;m.position.set(x,.012+(x-.843)*.131+(i<3?.024:-.024),.038);guitar.add(m);
+  }
   for(let i=0;i<6;i++){
     slab(guitar,IVORY,.34,(i-2.5)*.009,.05,.956,.002,.002);
     slab(guitar,chrome,.79+(i%3)*.052,i<3?.075:-.053,.01,.026,.048,.019);
