@@ -337,7 +337,7 @@ window.JLGame = function (o) {
     (g, G) => { if (G) { gpart(g, GLS.box(1.3, 1, .9, .09), 0xD6D6CB); gpart(g, GLS.box(.7, .14, .6, .045), 0xD6D6CB, 0, -.6); part(g, new T.BoxGeometry(.44, .3, .36), 0x2a2c33, 0, -.06, -.1); } else { part(g, new T.BoxGeometry(1.3, 1, .9), 0xD6D6CB); part(g, new T.BoxGeometry(.7, .14, .6), 0xD6D6CB, 0, -.6); }
       part(g, new T.BoxGeometry(1.05, .75, .04), 0x008080, 0, .02, .46); },
     (g, G) => { const sh = new T.Shape(); [[0, 0], [0, -1.3], [.3, -1.02], [.52, -1.5], [.7, -1.42], [.48, -.95], [.9, -.92]].forEach((p, k) => k ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1]));
-      if (G) gpart(g, new T.ExtrudeGeometry(sh, { depth: .1, bevelEnabled: true, bevelSize: .025, bevelThickness: .025, bevelSegments: 2 }), 0xffffff, -.4, .75, -.05); else part(g, new T.ExtrudeGeometry(sh, { depth: .14, bevelEnabled: false }), 0xffffff, -.4, .75, -.07); },
+      part(g, new T.ExtrudeGeometry(sh, { depth: .14, bevelEnabled: false }), 0xffffff, -.4, .75, -.07); },
     /* #5: blown-glass hourglass. One closed lathe shell: two bulbs flowing into a narrow waist, sand kept well clear of the wall. */
     (g, G) => { if (G) { const H = .6, R = .36, W = .05, ym = .3, up = [];
         for (let k = 0; k <= 14; k++) up.push([W + (R - W) * (.5 - .5 * Math.cos(Math.PI * k / 14)), ym * k / 14]);
