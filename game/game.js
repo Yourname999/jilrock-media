@@ -439,16 +439,18 @@ window.JLGame = function (o) {
   const lcd = sec => { if (sec === lcdN) return; lcdN = sec; const c = lcdC.getContext('2d'); c.fillStyle = '#0B1408'; c.fillRect(0, 0, 512, 56); c.fillStyle = '#C8FF16'; c.font = '700 30px JetBrains Mono, monospace'; c.textBaseline = 'middle'; const name = '  ' + TRK[trk].n + '  ***  NOW PLAYING  ***', o2 = musicOn ? sec % name.length : 0; c.fillText(musicOn ? (name + name).slice(o2, o2 + 19) : 'STOPPED', 12, 30); c.textAlign = 'right'; c.fillText((musicOn ? '▶ ' : '■ ') + String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'), 500, 30); c.textAlign = 'left'; lcdT.needsUpdate = true; };
   const mpLcd = new T.Mesh(new T.PlaneGeometry(3.16, .33), new T.MeshBasicMaterial({ map: lcdT })); mpLcd.position.set(0, 2.283, .415); mpGroup.add(mpLcd);
   const EQ = []; for (let k = 0; k < 14; k++) { const b = new T.Mesh(new T.BoxGeometry(.17, .68, .05), bas(k > 10 ? 0xFF4D1F : LIME)); b.position.set(-1.43 + k * .22, 1.38, .44); b.scale.y = .15; mpGroup.add(b); EQ.push(b); }
-  const mpKnob = new T.Mesh(new T.BoxGeometry(.1, .16, .06), lam(0xD6D6CB)); mpKnob.add(new T.LineSegments(new T.EdgesGeometry(mpKnob.geometry), edge)); mpKnob.position.set(-1.55, 1.2, .44); mpGroup.add(mpKnob);
+  /* Crystal Prism hardware: seek handle, VOL slider cap, speaker trim rings and dust caps */
+  const mpKnob = new T.Mesh(GLS.box(.1, .17, .08, .024), GLS.fall(0xD6D6CB)); mpKnob.position.set(-1.55, 1.2, .45); mpGroup.add(mpKnob);
+  gpart(mpGroup, GLS.box(.1, .15, .07, .024), 0xD6D6CB, 1.25, .864, .445);
   const CONE = []; [-2.2, 2.2].forEach(x => { const cab = rbox(.92, 2.6, .8, .07, 0xD6D6CB); cab.position.set(x, 1.3, 0); mpGroup.add(cab); SOLID.push(cab);
     const gr = rbox(.78, 2.44, .04, .015, 0x23262e); gr.position.set(x, 1.3, .4); mpGroup.add(gr);
-    [[2.02, .3], [1.2, .3], [.5, .15]].forEach(q => { const r = q[1], sur = new T.Mesh(new T.TorusGeometry(r, .035, 8, 20), lam(0x15161a)); sur.position.set(x, q[0], .43); mpGroup.add(sur); const rim = new T.Mesh(new T.TorusGeometry(r + .05, .02, 6, 20), lam(0xb9b9ae)); rim.position.set(x, q[0], .425); mpGroup.add(rim);
+    [[2.02, .3], [1.2, .3], [.5, .15]].forEach(q => { const r = q[1], sur = new T.Mesh(new T.TorusGeometry(r, .035, 8, 20), lam(0x15161a)); sur.position.set(x, q[0], .43); mpGroup.add(sur); const rim = new T.Mesh(new T.TorusGeometry(r + .05, .028, 10, 32), GLS.fall(0xD6D6CB)); rim.position.set(x, q[0], .43); mpGroup.add(rim);
       const pts = []; for (let k = 0; k <= 6; k++) { const t = k / 6; pts.push(new T.Vector2(.05 + (r - .05) * t, -.12 * Math.pow(1 - t, 1.6))); } const cn = new T.Mesh(new T.LatheGeometry(pts, 16), new T.MeshLambertMaterial({ color: 0x3a3d46, side: T.DoubleSide })); cn.rotation.x = Math.PI / 2; cn.position.set(x, q[0], .44); mpGroup.add(cn); CONE.push(cn);
-      const cap = new T.Mesh(new T.SphereGeometry(.07 + r * .12, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), lam(0x101114)); cap.rotation.x = Math.PI / 2; cap.position.set(x, q[0], .33); mpGroup.add(cap);
+      const cap = new T.Mesh(new T.SphereGeometry(.07 + r * .12, 20, 12), GLS.fall(0xD6D6CB)); cap.scale.z = .7; cap.position.set(x, q[0], .4); mpGroup.add(cap);
       for (let k = 0; k < 4; k++) { const s2 = new T.Mesh(new T.CylinderGeometry(.018, .018, .02, 6), lam(0x8a8a80)); s2.rotation.x = Math.PI / 2; const a = k * Math.PI / 2 + Math.PI / 4; s2.position.set(x + Math.cos(a) * (r + .09), q[0] + Math.sin(a) * (r + .09), .425); mpGroup.add(s2); } });
     const port = new T.Mesh(new T.CylinderGeometry(.09, .09, .1, 12, 1, true), new T.MeshLambertMaterial({ color: 0x101114, side: T.DoubleSide })); port.rotation.x = Math.PI / 2; port.position.set(x, .16, .38); mpGroup.add(port);
     [-.3, .3].forEach(fx => { const ft = new T.Mesh(new T.CylinderGeometry(.07, .09, .06, 8), lam(INK)); ft.position.set(x + fx, .0, .2); mpGroup.add(ft); }); });
-  batchGroup(mpGroup, o => CONE.indexOf(o) >= 0 || EQ.indexOf(o) >= 0 || o === mpKnob || o === mpBody || o === mpLcd || o === mpFace);
+  batchGroup(mpGroup, o => CONE.indexOf(o) >= 0 || EQ.indexOf(o) >= 0 || o === mpKnob || o === mpBody || o === mpLcd || o === mpFace); GLS.scan(mpGroup);
   let mpTime = 0;
 
   /* built-in Web Audio retro synth loop (works without external mp3; easily swappable) */
@@ -1145,6 +1147,14 @@ window.JLGame = function (o) {
           for(let i=0;i<64;i++){if(Math.abs(Math.sin(i*Math.PI/32))<.62)continue;c.save();c.translate(400,400);c.rotate(i*Math.PI/32);rect(i===16?LIMEGREEN:WHITE,-1,-316,3,i%4?8:17);c.restore();}
         }));b.material.transparent=true;b.material.depthWrite=false;
       }
+      {
+        // Front element: a closed plano-convex Crystal Prism dome over the inner glass, bulging out of the barrel.
+        // Its stand-in (wire mode, no glass pass) is only a faint glaze, so the painted optics stay readable.
+        const a=.64*R,h=.26*R,rs=(a*a+h*h)/(2*h),th=Math.asin(a/rs),flat=new T.Matrix4().makeRotationX(Math.PI/2);
+        const geo=mergeGeos([[new T.SphereGeometry(rs,48,16,0,Math.PI*2,0,th),new T.Matrix4().makeTranslation(0,-rs*Math.cos(th),0)],[new T.CircleGeometry(a,48),flat]],false);
+        const glaze=GLS.fall(0xBFE9FE);glaze.opacity=.16;glaze.depthWrite=false;
+        const dome=new T.Mesh(geo,glaze);dome.rotation.x=-Math.PI/2;dome.position.set(x,y,z-.56*R);obj.add(dome);
+      }
     }
     function flash(x,y,z,w,h){
       part(x,y,z,w,h,.055,black);part(x,y,z-.033,w-.065,h-.065,.034,paper);
@@ -1303,7 +1313,7 @@ window.JLGame = function (o) {
     COL.push([X-2.04,X+2.04,Z-.724,Z+.91,3.525],
       [X-1.07,X+.66,Z-1.365,Z-.72,2.47],[X+.21,X+1.36,Z-1.71,Z-.72,.675]);
     for(const slip of strips)batchGroup(slip);
-    batchGroup(lounge,o=>o===disk||mugs.includes(o.parent)||strips.includes(o.parent));batchGroup(obj);batchGroup(lensGroup);
+    batchGroup(lounge,o=>o===disk||mugs.includes(o.parent)||strips.includes(o.parent));batchGroup(obj);batchGroup(lensGroup);GLS.scan(lensGroup);
   }
 
 
@@ -1477,7 +1487,8 @@ window.JLGame = function (o) {
   const outline=new T.Shape();
   [[-.25,.02],[-.23,.14],[-.15,.19],[-.07,.18],[.025,.105],[.21,.164],[.17,.093],[.104,.066],[.10,-.055],[.196,-.14],[.10,-.146],[.014,-.113],[-.085,-.214],[-.196,-.18],[-.25,-.08]].forEach(([x,y],i)=>outline[i?'lineTo':'moveTo'](x,y));
   outline.closePath();
-  part(guitar,new T.ExtrudeGeometry(outline,{depth:.05,bevelThickness:.009,bevelSize:.009,bevelSegments:1}),red,0,0,-.03);
+  // Body: one closed Crystal Prism shell (clear acrylic), the neck tenon shows through it. Neck, head, strings, bridge, pickups stay solid.
+  gpart(guitar,new T.ExtrudeGeometry(outline,{depth:.05,bevelThickness:.012,bevelSize:.012,bevelSegments:3}),red,0,0,-.03);
   slab(guitar,0xc78138,.424,0,0,.7,.083,.05);
   slab(guitar,INK,.423,0,.028,.69,.076,.014);
   slab(guitar,red,.843,.012,.006,.18,.092,.052).rotation.z=.13;
@@ -1511,7 +1522,7 @@ window.JLGame = function (o) {
   }
   for(let i=-1;i<=1;i++)slab(deck,LIME,0,.149,i*.052,.225,.005,.023).rotation.y=-.38;
   for(const g of [guitar,deck,stand]){batchGroup(g);sc.add(g);}
-  GLS.scan(deck);
+  GLS.scan(deck);GLS.scan(guitar);
   const fretLight=slab(guitar,LIME,.7,0,.055,.013,.082,.005);
   fretLight.visible=false;
   // Sample just the upper body after locomotion. Keep the instrument at the
@@ -5027,7 +5038,7 @@ window.JLGame = function (o) {
     sprite.material.dispose();
   }
   const dropOther = id => {
-    const p=OTH.get(id);if(p?.skater)GLS.drop(p.skater.deck);
+    const p=OTH.get(id);if(p?.skater)GLS.drop(p.skater.deck);if(p?.instrument)GLS.drop(p.instrument);
     if(!p)return;
     sc.remove(p.grp);OTH.delete(id);
     for(const voice of voices)if(voice.player===p)fadeVoice(voice,0,.055);
@@ -6570,13 +6581,13 @@ const covered=(g,newer)=>{
         seatedPose(g,slot,slot.phase,t);
       }
       const gnd = (1 - p.aw * .88) * (1 - (p.dw || 0) * .98); p.a.idle.setEffectiveWeight(wi * gnd); p.a.run.setEffectiveWeight(wr * gnd); p.a.walk.setEffectiveWeight(Math.max(0, 1 - wi - wr) * gnd); if (p.bub.visible && now > p.bub.until) p.bub.visible = false;
-      if(!p.guitar&&p.instrument){g.remove(p.instrument);p.instrument=p.layer=null;}
+      if(!p.guitar&&p.instrument){GLS.drop(p.instrument);g.remove(p.instrument);p.instrument=p.layer=null;}
       if(showBoard(p,dt))return;
       p.ph = gait(p.a, Math.max(0, 1 - wi - wr), wr, p.cs, p.ph || 0, dt); p.mx.update(dt);bindSeat(p.mx,ND&&p.dn>=ND,slot?.side);
       if(p.guitar&&gearReady){
         if(!p.instrument){
           p.instrument=guitar.clone();p.instrument.children[guitar.children.indexOf(fretLight)].visible=false;
-          p.instrument.name='Guitar';g.add(p.instrument);
+          p.instrument.name='Guitar';g.add(p.instrument);GLS.scan(p.instrument);
           p.layer=guitarLayer(p.mx.getRoot(),p.instrument);
         }
         p.layer(dt,Math.max(0,((p.strumUntil||0)-now)/1000),p.fret||0);
