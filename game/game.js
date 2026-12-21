@@ -81,6 +81,126 @@ window.JLGame = function (o) {
   const ctex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), c); const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = ANI; return t; };
 
   const rbox = (w, h, d, r, c) => { const sh = new T.Shape(), x = w / 2 - r, y = h / 2 - r; sh.moveTo(-x, -y); sh.lineTo(x, -y); sh.lineTo(x, y); sh.lineTo(-x, y); sh.lineTo(-x, -y); const g = new T.ExtrudeGeometry(sh, { depth: d - 2 * r, bevelEnabled: true, bevelSize: r, bevelThickness: r, bevelSegments: 2, curveSegments: 2 }); g.translate(0, 0, -(d - 2 * r) / 2); return new T.Mesh(g, typeof c === 'number' ? lam(c) : c); };
+  /* ---------- 01 CRYSTAL PRISM glass (shots/r5/glassShaderLab preset 1) ----------
+     One back-buffer grab + one back-face normal pass per frame, shared by every glass mesh.
+     Real meshes keep a plain Lambert stand-in (wire mode, PHOTO.EXE, PRESS, wall cut-aways, no-WebGL fallback);
+     while glass is live the stand-in is hidden and a proxy with the same geometry draws the refraction on top. */
+  const GLS = (() => {
+    const lite = isMob || WEAK, list = [], seen = new WeakSet(), gsc = new T.Scene(); gsc.autoUpdate = false;
+    let on = JT.glass !== 0, mode = JT.glass === 'fbo' ? 'fbo' : 'copy', backRT = null, sceneRT = null, grabTex = null, tw = 0, th = 0, envRT = null, cubeCam = null, envFace = -1, envRuns = 0, frames = 0, checked = 0, lastN = 0;
+    const U = { tScene: { value: null }, tBack: { value: null }, tEnv: { value: null }, uVp: { value: new T.Vector4() }, uProj: { value: new T.Matrix4() }, uFar: { value: 200 }, uEnv: { value: 0 }, uFogC: { value: sc.fog.color }, uFog: { value: new T.Vector2(sc.fog.near, sc.fog.far) } };
+    const VERT = 'varying vec3 vVP; varying vec3 vN; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.); vVP = mv.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * mv; }';
+    const FRAG = `
+      #define LOOP ${lite ? 4 : 10}
+      uniform sampler2D tScene, tBack; uniform samplerCube tEnv; uniform vec4 uVp; uniform mat4 uProj; uniform float uFar, uEnv; uniform vec3 uTint, uFogC; uniform vec2 uFog;
+      varying vec3 vVP; varying vec3 vN;
+      vec3 scene(vec3 p){ vec4 c = uProj * vec4(p,1.); vec2 uv = clamp(c.xy / max(c.w, .0001) * .5 + .5, .002, .998); return sRGBToLinear(texture2D(tScene, uv)).rgb; }
+      float box(vec2 p, vec2 c, vec2 hs){ vec2 q = smoothstep(hs, hs * .55, abs(p - c)); return q.x * q.y; }
+      float softbox(vec3 d){ float s = 0.;
+        if (d.y > .05){ vec2 p = d.xz / d.y; s += box(p, vec2(-.7,.5), vec2(.22,1.5)) + box(p, vec2(1.0,-.2), vec2(1.3,.16)); }
+        if (d.z > .05){ vec2 p = d.xy / d.z; s += .8 * box(p, vec2(.5,.75), vec2(.75,.4)); }
+        return s; }
+      void main(){
+        vec3 V = normalize(vVP), N = normalize(vN); if (!gl_FrontFacing) N = -N;
+        float ndv = clamp(dot(-V, N), 0., 1.);
+        vec2 uv = (gl_FragCoord.xy - uVp.xy) / uVp.zw; vec4 bk = texture2D(tBack, uv);
+        vec3 Nb = vec3(bk.rg * 2. - 1., 0.); Nb.z = -sqrt(max(0., 1. - dot(Nb.xy, Nb.xy)));
+        float thick = clamp((bk.b + bk.a / 255.) * uFar + vVP.z, 0., 2.);
+        vec3 Nr = normalize(mix(N, -Nb, .38));
+        float travel = .4 + thick * 1.1;
+        float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715)))) - .5;
+        vec3 acc = vec3(0.);
+        for (int i = 0; i < LOOP; i++){
+          float io = 1.22 + ((float(i) + .5 + jit * .6) / float(LOOP) - .5) * .05;
+          acc.r += scene(vVP + refract(V, Nr, 1. / (io - .06)) * travel).r;
+          acc.g += scene(vVP + refract(V, Nr, 1. / io) * travel).g;
+          acc.b += scene(vVP + refract(V, Nr, 1. / (io + .06)) * travel).b; }
+        vec3 tr = acc / float(LOOP); tr = mix(vec3(dot(tr, vec3(.2125,.7154,.0721))), tr, 1.15);
+        tr *= pow(uTint, vec3(.2 * (.35 + thick)));
+        vec3 Rw = (vec4(reflect(V, N), 0.) * viewMatrix).xyz;
+        vec3 env = textureCube(tEnv, Rw).rgb * uEnv + softbox(Rw) * 2.4;
+        float fr = .05 + .95 * pow(1. - ndv, 4.);
+        vec3 col = mix(tr, env, fr);
+        vec3 L1 = normalize(vec3(.45,.8,.5)), L2 = normalize(vec3(-.6,.35,.7));
+        col += 1.6 * (pow(max(dot(N, normalize(L1 - V)), 0.), 240.) + .5 * pow(max(dot(N, normalize(L2 - V)), 0.), 144.));
+        col += pow(1. - ndv, 3.4) * .38;
+        col = mix(col * 1.02, uFogC, smoothstep(uFog.x, uFog.y, -vVP.z));
+        gl_FragColor = linearToOutputTexel(vec4(col, 1.));
+      }`;
+    const _F = new Map(), _G = new Map();
+    /* stand-in material: what the mesh wears whenever the glass pass is off */
+    const fall = tint => { let m = _F.get(tint); if (!m) { m = new T.MeshLambertMaterial({ color: tint, transparent: true, opacity: .8 }); m.userData.glassTint = tint; _F.set(tint, m); } return m; };
+    const gmat = tint => { let m = _G.get(tint); if (!m) { m = new T.ShaderMaterial({ uniforms: Object.assign({}, U, { uTint: { value: new T.Color(tint).convertSRGBToLinear() } }), vertexShader: VERT, fragmentShader: FRAG }); _G.set(tint, m); } return m; };
+    const backMat = new T.ShaderMaterial({ side: T.BackSide, uniforms: { uFar: U.uFar },
+      vertexShader: 'varying vec3 vN; varying float vZ; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.); vN = normalMatrix * normal; vZ = -mv.z; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform float uFar; varying vec3 vN; varying float vZ; void main(){ vec3 n = normalize(vN); float d = clamp(vZ / uFar, 0., .9999) * 255.; gl_FragColor = vec4(n.xy * .5 + .5, floor(d) / 255., fract(d)); }' });
+    /* rounded box: the BoxGeometry silhouette with a smooth bevel that catches light */
+    const box = (w, h, d, r) => { const S = 8, c = 3, g = new T.BoxGeometry(w, h, d, S, S, S), P = g.attributes.position, Nn = g.attributes.normal, hs = [w / 2, h / 2, d / 2], v = [0, 0, 0], q = [0, 0, 0];
+      for (let i = 0; i < P.count; i++) { v[0] = P.getX(i); v[1] = P.getY(i); v[2] = P.getZ(i);
+        for (let a = 0; a < 3; a++) { const H = hs[a], inner = H - r, u = v[a] / H, e = (1 - Math.abs(u)) * S / 2, sg = Math.sign(u);
+          if (e < c) { q[a] = sg * inner; v[a] = sg * (inner + r * Math.tan((1 - e / c) * Math.PI / 4)); } else { v[a] = sg * inner * (S / 2 - e) / (S / 2 - c); q[a] = v[a]; } }
+        let nx = v[0] - q[0], ny = v[1] - q[1], nz = v[2] - q[2]; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+        P.setXYZ(i, q[0] + nx * r, q[1] + ny * r, q[2] + nz * r); Nn.setXYZ(i, nx, ny, nz); }
+      return g; };
+    /* skateboard deck: the old ply stack's plan shape, kicks and concave as one closed smooth shell (same top and bottom heights) */
+    const deckGeo = () => { const L = 1.18, Wd = .34, r = Wd * .49, h = L / 2 - r, tk = .038, nx = lite ? 44 : 72, ny = lite ? 8 : 10, M = ny * 2, pos = [], idx = [];
+      for (let i = 0; i <= nx; i++) { const z = (L / 2) * Math.sin((i / nx * 2 - 1) * Math.PI / 2), az = Math.abs(z), wz = az <= h ? r : Math.sqrt(Math.max(0, r * r - (az - h) * (az - h))), tz = Math.sqrt(Math.max(0, 1 - Math.pow(1 - wz / r, 6)));
+        for (let k = 0; k < M; k++) { const top = k <= ny, s = top ? -1 + 2 * k / ny : 1 - 2 * (k - ny) / ny, vv = Math.sin(s * Math.PI / 2), x = vv * wz, prof = Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(vv), 6))) * tz;
+          pos.push(x, Math.max(0, az - .39) * .46 + .32 * x * x + (top ? 1 : -1) * tk / 2 * prof, z); } }
+      for (let i = 0; i < nx; i++) for (let k = 0; k < M; k++) { const a = i * M + k, b = i * M + (k + 1) % M, c = (i + 1) * M + k, d = (i + 1) * M + (k + 1) % M; idx.push(a, b, c, b, d, c); }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const mid = Math.round(nx / 2) * M + ny / 2; if (g.attributes.normal.getY(mid) < 0) { for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } g.setIndex(idx); g.computeVertexNormals(); }
+      return g; };
+    /* register every mesh under root that wears a stand-in material (call after batchGroup / clone) */
+    const scan = root => root.traverse(m => { const t = m.isMesh && m.material && m.material.userData ? m.material.userData.glassTint : null; if (t == null || seen.has(m)) return; seen.add(m);
+      const px = new T.Mesh(m.geometry, gmat(t)); px.matrixAutoUpdate = false; gsc.add(px); list.push({ m, px }); });
+    const drop = root => root.traverse(m => { if (!seen.has(m)) return; seen.delete(m); const i = list.findIndex(e => e.m === m); if (i >= 0) { gsc.remove(list[i].px); list.splice(i, 1); } });
+    const ensure = (w, h) => { if (w === tw && h === th) return; tw = w; th = h; [backRT, sceneRT, grabTex].forEach(q => q && q.dispose()); sceneRT = null;
+      const s = lite ? .5 : 1; backRT = new T.WebGLRenderTarget(Math.max(2, Math.round(w * s)), Math.max(2, Math.round(h * s)), { minFilter: T.LinearFilter, magFilter: T.LinearFilter, format: T.RGBAFormat, depthBuffer: true, stencilBuffer: false, generateMipmaps: false });
+      grabTex = new T.DataTexture(null, w, h, T.RGBFormat); grabTex.minFilter = grabTex.magFilter = T.LinearFilter; grabTex.generateMipmaps = false; grabTex.needsUpdate = true; U.tBack.value = backRT.texture; };
+    const fr = new T.Frustum(), pm = new T.Matrix4(), v2 = new T.Vector2(), backClear = new T.Color(.5, .5, 0), keepClear = new T.Color();
+    const shown = m => { for (let q = m; q; q = q.parent) { if (!q.visible) return false; if (q === sc) return true; } return false; };
+    const hideAll = h => { for (const e of list) { const mt = e.m.material; if (mt && !Array.isArray(mt)) mt.visible = !h; } };
+    /* gallery reflections: one cube face per frame so the capture never shows up as a hitch; taken twice (early, then with the art loaded) */
+    const envStep = () => { if (envFace < 0) return; try {
+        if (!envRT) { envRT = new T.WebGLCubeRenderTarget(lite ? 128 : 256, { format: T.RGBFormat, generateMipmaps: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter }); cubeCam = new T.CubeCamera(.6, 120, envRT); cubeCam.position.set(0, 3.4, 0); cubeCam.updateMatrixWorld(true); }
+        hideAll(true); rd.setRenderTarget(envRT, envFace); rd.render(sc, cubeCam.children[envFace]); rd.setRenderTarget(null); hideAll(false);
+        if (++envFace > 5) { envFace = -1; envRuns++; U.tEnv.value = envRT.texture; U.uEnv.value = 1; }
+      } catch (e) { envFace = -1; envRuns = 9; rd.setRenderTarget(null); hideAll(false); } };
+    const fail = () => { on = false; hideAll(false); };
+    const draw = skip => {
+      if (!on || skip || wireOn || !list.length) { lastN = 0; rd.render(sc, cam); return; }
+      frames++; if ((frames === 20 && !envRuns) || (frames === 900 && envRuns === 1)) envFace = 0; envStep();
+      sc.updateMatrixWorld(); if (cam.parent === null) cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+      fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+      let n = 0;
+      for (const e of list) { const m = e.m, mt = m.material, px = e.px; let g = !!mt && !Array.isArray(mt) && !mt.wireframe && shown(m);
+        if (g) { px.matrixWorld.copy(m.matrixWorld); g = fr.intersectsObject(px); } px.visible = g; e.g = g; if (g) n++; }
+      lastN = n;
+      if (!n) { sc.autoUpdate = false; try { rd.render(sc, cam); } finally { sc.autoUpdate = true; } return; }
+      for (const e of list) if (e.g) e.m.material.visible = false;
+      try {
+        rd.getDrawingBufferSize(v2); const W = v2.x, H = v2.y; ensure(W, H); U.uVp.value.set(0, 0, W, H); U.uProj.value.copy(cam.projectionMatrix);
+        /* 1. back faces of the glass: normal xy + 16 bit depth */
+        rd.getClearColor(keepClear); const ka = rd.getClearAlpha();
+        rd.setRenderTarget(backRT); rd.setClearColor(backClear, 1); gsc.overrideMaterial = backMat; rd.render(gsc, cam); gsc.overrideMaterial = null; rd.setClearColor(keepClear, ka);
+        /* 2. the gallery without glass */
+        sc.autoUpdate = false;
+        if (mode === 'fbo') { if (!sceneRT) sceneRT = new T.WebGLRenderTarget(W, H, { minFilter: T.LinearFilter, magFilter: T.LinearFilter, format: T.RGBFormat, encoding: T.sRGBEncoding }); rd.setRenderTarget(sceneRT); rd.render(sc, cam); U.tScene.value = sceneRT.texture; }
+        rd.setRenderTarget(null); rd.render(sc, cam);
+        if (mode !== 'fbo') { rd.copyFramebufferToTexture(v2.set(0, 0), grabTex); U.tScene.value = grabTex; }
+        /* 3. glass on top, depth kept from step 2 */
+        rd.autoClear = false; rd.render(gsc, cam);
+      } catch (e) { fail(); }
+      finally { rd.autoClear = true; sc.autoUpdate = true; gsc.overrideMaterial = null; for (const e of list) if (e.g) e.m.material.visible = true; }
+      /* weak or odd drivers: if the shader did not link or GL complains, drop to the plain stand-ins for good */
+      if (on && checked < 2 && frames > 2) { checked++; try { const gl = rd.getContext(); let bad = gl.getError() !== 0; _G.forEach(m => { const p = rd.properties.get(m), pr = p.currentProgram || p.program; if (pr && pr.diagnostics && pr.diagnostics.runnable === false) bad = true; }); if (bad) fail(); } catch (e) {} }
+    };
+    const dispose = () => { [backRT, sceneRT, grabTex, envRT].forEach(q => q && q.dispose()); _G.forEach(m => m.dispose()); backMat.dispose(); list.length = 0; };
+    const bench = (n, skip) => { const gl = rd.getContext(), px = new Uint8Array(4); for (let i = 0; i < 6; i++) draw(skip); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const t0 = performance.now(); for (let i = 0; i < n; i++) { draw(skip); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } return +((performance.now() - t0) / n).toFixed(2); };
+    const dbg = () => list.map(e => { const v = new T.Vector3(); e.m.getWorldPosition(v); return [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2), e.g ? 1 : 0, shown(e.m) ? 1 : 0, e.m.material.wireframe ? 1 : 0, e.m.material.visible ? 1 : 0]; });
+    return { fall, box, deckGeo, scan, drop, draw, dispose, lite, bench, dbg, info: () => ({ on, mode, lite, taps: lite ? 12 : 30, meshes: list.length, drawn: lastN, env: envRuns, size: [tw, th] }), set: q => { if (q.mode) { mode = q.mode; } if (q.on != null) on = !!q.on; } };
+  })();
   /* ---------- UI: Wireframe button (#8) + Error modal (#1) ---------- */
   let wireOn = false, clogTop = () => {};
   const gt = q('.gt'), gx = q('.gx');
@@ -204,15 +324,23 @@ window.JLGame = function (o) {
   /* desktop icons as pushable objects (#5) on grey plinths + floating sky exhibits (#4) */
   const SPIN = [], PUSH = [], FLOAT = [], edge = new T.LineBasicMaterial({ color: INK });
   const part = (g, geo, c, x, y, z) => { const m = new T.Mesh(geo, c === 'miss' ? missMat : lam(c)); m.position.set(x || 0, y || 0, z || 0); m.add(new T.LineSegments(new T.EdgesGeometry(geo, 30), edge)); g.add(m); return m; };
+  const gpart = (g, geo, tint, x, y, z) => { const m = new T.Mesh(geo, GLS.fall(tint)); m.position.set(x || 0, y || 0, z || 0); g.add(m); return m; };
+  /* G: Crystal Prism shell around solid inner details (plinth props). Without it: the plain solid icon (sky exhibits). */
   const ICON = [
-    g => { part(g, new T.BoxGeometry(1.3, .9, .3), 0xFFD84A); part(g, new T.BoxGeometry(.5, .16, .3), 0xFFD84A, -.4, .53); },
-    g => { part(g, new T.CylinderGeometry(.5, .38, 1.1, 12, 1, true), 0xC9CCD2); part(g, new T.CylinderGeometry(.56, .56, .1, 12), 0xC9CCD2, 0, .6); },
-    g => { part(g, new T.BoxGeometry(1.1, 1.1, .1), 0x2B3A8F); part(g, new T.BoxGeometry(.8, .5, .12), 0xffffff, 0, .22); part(g, new T.BoxGeometry(.5, .3, .12), 0xC9CCD2, 0, -.36); },
-    g => { part(g, new T.BoxGeometry(1.3, 1, .9), 0xD6D6CB); part(g, new T.BoxGeometry(1.05, .75, .04), 0x008080, 0, .02, .46); part(g, new T.BoxGeometry(.7, .14, .6), 0xD6D6CB, 0, -.6); },
-    g => { const sh = new T.Shape(); [[0, 0], [0, -1.3], [.3, -1.02], [.52, -1.5], [.7, -1.42], [.48, -.95], [.9, -.92]].forEach((p, k) => k ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1])); part(g, new T.ExtrudeGeometry(sh, { depth: .14, bevelEnabled: false }), 0xffffff, -.4, .75, -.07); },
-    g => { part(g, new T.ConeGeometry(.42, .6, 4), 0xFFD84A, 0, .3).rotation.z = Math.PI; part(g, new T.ConeGeometry(.42, .6, 4), 0xC9CCD2, 0, -.3); part(g, new T.BoxGeometry(.9, .1, .9), 0x2a2c33, 0, .65); part(g, new T.BoxGeometry(.9, .1, .9), 0x2a2c33, 0, -.65); },
+    (g, G) => { if (G) { gpart(g, GLS.box(1.3, .9, .3, .07), 0xFFD84A); gpart(g, GLS.box(.5, .16, .3, .05), 0xFFD84A, -.4, .53); part(g, new T.BoxGeometry(1, .6, .06), 0xffffff, 0, .02); return; }
+      part(g, new T.BoxGeometry(1.3, .9, .3), 0xFFD84A); part(g, new T.BoxGeometry(.5, .16, .3), 0xFFD84A, -.4, .53); },
+    (g, G) => { if (G) { gpart(g, new T.CylinderGeometry(.5, .38, 1.1, 28), 0xC9CCD2); part(g, new T.IcosahedronGeometry(.2, 0), IVORY, .06, -.3, 0); part(g, new T.IcosahedronGeometry(.15, 0), 0xFFD84A, -.13, -.1, .08); } else part(g, new T.CylinderGeometry(.5, .38, 1.1, 12, 1, true), 0xC9CCD2);
+      part(g, new T.CylinderGeometry(.56, .56, .1, 12), 0xC9CCD2, 0, .6); },
+    (g, G) => { if (G) gpart(g, GLS.box(1.1, 1.1, .12, .04), 0x2B3A8F); else part(g, new T.BoxGeometry(1.1, 1.1, .1), 0x2B3A8F); const dz = G ? .14 : .12; part(g, new T.BoxGeometry(.8, .5, dz), 0xffffff, 0, .22); part(g, new T.BoxGeometry(.5, .3, dz), 0xC9CCD2, 0, -.36); },
+    (g, G) => { if (G) { gpart(g, GLS.box(1.3, 1, .9, .09), 0xD6D6CB); gpart(g, GLS.box(.7, .14, .6, .045), 0xD6D6CB, 0, -.6); part(g, new T.BoxGeometry(.44, .3, .36), 0x2a2c33, 0, -.06, -.1); } else { part(g, new T.BoxGeometry(1.3, 1, .9), 0xD6D6CB); part(g, new T.BoxGeometry(.7, .14, .6), 0xD6D6CB, 0, -.6); }
+      part(g, new T.BoxGeometry(1.05, .75, .04), 0x008080, 0, .02, .46); },
+    (g, G) => { const sh = new T.Shape(); [[0, 0], [0, -1.3], [.3, -1.02], [.52, -1.5], [.7, -1.42], [.48, -.95], [.9, -.92]].forEach((p, k) => k ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1]));
+      if (G) gpart(g, new T.ExtrudeGeometry(sh, { depth: .1, bevelEnabled: true, bevelSize: .025, bevelThickness: .025, bevelSegments: 2 }), 0xffffff, -.4, .75, -.05); else part(g, new T.ExtrudeGeometry(sh, { depth: .14, bevelEnabled: false }), 0xffffff, -.4, .75, -.07); },
+    (g, G) => { if (G) { gpart(g, new T.ConeGeometry(.42, .6, 4), 0xFFD84A, 0, .3).rotation.z = Math.PI; gpart(g, new T.ConeGeometry(.42, .6, 4), 0xC9CCD2, 0, -.3); part(g, new T.ConeGeometry(.2, .28, 4), 0xFFD84A, 0, .17).rotation.z = Math.PI; part(g, new T.ConeGeometry(.3, .2, 4), 0xFFD84A, 0, -.48); }
+      else { part(g, new T.ConeGeometry(.42, .6, 4), 0xFFD84A, 0, .3).rotation.z = Math.PI; part(g, new T.ConeGeometry(.42, .6, 4), 0xC9CCD2, 0, -.3); }
+      part(g, new T.BoxGeometry(.9, .1, .9), 0x2a2c33, 0, .65); part(g, new T.BoxGeometry(.9, .1, .9), 0x2a2c33, 0, -.65); },
     /* #6: missing-texture pink/black checkerboard CRT monitor */
-    g => { part(g, new T.BoxGeometry(1.35, 1.05, .95), 'miss'); part(g, new T.BoxGeometry(.72, .16, .62), 'miss', 0, -.62); }
+    (g, G) => { if (G) { gpart(g, GLS.box(1.35, 1.05, .95, .09), 0xFF58FF); part(g, new T.BoxGeometry(.85, .62, .5), 'miss'); } else part(g, new T.BoxGeometry(1.35, 1.05, .95), 'miss'); part(g, new T.BoxGeometry(.72, .16, .62), 'miss', 0, -.62); }
   ];
   // Edges use the same bounds and height as the solid the wheels land on.
   const skateEdges=[];
@@ -228,12 +356,13 @@ window.JLGame = function (o) {
   };
   [[9.5, -14, 1], [-9.5, 0, 2], [9.5, 0, 3], [-9.5, 14, 6], [9.5, 14, 5]].forEach(p => {
     const standParts=galleryPlinth(p, ['MY_FILES', 'RECYCLE_BIN', 'FLOPPY_A', 'MY_COMPUTER', 'CURSOR.CUR', 'WAIT.ANI', 'MISSING.TEX'][p[2]]);
-    const g = new T.Group(); ICON[p[2]](g); batchGroup(g); g.position.set(p[0], 2.1, p[1]); sc.add(g);
+    const g = new T.Group(); ICON[p[2]](g, 1); batchGroup(g); GLS.scan(g); g.position.set(p[0], 2.1, p[1]); sc.add(g);
     SPIN.push(g); PUSH.push({ g,standParts, bx: p[0], by: 2.1, bz: p[1], ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, sp: 0 });
   });
   /* plinth with the GALLERY.exe cube (also pushable!) */
   block(0, 0, 1.3, 1.3, 1, 0xD6D6CB, 1, 0); registerPlinth(COL.at(-1)); { const b = new T.Mesh(new T.BoxGeometry(1.34, .12, 1.34), lam(INK)); b.position.set(0, .06, 0); sc.add(b); }
-  const cube = new T.Mesh(new T.BoxGeometry(.8, .8, .8), bas(LIME)); cube.position.set(0, 1.85, 0); cube.add(new T.LineSegments(new T.EdgesGeometry(cube.geometry), new T.LineBasicMaterial({ color: 0xFF8A00 }))); sc.add(cube);
+  /* crystal shell with a floating lime core spinning inside */
+  const cube = new T.Group(); cube.position.set(0, 1.85, 0); { cube.add(new T.Mesh(GLS.box(.8, .8, .8, .075), GLS.fall(LIME))); const core = new T.Mesh(new T.BoxGeometry(.3, .3, .3), bas(LIME)); core.add(new T.LineSegments(new T.EdgesGeometry(core.geometry), new T.LineBasicMaterial({ color: 0xFF8A00 }))); cube.add(core); cube.userData.core = core; } sc.add(cube); GLS.scan(cube);
   PUSH.push({ g: cube, bx: 0, by: 1.85, bz: 0, ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, sp: 0, isCube: true });
 
   const guitarCenter=[20.8,0];
@@ -371,8 +500,10 @@ window.JLGame = function (o) {
   const PLM = [];let staticP=new T.Group(),dynamicP=new T.Group();
   const boostMat = new T.MeshBasicMaterial({ map: ctex(128, 128, c => { c.fillStyle = '#C8FF16'; c.fillRect(0, 0, 128, 128); c.strokeStyle = '#10110E'; c.lineWidth = 10; c.strokeRect(5, 5, 118, 118); c.fillStyle = '#10110E'; c.font = '900 44px Archivo,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('▲▲', 64, 68); }) });
   const wireMat = new T.MeshBasicMaterial({ color: LIME, wireframe: true }), wireEdge = new T.LineBasicMaterial({ color: LIME });
-  const plat = (x, y, z, w, d, kind, isStat) => { const geo = new T.BoxGeometry(w, .3, d), m = new T.Mesh(geo, kind === 'miss' ? missMat : kind === 'wire' ? wireMat : kind === 'boost' ? boostMat : lam(0xD6D6CB)); m.position.set(x, y - .15, z);
-    m.add(new T.LineSegments(new T.EdgesGeometry(geo), kind === 'wire' ? wireEdge : edge)); (isStat ? staticP : dynamicP).add(m); const c = [x - w / 2, x + w / 2, z - d / 2, z + d / 2, y, y - .3]; COL.push(c); if (kind === 'blink') BLINK.push(m); if (kind === 'boost') BOOST.push(c); if (!isStat && kind !== 'wire') PLM.push(m); return m; };
+  const glassQ = [], glassPads = [], crystalEdge = new T.LineBasicMaterial({ color: 0xffffff });
+  /* crystal: a static slab drawn as a bevelled Crystal Prism block. Same footprint, same COL box, ink outline kept for the landing edge. */
+  const plat = (x, y, z, w, d, kind, isStat, crystal) => { const geo = new T.BoxGeometry(w, .3, d), m = crystal ? new T.Mesh(GLS.box(w, .3, d, .05), GLS.fall(0xBFE9FF)) : new T.Mesh(geo, kind === 'miss' ? missMat : kind === 'wire' ? wireMat : kind === 'boost' ? boostMat : lam(0xD6D6CB)); m.position.set(x, y - .15, z);
+    if (crystal) { const l = new T.LineSegments(new T.EdgesGeometry(geo), edge); l.position.copy(m.position); staticP.add(l); const rim = new T.LineSegments(new T.EdgesGeometry(new T.PlaneGeometry(w - .05, d - .05)), crystalEdge); rim.rotation.x = -Math.PI / 2; rim.position.set(x, y + .004, z); staticP.add(rim); glassQ.push(m); } else { m.add(new T.LineSegments(new T.EdgesGeometry(geo), kind === 'wire' ? wireEdge : edge)); (isStat ? staticP : dynamicP).add(m); } const c = [x - w / 2, x + w / 2, z - d / 2, z + d / 2, y, y - .3]; COL.push(c); if (kind === 'blink') BLINK.push(m); if (kind === 'boost') BOOST.push(c); if (!isStat && kind !== 'wire') PLM.push(m); return m; };
   /* hand-crafted parkour route: beams, jump boosts, vertical elevators, sliders, zig-zags & sky bridges (all yard crossings > y=6.2) */
   const INVIS = [], MOVE = [], WPAD = [6.5, -13]; let ROUTE_N = 0;
   const RS = { x: -10, y: .8, z: -18.3 };
@@ -579,14 +710,17 @@ window.JLGame = function (o) {
       lists.forEach((a,i)=>a.push(...active.members[i]));sc.add(staticP,dynamicP);return;
     }
     const starts=lists.map(a=>a.length);staticP=new T.Group();dynamicP=new T.Group();dynamicP.userData.noOcl=1;sc.add(staticP,dynamicP);
-    COURSE.forEach(p => {
+    /* luxury checkpoints: up to eight square pads on the upper climb, at least three platforms apart, become crystal (never beams, movers, blinkers or boosts) */
+    const pads=[],crystal=new Set();COURSE.forEach((p,i)=>{if(p[5]==='ok'&&p[1]>=6&&Math.min(p[3],p[4])>=1.2&&Math.max(p[3],p[4])<=2.4)pads.push(i);});
+    {let last=-9;for(const i of pads)if(i-last>=3&&crystal.size<8){crystal.add(i);last=i;}}
+    COURSE.forEach((p,pi) => {
       const [x, y, z, w, d, kind, mv] = p;
       if (kind === 'move' && mv) {
         const m = plat(x, y, z, w, d, 'ok', false); m.material = lam(0xFFD84A);
         MOVE.push({ m, c: COL[COL.length - 1], ax: mv[0], b: mv[0] === 'x' ? x : mv[0] === 'y' ? y : z, amp: mv[1], sp: mv[2] });
       } else {
         const isStat = kind === 'ok' || kind === 'miss' || kind === 'boost';
-        const m = plat(x, y, z, w, d, kind === 'inv' ? 'wire' : kind, isStat);
+        const m = plat(x, y, z, w, d, kind === 'inv' ? 'wire' : kind, isStat, crystal.has(pi));
         if (kind === 'inv') INVIS.push({ m, x, y, z });
       }
     });
@@ -594,7 +728,7 @@ window.JLGame = function (o) {
     // also belong to the static beams and to other platforms on the route.
     for(const m of PLM.slice(starts[lists.indexOf(PLM)]))m.material=m.material.clone();
     markPlatforms(id,COURSE,staticP);
-    batchGroup(staticP);active={staticP,dynamicP,members:lists.map((a,i)=>a.slice(starts[i]))};cache.set(id,active);
+    batchGroup(staticP);glassPads.length=0;for(const m of glassQ){staticP.add(m);glassPads.push([m.position.x,m.position.y+.15,m.position.z]);}glassQ.length=0;GLS.scan(staticP);active={staticP,dynamicP,members:lists.map((a,i)=>a.slice(starts[i]))};cache.set(id,active);
   };
   buildCourse(routeId);
   {const finish=plat(0,15,-31.6,9,3.4,'ok',true);endDeck=COL.at(-1);destination.add(finish);moveDestination(routeId);}
@@ -1363,22 +1497,8 @@ window.JLGame = function (o) {
   for(const x of [-.157,-.095])part(guitar,new T.CylinderGeometry(.017,.018,.023,8),IVORY,x,-.112,.045).rotation.x=Math.PI/2;
   slab(guitar,IVORY,-.064,-.094,.034,.09,.013,.006).rotation.z=.4;
   stand.position.set(guitarCenter[0],0,guitarCenter[1]);stand.rotation.y=-Math.PI/2;
-  // Rounded maple laminate, upturned kicks and a shallow concave grip.
-  const ply=(color,y,thickness,width,length)=>{
-    const shape=new T.Shape(),r=width*.49,h=length/2-r;
-    shape.moveTo(-r,-h);shape.absarc(0,-h,r,Math.PI,2*Math.PI,false);
-    shape.lineTo(r,h);shape.absarc(0,h,r,0,Math.PI,false);shape.closePath();
-    const geo=new T.ExtrudeGeometry(shape,{depth:thickness,bevelEnabled:false,curveSegments:8});
-    geo.rotateX(-Math.PI/2);
-    const pos=geo.attributes.position;
-    for(let i=0;i<pos.count;i++){
-      const kick=Math.max(0,Math.abs(pos.getZ(i))-.39);
-      pos.setY(i,pos.getY(i)+kick*.46+.32*pos.getX(i)**2);
-    }
-    geo.computeVertexNormals();
-    const m=new T.Mesh(geo,lam(color));m.position.y=y;deck.add(m);
-  };
-  ply(LIME,.107,.012,.34,1.18);ply(0xe3a463,.119,.018,.34,1.18);ply(INK,.137,.008,.325,1.166);
+  // One closed Crystal Prism shell: the old ply stack's outline, upturned kicks and shallow concave (.107 to .145 at the centre).
+  {const m=new T.Mesh(GLS.deckGeo(),GLS.fall(LIME));m.position.y=.126;deck.add(m);}
   for(const s of [-1,1]){
     slab(deck,chrome,0,.099,s*.32,.096,.022,.11);
     slab(deck,INK,0,.078,s*.32,.06,.036,.057);
@@ -1391,6 +1511,7 @@ window.JLGame = function (o) {
   }
   for(let i=-1;i<=1;i++)slab(deck,LIME,0,.149,i*.052,.225,.005,.023).rotation.y=-.38;
   for(const g of [guitar,deck,stand]){batchGroup(g);sc.add(g);}
+  GLS.scan(deck);
   const fretLight=slab(guitar,LIME,.7,0,.055,.013,.082,.005);
   fretLight.visible=false;
   // Sample just the upper body after locomotion. Keep the instrument at the
@@ -4188,12 +4309,12 @@ window.JLGame = function (o) {
   function showBoard(p,dt){
     if(!p.board||!gearRoot){
       if(p.skater){
-        p.grp.remove(p.skater.deck);p.skater.rig.restore();p.skater=null;
+        GLS.drop(p.skater.deck);p.grp.remove(p.skater.deck);p.skater.rig.restore();p.skater=null;
       }
       return false;
     }
     if(!p.skater){
-      const copy=deck.clone();copy.name="Skateboard";copy.scale.setScalar(1);p.grp.add(copy);
+      const copy=deck.clone();copy.name="Skateboard";copy.scale.setScalar(1);p.grp.add(copy);GLS.scan(copy);
       p.skater={deck:copy,rig:boardRig(p.mx.getRoot(),p.grp,copy),time:0,stride:0,lean:0,crashSide:1,crashSpeed:5,impact:0};
     }
     const k=p.skater,[kind,phase,side,kick,push,mount]=p.board;
@@ -4906,7 +5027,7 @@ window.JLGame = function (o) {
     sprite.material.dispose();
   }
   const dropOther = id => {
-    const p=OTH.get(id);
+    const p=OTH.get(id);if(p?.skater)GLS.drop(p.skater.deck);
     if(!p)return;
     sc.remove(p.grp);OTH.delete(id);
     for(const voice of voices)if(voice.player===p)fadeVoice(voice,0,.055);
@@ -6386,7 +6507,7 @@ const covered=(g,newer)=>{
       p.vx += -p.ox * 5.5 * dt; p.vz += -p.oz * 5.5 * dt; p.vy += -p.oy * 7 * dt;
       const damp = Math.pow(.18, dt); p.vx *= damp; p.vz *= damp; p.vy *= damp; p.sp *= Math.pow(.25, dt);
       p.ox += p.vx * dt; p.oz += p.vz * dt; p.oy = Math.max(0, p.oy + p.vy * dt);
-      p.g.position.set(p.bx + p.ox, p.by + p.oy + (p.isCube ? Math.sin(tm * 1.6) * .08 : 0), p.bz + p.oz);
+      p.g.position.set(p.bx + p.ox, p.by + p.oy + (p.isCube ? Math.sin(tm * 1.6) * .08 : 0), p.bz + p.oz); if (p.isCube) p.g.userData.core.rotation.set(tm * .9, tm * 1.3, 0);
       if(p.item){
         // Show the hardware from the approach; spin only when bumped.
         const home=p.item==='guitar'?-Math.PI/2+.32*Math.sin(tm*.92):.92+.32*Math.sin(tm);
@@ -6631,13 +6752,13 @@ const covered=(g,newer)=>{
     if(inspecting&&!wireOn)for(const wall of WG)if(wall.on)for(const mesh of wall.m){
       if(mesh.visible){mesh.visible=false;obstructing.push(mesh);}
     }
-    if (DG.on) { const tB = performance.now(); rd.render(sc, cam); dgFrame(now, tA, tB, performance.now()); } else rd.render(sc, cam); if(burst&&!photoOpen)captureFrame(now);
+    { const noGlass = !!PR?.inside; if (DG.on) { const tB = performance.now(); GLS.draw(noGlass); dgFrame(now, tA, tB, performance.now()); } else GLS.draw(noGlass); } if(burst&&!photoOpen)captureFrame(now);
     for(const mesh of obstructing)mesh.visible=true;
     obstructing.length=0;
   };
   requestAnimationFrame(loop);
-  if (o.debug) o.debug({ DG,course,route:()=>routeId,exitX, dgToggle, gpu: GPUN, weak: WEAK, me, cam, P, rd, gv, vidMesh, VP, sit: () => btn.onclick(), state: () => ({ archive:fork.inside,studio:posing,people:portraits.people,counts,photoOpen,gear,guitarOwner:guitarOwner?.nick||'',guitarOnStand:stand.visible&&guitar.parent===stand,gearReady,activeChord,roll,skating:gear==='board'?{...skate}:null,running:!!RN,secIn,seat: seat ? seat.ph : '', route: ROUTE_N, chat: [...clog.children].map(d => d.textContent), oair: [...OTH.values()].map(p => p.air), motion:npcT.motion, npc: NPC && [+NPC.grp.position.x.toFixed(1), +NPC.grp.position.z.toFixed(1), npcT.a], tags: WF.tags.map(g => g.s), nick: me._nick, others: [...OTH.values()].map(p => [+p.grp.position.x.toFixed(1), +p.grp.position.z.toFixed(1)]), air, x: me.position.x, y: me.position.y, z: me.position.z, spd, yaw, ready, wireOn, musicOn, falling, near: near && (near.w ? near.w.t : near), dance, dW, odance: [...OTH.values()].map(p => [p.dn, +(p.dw || 0).toFixed(2)]), art: artNear && artNear.w.k, vidOn: !!(cur && cur.mesh.visible), pool: VP.map(q => [q.art && q.art.w.k, q.v.readyState]), w }), set: (a, b) => { jx = a; jy = b; }, plats: () => COL.filter(c => c[5] != null).map(c => c.slice()), tp: (x, y, z) => { me.position.set(x, y, z); vx = vz = 0; air = false; jvy = 0; falling = false; }, dance: startDance, npcAct: (a2, sp, x, z, r) => { npcT = { x: x == null ? npcT.x : x, z: z == null ? npcT.z : z, r: r == null ? npcT.r : r, s: sp || 0, a: a2 }; }, look: (a, b) => { yaw = a; if (b != null) pitch = b; }, setWire, setMusic, respawn, npcSay: t => { if (NPC) NPC.bub.say(t); }, kick: () => { PUSH.forEach(p => { p.vx = 4; p.vz = -3; p.vy = 2; p.sp = 8; }); } });
-  return () => { alive=false;talkBtn.remove();clearTimeout(guitarWait);[...OTH.keys()].forEach(dropOther);clearTimeout(boothWait);photoStage.remove();photoStyle.remove();box.classList.remove('jl-posing');photoTarget?.dispose();photoBox.remove();burst=null;dampStrings(true);pads.remove();meter.remove();trickBar.remove();qGen++;clearTimeout(qT);clearInterval(tyT);clearInterval(clockTimer);clearTimeout(draftTimer);tools.remove();menuButton.remove();if(gt&&originalTitle)gt.prepend(originalTitle);if (PR) PR.dispose(); db.remove(); fsb.remove(); fsx.remove(); hud.remove(); if (gt) gt.style.display = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} pad.remove(); dlg.remove(); clog.remove(); cbtn.remove(); clearTimeout(questionPendingTimer);answerStatus.remove();cbar.remove(); chist.remove(); if (npill) npill.remove();  clearTimeout(noteT); if (ws) try { ws.close(); } catch (e) {} clearTimeout(respT); setMusic(false); if (actx) try { actx.close(); } catch (e) {} wbtn.remove(); btn2.remove(); errBox.remove(); offs.forEach(f => f()); if (gv) { VP.forEach(q => { q.v.pause(); q.v.removeAttribute('src'); q.v.load(); }); } VP.forEach(q => q.tex.dispose()); cache.forEach(c=>sc.add(c.staticP,c.dynamicP));sc.traverse(m => { try { if (m.geometry) m.geometry.dispose(); (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach(q => { if (q.map && q.map.dispose) q.map.dispose(); q.dispose(); }); } catch (e) {} }); rd.dispose(); try { rd.forceContextLoss(); } catch (e) {} };
+  if (o.debug) o.debug({ DG,glass:GLS,sc,glassPads:()=>glassPads.map(c=>c.slice()),course,route:()=>routeId,exitX, dgToggle, gpu: GPUN, weak: WEAK, me, cam, P, rd, gv, vidMesh, VP, sit: () => btn.onclick(), state: () => ({ archive:fork.inside,studio:posing,people:portraits.people,counts,photoOpen,gear,guitarOwner:guitarOwner?.nick||'',guitarOnStand:stand.visible&&guitar.parent===stand,gearReady,activeChord,roll,skating:gear==='board'?{...skate}:null,running:!!RN,secIn,seat: seat ? seat.ph : '', route: ROUTE_N, chat: [...clog.children].map(d => d.textContent), oair: [...OTH.values()].map(p => p.air), motion:npcT.motion, npc: NPC && [+NPC.grp.position.x.toFixed(1), +NPC.grp.position.z.toFixed(1), npcT.a], tags: WF.tags.map(g => g.s), nick: me._nick, others: [...OTH.values()].map(p => [+p.grp.position.x.toFixed(1), +p.grp.position.z.toFixed(1)]), air, x: me.position.x, y: me.position.y, z: me.position.z, spd, yaw, ready, wireOn, musicOn, falling, near: near && (near.w ? near.w.t : near), dance, dW, odance: [...OTH.values()].map(p => [p.dn, +(p.dw || 0).toFixed(2)]), art: artNear && artNear.w.k, vidOn: !!(cur && cur.mesh.visible), pool: VP.map(q => [q.art && q.art.w.k, q.v.readyState]), w }), set: (a, b) => { jx = a; jy = b; }, plats: () => COL.filter(c => c[5] != null).map(c => c.slice()), tp: (x, y, z) => { me.position.set(x, y, z); vx = vz = 0; air = false; jvy = 0; falling = false; }, dance: startDance, npcAct: (a2, sp, x, z, r) => { npcT = { x: x == null ? npcT.x : x, z: z == null ? npcT.z : z, r: r == null ? npcT.r : r, s: sp || 0, a: a2 }; }, look: (a, b) => { yaw = a; if (b != null) pitch = b; }, setWire, setMusic, respawn, npcSay: t => { if (NPC) NPC.bub.say(t); }, kick: () => { PUSH.forEach(p => { p.vx = 4; p.vz = -3; p.vy = 2; p.sp = 8; }); } });
+  return () => { alive=false;GLS.dispose();talkBtn.remove();clearTimeout(guitarWait);[...OTH.keys()].forEach(dropOther);clearTimeout(boothWait);photoStage.remove();photoStyle.remove();box.classList.remove('jl-posing');photoTarget?.dispose();photoBox.remove();burst=null;dampStrings(true);pads.remove();meter.remove();trickBar.remove();qGen++;clearTimeout(qT);clearInterval(tyT);clearInterval(clockTimer);clearTimeout(draftTimer);tools.remove();menuButton.remove();if(gt&&originalTitle)gt.prepend(originalTitle);if (PR) PR.dispose(); db.remove(); fsb.remove(); fsx.remove(); hud.remove(); if (gt) gt.style.display = ''; try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} pad.remove(); dlg.remove(); clog.remove(); cbtn.remove(); clearTimeout(questionPendingTimer);answerStatus.remove();cbar.remove(); chist.remove(); if (npill) npill.remove();  clearTimeout(noteT); if (ws) try { ws.close(); } catch (e) {} clearTimeout(respT); setMusic(false); if (actx) try { actx.close(); } catch (e) {} wbtn.remove(); btn2.remove(); errBox.remove(); offs.forEach(f => f()); if (gv) { VP.forEach(q => { q.v.pause(); q.v.removeAttribute('src'); q.v.load(); }); } VP.forEach(q => q.tex.dispose()); cache.forEach(c=>sc.add(c.staticP,c.dynamicP));sc.traverse(m => { try { if (m.geometry) m.geometry.dispose(); (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach(q => { if (q.map && q.map.dispose) q.map.dispose(); q.dispose(); }); } catch (e) {} }); rd.dispose(); try { rd.forceContextLoss(); } catch (e) {} };
 };
 
 // Keep new media with this entry script while older assets keep their independent pin.
