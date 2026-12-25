@@ -5553,7 +5553,7 @@ const covered=(g,newer)=>{
   const sightHits=[],cameraHits=[];
   const clearRay=(x,y,z,skip)=>{
     eye.copy(me.position);eye.y+=1.45;toward.set(x,y,z).sub(eye);sight.far=toward.length()-.08;sight.set(eye,toward.normalize());
-    sightHits.length=0;return !sight.intersectObjects(SOLID,true,sightHits).some(hit=>hit.object!==skip&&(!skip||hit.object.parent!==skip));
+    sightHits.length=0;return !sight.intersectObjects(SOLID,true,sightHits).some(hit=>{if(skip)for(let m=hit.object;m;m=m.parent)if(m===skip)return false;return true;}); // nested outlines of the target do not hide it
   };
   let nextSight=0,sightRoom;
   const screenOK=a=>{
