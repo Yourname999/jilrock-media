@@ -118,7 +118,7 @@ window.JLPress = function (ctx) {
     addNext();
   };
   // Four desktop icons. Their bases stay square to the floor grid.
-  let toys;
+  let toys,oclRoots=[];
   function buildEditions(){
     toys=[];
     const ink=bas(0x10111a),white=bas(0xfafaf1),steel=lam(0xa5a8ae),paper=lam(0xd6d6cb),
@@ -142,6 +142,7 @@ window.JLPress = function (ctx) {
     // Single clean centered exhibit in the middle of PRESS.
     const news=stand(0,0,'NEWS.DOC');
     news.scale.setScalar(.88);
+    oclRoots=[news.parent];
     // Crystal Prism shell around the solid document (the hall's own glass pass, shared through ctx.GLS).
     const GLS=ctx.GLS;
     if(GLS)mesh(GLS.box(1.2,1.4,.46,.08),GLS.fall(0xBFE9FF),-.011,0,.03,0,news);
@@ -178,7 +179,7 @@ window.JLPress = function (ctx) {
   // The doorway is visible across the hall. Only video playback needs proximity.
   buildEditions();
   load();
-  return window._jlPress = {ready:built,
+  return window._jlPress = {ready:built,ocl:oclRoots,
     get inside() { return inside; },
     holds, near: () => null, label: () => '', act: () => null,
     tick: p => { const dd = Math.hypot(p.x - GD.x, p.z - GD.z); inside=p.x>R.x0&&holds(p.x,p.z);const near=dd<=6||inside;

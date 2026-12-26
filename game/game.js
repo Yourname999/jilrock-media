@@ -449,7 +449,7 @@ window.JLGame = function (o) {
     c.fillStyle = '#10110E'; c.font = '700 20px Archivo, sans-serif'; c.fillText('VOL', 612, 588); bev(c, 612, 606, 392, 18, 0); bev(c, 880, 596, 26, 38, 1); bev(c, 10, 664, 700, 44, 0); bev(c, 716, 664, 298, 44, 0); c.fillStyle = '#10110E'; c.font = '700 22px Archivo, sans-serif'; c.fillText('Walk up and press PLAY', 22, 687); c.fillText('44 kHz · STEREO', 728, 687); }) }));
   mpFace.position.set(0, 1.7, .41); mpGroup.add(mpFace);
   const lcdC = document.createElement('canvas'); lcdC.width = 512; lcdC.height = 56; const lcdT = new T.CanvasTexture(lcdC); lcdT.encoding = T.sRGBEncoding; let lcdN = -1;
-  const lcd = sec => { if (sec === lcdN) return; lcdN = sec; const c = lcdC.getContext('2d'); c.fillStyle = '#0B1408'; c.fillRect(0, 0, 512, 56); c.fillStyle = '#C8FF16'; c.font = '700 30px JetBrains Mono, monospace'; c.textBaseline = 'middle'; const name = '  ' + TRK[trk].n + '  ***  NOW PLAYING  ***', o2 = musicOn ? sec % name.length : 0; c.fillText(musicOn ? (name + name).slice(o2, o2 + 19) : 'STOPPED', 12, 30); c.textAlign = 'right'; c.fillText((musicOn ? '▶ ' : '■ ') + String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'), 500, 30); c.textAlign = 'left'; lcdT.needsUpdate = true; };
+  const lcd = sec => { if (sec === lcdN) return; lcdN = sec; const c = lcdC.getContext('2d'); c.fillStyle = '#0B1408'; c.fillRect(0, 0, 512, 56); c.fillStyle = '#C8FF16'; c.font = '700 30px JetBrains Mono, monospace'; c.textBaseline = 'middle'; const on = transport.playing, name = '  ' + TRK[trk].n + '  ***  NOW PLAYING  ***', o2 = on ? sec % name.length : 0; c.fillText(on ? (name + name).slice(o2, o2 + 19) : 'STOPPED', 12, 30); c.textAlign = 'right'; c.fillText((on ? '▶ ' : '■ ') + String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'), 500, 30); c.textAlign = 'left'; lcdT.needsUpdate = true; };
   const mpLcd = new T.Mesh(new T.PlaneGeometry(3.16, .33), new T.MeshBasicMaterial({ map: lcdT })); mpLcd.position.set(0, 2.283, .415); mpGroup.add(mpLcd);
   const EQ = []; for (let k = 0; k < 14; k++) { const b = new T.Mesh(new T.BoxGeometry(.17, .68, .05), bas(k > 10 ? 0xFF4D1F : LIME)); b.position.set(-1.43 + k * .22, 1.38, .44); b.scale.y = .15; mpGroup.add(b); EQ.push(b); }
   /* Crystal Prism hardware: seek handle, VOL slider cap, speaker trim rings and dust caps */
@@ -6403,7 +6403,7 @@ const covered=(g,newer)=>{
   const outside = m => { const b = new T.Box3().setFromObject(m), c = b.getCenter(new T.Vector3()); return Math.abs(c.x) >= HX || Math.abs(c.z) >= HZ; };
   sc.updateMatrixWorld(true); const CAMSOLID = SOLID.filter(m => m.parent === staticW || outside(m)), OCL = [], WG = new Set(), IW = [{ m: [], o: 0, on: 0, cm: new Map() }, { m: [], o: 0, on: 0, cm: new Map() }];
   /* PRESS.EXE room (game/press.js): door on the north wall, exhibits visible through the doorway */
-  let PR=null,pressBusy=false;
+  let PR=null,pressBusy=false;const pressOCL=[];
   const guard=[HX,HX+.65,PZ-PG.hw,PZ+PG.hw,WH];COL.push(guard);
   const loadPress=()=>{
     if(!alive||pressBusy||PR||JT.nopress)return;
@@ -6413,9 +6413,10 @@ const covered=(g,newer)=>{
       PR=window.JLPress({sc,COL,registerPlinth,CAMSOLID,batchGroup,GLS,prepareTexture:t=>rd.initTexture(t),base:o.base,fileData,alternate,CDN,box,ANI,P,PV,PG,NAVY});
       if(!PR.ready)throw Error('PRESS');
       COL.splice(COL.indexOf(guard),1);pressRetry.hidden=true;
+      if(PR.ocl){const pg={m:[],o:0,on:0,cm:new Map()};const cl=q=>{let r=pg.cm.get(q);if(!r){r=q.clone();pg.cm.set(q,r);}return r;};for(const root of PR.ocl)root.traverse(m=>{if(!m.isMesh||m.isSkinnedMesh||!m.material)return;m.material=Array.isArray(m.material)?m.material.map(cl):cl(m.material);m._wg=pg;pg.m.push(m);OCL.push(m);pressOCL.push(m);});}
     }catch{PR=null;fail();}};
     if(window.JLPress)return mk();
-    const script=document.createElement('script');script.src=edition+'press.js?v=20';script.onload=mk;
+    const script=document.createElement('script');script.src=edition+'press.js?v=21';script.onload=mk;
     script.onerror=()=>{
       const next=alternate(script.src);
       if(!alive||!next)return fail();
@@ -6568,7 +6569,7 @@ const covered=(g,newer)=>{
       EQ[k].position.y = 1.36 + EQ[k].scale.y * .34;
     }
 
-    if(transport.playing)mpTime=(transport.offset+Date.now()+skew-transport.epoch)/1000; lcd(Math.floor(mpTime)); mpKnob.position.x = -1.55 + ((mpTime % 30) / 30) * 3.1; { const pu = eqActive ? 1 + Math.abs(Math.sin(tm * 9)) * .16 : 1; for (let k = 0; k < CONE.length; k++) CONE[k].scale.set(1, pu * pu, 1); }
+    mpTime=transport.playing?(transport.offset+Date.now()+skew-transport.epoch)/1000:0; lcd(Math.floor(mpTime)); mpKnob.position.x = -1.55 + ((mpTime % 30) / 30) * 3.1; { const pu = eqActive ? 1 + Math.abs(Math.sin(tm * 9)) * .16 : 1; for (let k = 0; k < CONE.length; k++) CONE[k].scale.set(1, pu * pu, 1); }
     if(rampShade)rampShade.mesh.visible=false;
     if(mixer&&gear==='board'){
       riderPose.pose(skate,dt);
@@ -6693,6 +6694,7 @@ const covered=(g,newer)=>{
       { ray.far = dd; const hs = ray.intersectObjects(PLM); v3.set(me.position.x, me.position.y + .4, me.position.z); ray.set(v3, v3b.copy(tgt).addScaledVector(dir, dd).sub(v3).normalize()); const hs2 = ray.intersectObjects(PLM); OCC.forEach(m => { m._o = 0; }); hs.concat(hs2).forEach(h => { h.object._o = 1; OCC.add(h.object); }); OCC.forEach(m => { m.material.wireframe = wireOn || !!m._o; if (!m._o) OCC.delete(m); }); }
       { ray.set(tgt, dir); ray.far = dd; const h1 = ray.intersectObjects(OCL); ray.set(v3, v3b.copy(tgt).addScaledVector(dir, dd).sub(v3).normalize()); const h2 = ray.intersectObjects(OCL); WG.forEach(g => { g.o = 0; });
         for (const h of h1) { h.object._wg.o = 1; WG.add(h.object._wg); } for (const h of h2) { h.object._wg.o = 1; WG.add(h.object._wg); }
+        if(PR&&PR.inside&&pressOCL.length){const toTvX=32-tgt.x,toTvZ=-13-tgt.z;if(dir.x*toTvX+dir.z*toTvZ<0){v3b.set(toTvX,0,toTvZ).normalize();let hf;for(const yo of [0,.8,-.5]){ray.set(v3.set(tgt.x,tgt.y+yo,tgt.z),v3b);ray.far=15;hf=ray.intersectObjects(pressOCL);if(hf.length)break;}if(hf)for(const h of hf){h.object._wg.o=1;WG.add(h.object._wg);}}}
         WG.forEach(g => { if (g.on !== g.o) { g.on = g.o; mark('wall to wireframe'); for (const m of g.m) { const w = m.userData && m.userData.art ? !!g.o : (!!g.o || wireOn), mt = m.material; if (Array.isArray(mt)) mt.forEach(q => { q.wireframe = w; }); else mt.wireframe = w; } } if (!g.o) WG.delete(g); }); } }
     dist = dd < dist ? dd : dist + (dd - dist) * Math.min(1, dt * 5); cam.position.copy(tgt).addScaledVector(dir, dist); if (!falling && cam.position.y < .35) cam.position.y = .35;
     if(gear==='board'&&!falling){
